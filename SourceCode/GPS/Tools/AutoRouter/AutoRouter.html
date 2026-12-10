@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v31</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v35</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -474,6 +474,7 @@ function planField(boundary, o) {
   }
   // the work edge of the headland is slanted against the passes: let every pass run on a little (into the headland),
   // so the implement corner covers the triangle that would stay unworked at its end
+  var needRoom = o.mounted ? Math.ceil(o.behind + 1.5) : 0;
   var endExt = Math.ceil((o.endOver !== undefined ? o.endOver : (o.mounted ? 0.9 * W : 0)) / s);
   passes.forEach(function (p) {
     [0, 1].forEach(function (endIx) {
@@ -482,6 +483,10 @@ function planField(boundary, o) {
       for (var k = 0; k < endExt; k++) {
         var nx = { e: cur.e + dr.e * s, n: cur.n + dr.n * s };
         if (!inField(nx) || fenceGrid.minDist(nx, W) < halfClear) break;
+        // the tractor runs on past the pass end: keep the room it needs (L + margin) beyond the extended end
+        var room = 0;
+        while (room < needRoom && inField({ e: nx.e + dr.e * (room + 1), n: nx.n + dr.n * (room + 1) }) && fenceGrid.minDist({ e: nx.e + dr.e * (room + 1), n: nx.n + dr.n * (room + 1) }, W) >= halfClear) room++;
+        if (room < needRoom) break;
         add.push(nx); cur = nx;
       }
       if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
@@ -741,94 +746,30 @@ function planField(boundary, o) {
   var p3 = buildPlan(R);
   res.plan3 = p3.plan; res.turns3 = p3.turns;
 
-  // ---------- step 4: implement trailing behind the tractor ----------
+  // ---------- step 4: the MACHINE follows the ideal path, the optimiser computes the TRACTOR path from it ----------
   var L = o.behind;
   if (L > 0.05) {
-    var allSegs = []; passes.forEach(function (p) { allSegs = allSegs.concat(segsOf(p.pts, false)); });
-    (res.headLines || []).forEach(function (l) { allSegs = allSegs.concat(segsOf(l, false)); });
-    var allPassGrid = new SegGrid(allSegs, 10);
-    var m = buildPlan(R, 0, o.mounted ? { out: L + 1, inn: Math.max(2, L + 1) } : { out: L + 1, inn: 3 * L });   // straight run-out / run-in for the implement
-    var plan4 = m.plan, thm = plan4[0].h;
-    if (plan4.length > 1 && plan4[plan4.length - 1].step < steps.length) {   // final run-out: the implement must also finish the last pass
-      var lpE = plan4[plan4.length - 1], lhE = lpE.h;
-      for (var dx = 1; dx <= Math.ceil(L + 1); dx++) {
-        var qx = { e: lpE.e + Math.sin(lhE) * dx, n: lpE.n + Math.cos(lhE) * dx };
-        if (!clearOk(qx)) break;
-        plan4.push({ e: qx.e, n: qx.n, work: false, step: lpE.step, h: lhE });
-      }
-    }
-    // fine sampling (0.25 m): the section switching and the swept area follow the implement exactly
-    var dense = [plan4[0]];
-    for (var di = 1; di < plan4.length; di++) {
-      var pa4 = plan4[di - 1], pb4 = plan4[di], nn = Math.max(1, Math.ceil(dist(pa4, pb4) / 0.25));
+    // mounted (rigid): the tractor point is L ahead of the machine on the machine heading, so a machine arc of
+    // radius Rm = sqrt(R^2 - L^2) gives the tractor exactly the turning radius R. Trailed: the machine takes
+    // radius R and the tractor path is found by integrating the drawbar backwards (stable in that direction).
+    var Rm = o.mounted ? Math.sqrt(Math.max(R * R - L * L, 1.0)) : R;
+    var m = buildPlan(Rm, L + (o.mounted ? (R - Rm) + 0.5 : 0));   // push reduced: the tractor is L ahead of the machine (plus a margin for its nose)
+    var mach = m.plan, dense = [mach[0]];
+    for (var di = 1; di < mach.length; di++) {   // fine sampling (0.25 m)
+      var pa4 = mach[di - 1], pb4 = mach[di], nn = Math.max(1, Math.ceil(dist(pa4, pb4) / 0.25));
       for (var dk = 1; dk <= nn; dk++) {
         var tt = dk / nn, last = dk === nn;
-        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, h: mod2pi(pa4.h + angDiff(pb4.h, pa4.h) * tt), work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step });
+        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step });
       }
     }
-    plan4 = dense; m.plan = dense;
-    for (var i2 = 0; i2 < plan4.length; i2++) {
-      if (i2 > 0) {
-        var ds = dist(plan4[i2 - 1], plan4[i2]), tht = headOf(plan4[i2 - 1], plan4[i2]);
-        if (o.mounted) thm = plan4[i2].h; else thm += Math.sin(angDiff(tht, thm)) / L * ds;
-      }
-      plan4[i2].me = plan4[i2].e - Math.sin(thm) * L; plan4[i2].mn = plan4[i2].n - Math.cos(thm) * L;
+    var nD = dense.length, hd = new Array(nD);
+    for (di = 0; di < nD; di++) hd[di] = headOf(dense[Math.max(0, di - 8)], dense[Math.min(nD - 1, di + 8)]);
+    var plan4 = new Array(nD), thv = hd[nD - 1];
+    for (di = nD - 1; di >= 0; di--) {
+      if (o.mounted) thv = hd[di];
+      else if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }
+      plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n };
     }
-    // projection on a driven pass: s = along-track position (may be < 0 before the start or > len after the end), d = lateral offset
-    var cumOf = function (pts) { var c = [0]; for (var k = 1; k < pts.length; k++) c.push(c[k - 1] + dist(pts[k - 1], pts[k])); return c; };
-    steps.forEach(function (st) { st.cum = cumOf(st.pts); st.len = st.cum[st.cum.length - 1]; });
-    var projOn = function (st, p) {
-      var pts = st.pts, best = null;
-      for (var k = 0; k + 1 < pts.length; k++) {
-        var A = pts[k], B = pts[k + 1], de = B.e - A.e, dn = B.n - A.n, l2 = de * de + dn * dn || 1e-9;
-        var t = ((p.e - A.e) * de + (p.n - A.n) * dn) / l2;
-        if (k > 0) t = Math.max(0, t);
-        if (k + 2 < pts.length) t = Math.min(1, t);   // the first/last segment extends beyond the pass ends
-        var qe = A.e + de * t, qn = A.n + dn * t, d = Math.hypot(p.e - qe, p.n - qn);
-        if (!best || d < best.d) best = { d: d, s: st.cum[k] + t * Math.sqrt(l2) };
-      }
-      return best;
-    };
-    // sections: the implement works while the IMPLEMENT point lies on the extent of the pass being driven
-    // (tractor on that pass, or in the turn just before/after it) and within 0.3 m of its line,
-    // so the sections switch exactly at the pass start/end (= headland edge)
-    var TOL = Math.max(0.3, W * 0.25), pstate = [];   // per pass: 0 = not started, 1 = working, 2 = done (never switched on again)
-    for (i2 = 0; i2 < plan4.length; i2++) {
-      var pp = plan4[i2], mp = { e: pp.me, n: pp.mn };
-      pp.mwork = false;
-      if (pp.step >= steps.length) {   // headland laps: work while the implement runs on a headland line
-        pp.mwork = pp.work && allPassGrid.minDist(mp, 1) <= 0.4; continue;
-      }
-      [pp.step, pp.step + 1].forEach(function (sk) {
-        if (pp.mwork || sk >= steps.length || pstate[sk] === 2) return;
-        var pr = projOn(steps[sk], mp), on = pr.d <= TOL && pr.s >= 0 && pr.s <= steps[sk].len;
-        // a pass starts only at its start (or once the tractor itself drives it), not where a turn crosses it
-        if (on && !pstate[sk] && !(pr.s < 2 || (pp.work && pp.step === sk))) on = false;
-        if (on) { pp.mwork = true; pp.mstep = sk; pp.ms = pr.s; pstate[sk] = 1; }
-        else if (pstate[sk] === 1) pstate[sk] = 2;
-      });
-    }
-    res.cover4 = function (upTo) {   // worked strips of the implement up to plan index upTo: pass sub-polylines with exact ends
-      var out = [], i = 0;
-      while (i <= upTo) {
-        if (!plan4[i].mwork || plan4[i].mstep === undefined) { i++; continue; }
-        var sk = plan4[i].mstep, j = i;
-        while (j + 1 <= upTo && plan4[j + 1].mwork && plan4[j + 1].mstep === sk) j++;
-        var st = steps[sk], s0 = plan4[i].ms, s1 = plan4[j].ms;
-        if (i > 0 && s0 < 2) s0 = 0;   // crossed the pass start between two samples
-        if (j + 1 < plan4.length && j < upTo && st.len - s1 < 2) s1 = st.len;   // crossed the pass end
-        var poly = [], k;
-        for (k = 0; k < st.pts.length; k++) {
-          if (st.cum[k] <= s0 || st.cum[k] >= s1) continue;
-          poly.push(st.pts[k]);
-        }
-        var at = function (s) { for (var q = 0; q + 1 < st.pts.length; q++) if (st.cum[q + 1] >= s || q + 2 === st.pts.length) { var f = (s - st.cum[q]) / ((st.cum[q + 1] - st.cum[q]) || 1); return { e: st.pts[q].e + (st.pts[q + 1].e - st.pts[q].e) * f, n: st.pts[q].n + (st.pts[q + 1].n - st.pts[q].n) * f }; } };
-        poly.unshift(at(s0)); poly.push(at(s1));
-        if (s1 > s0) out.push(poly);
-        i = j + 1;
-      }
-      return out;
-    };
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
   return res;
