@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v16</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v19</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -345,7 +345,9 @@ function planField(boundary, o) {
       cur.push(hp);
     }
   }
-  res.headLines = res.headLines.filter(function (l) { return l.length > 2; });
+  // keep the lap lines R+ away from the corners, so the vehicle can turn round at their ends without leaving the field
+  var trimN = Math.ceil(Math.max(0, o.headTrim !== undefined ? o.headTrim : 1.2 * R) / s);
+  res.headLines = res.headLines.map(function (l) { return l.length > 2 * trimN + 3 ? l.slice(trimN, l.length - trimN) : []; }).filter(function (l) { return l.length > 2; });
 
   // lanes (every lane is the previous one offset by W)
   function Lanes(ref, sd, first) {
@@ -664,6 +666,28 @@ function planField(boundary, o) {
         out.turns.push([t0, plan.length]);
       }
     }
+    // headland: after the field passes the headland laps are worked along the pink lines
+    if (o.workHeadland !== false && res.headLines && res.headLines.length && plan.length > 3) {
+      var left = res.headLines.map(function (l) { return l.slice(); }), hstep = steps.length;
+      while (left.length) {
+        var lp = plan[plan.length - 1], lh = headOf(plan[plan.length - 4], lp), bestL = -1, bestRev = false, bestSol = null, bestV = 1e18;
+        for (var li = 0; li < left.length; li++) [false, true].forEach(function (rv) {
+          var pts = rv ? left[li].slice().reverse() : left[li], hh = headOf(pts[0], pts[Math.min(3, pts.length - 1)]);
+          var sols = dubinsAll(lp, lh, pts[0], hh, Rt);
+          var v = 1e9 + dist(lp, pts[0]), sel = null;
+          sols.forEach(function (sl) {   // the path that stays inside the field (turning back over worked ground) wins
+            var tp = dubinsPoints(lp, lh, sl, Rt, 1.5), c = sl.len + 40 * countOutside(tp);
+            if (c < v) { v = c; sel = sl; }
+          });
+          if (v < bestV) { bestV = v; bestL = li; bestRev = rv; bestSol = sel; }
+        });
+        var line = bestRev ? left[bestL].slice().reverse() : left[bestL]; left.splice(bestL, 1);
+        var t1 = plan.length;
+        if (bestSol) dubinsPoints(lp, lh, bestSol, Rt, 1.0).forEach(function (p) { plan.push({ e: p.e, n: p.n, work: false, step: hstep }); });
+        out.turns.push([t1, plan.length]);
+        line.forEach(function (p) { plan.push({ e: p.e, n: p.n, work: true, step: hstep, head: true }); });
+      }
+    }
     for (var i = 0; i < plan.length; i++) {
       var a = plan[Math.max(0, i - 1)], b = plan[Math.min(plan.length - 1, i + 1)];
       plan[i].h = headOf(a, b);
@@ -677,6 +701,7 @@ function planField(boundary, o) {
   var L = o.behind;
   if (L > 0.05) {
     var allSegs = []; passes.forEach(function (p) { allSegs = allSegs.concat(segsOf(p.pts, false)); });
+    (res.headLines || []).forEach(function (l) { allSegs = allSegs.concat(segsOf(l, false)); });
     var allPassGrid = new SegGrid(allSegs, 10);
     var m = buildPlan(R, 0);   // turns pushed less deep by L, so the tractor nose and the implement both stay inside
     var plan4 = m.plan, thm = plan4[0].h;
