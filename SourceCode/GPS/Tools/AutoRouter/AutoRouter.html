@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v10</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v11</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -742,6 +742,20 @@ if (typeof document !== "undefined") (function () {
     }
     if (res && step >= 3) {
       var plan = activePlan();
+      // worked area (the trail of the machine) up to the tractor position
+      var upTo = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1)));
+      if (upTo > 0) {
+        ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1, res.o.W * view.k); ctx.strokeStyle = "rgba(255,235,59,0.45)";
+        var wi = 0;
+        while (wi < upTo) {
+          if (!plan[wi].work) { wi++; continue; }
+          var wj = wi; while (wj < upTo && plan[wj + 1].work) wj++;
+          ctx.beginPath();
+          for (var wk = wi; wk <= wj; wk++) { var q = (step === 4 && plan[wk].me !== undefined) ? { e: plan[wk].me, n: plan[wk].mn } : plan[wk]; wk === wi ? ctx.moveTo(X(q), Y(q)) : ctx.lineTo(X(q), Y(q)); }
+          ctx.stroke(); wi = wj + 1;
+        }
+        ctx.restore();
+      }
       ctx.lineWidth = 1.5 * dpr;
       var i = 0;
       while (i < plan.length - 1) {
