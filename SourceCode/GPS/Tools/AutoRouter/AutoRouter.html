@@ -644,7 +644,7 @@ function planField(boundary, o) {
   // ---------- step 4: machine behind the tractor (rigid implement) ----------
   var L = o.behind;
   if (L > 0.05) {
-    var m = buildPlan(Rm, L);   // keep the tractor (L ahead of the machine) off the fence                       // ideal MACHINE path with the larger radius
+    var m = buildPlan(Rm, L);   // ideal MACHINE path with the larger radius; push reduced by L keeps the tractor off the fence
     var mach = m.plan, trac = new Array(mach.length);
     // tractor from machine path by backward integration of the rigid drawbar
     var th = mach[mach.length - 1].h;
