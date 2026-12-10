@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v4</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v5</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -433,6 +433,7 @@ function planField(boundary, o) {
       val = sols[0].len;
       var pts = dubinsPoints(ex.p, ex.h, sols[0], R, 1.5);
       val += 10 * countOutside(pts);
+      if (totalRotation(pts) > 1.3 * Math.PI) val += 40;   // loops are slow and hard on the field
     }
     return lenCache[key] = val;
   }
