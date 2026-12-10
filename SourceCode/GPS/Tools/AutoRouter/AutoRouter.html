@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v26</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v27</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -63,7 +63,8 @@ legend{color:var(--mut)}
    <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
-   <label>Priključak iza traktora (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
+   <label>Vrsta priključka<select id="hitch"><option value="mounted">nošeni (na traktoru)</option><option value="trailed">vučeni (na vuči)</option></select></label>
+   <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
   </fieldset>
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
   <fieldset><legend>Izvoz</legend>
@@ -731,7 +732,7 @@ function planField(boundary, o) {
     var allSegs = []; passes.forEach(function (p) { allSegs = allSegs.concat(segsOf(p.pts, false)); });
     (res.headLines || []).forEach(function (l) { allSegs = allSegs.concat(segsOf(l, false)); });
     var allPassGrid = new SegGrid(allSegs, 10);
-    var m = buildPlan(R, 0, { out: L + 1, inn: 3 * L });   // straight run-out / run-in for the implement
+    var m = buildPlan(R, 0, o.mounted ? { out: L + 1, inn: Math.max(2, L + 1) } : { out: L + 1, inn: 3 * L });   // straight run-out / run-in for the implement
     var plan4 = m.plan, thm = plan4[0].h;
     if (plan4.length > 1 && plan4[plan4.length - 1].step < steps.length) {   // final run-out: the implement must also finish the last pass
       var lpE = plan4[plan4.length - 1], lhE = lpE.h;
@@ -744,7 +745,7 @@ function planField(boundary, o) {
     for (var i2 = 0; i2 < plan4.length; i2++) {
       if (i2 > 0) {
         var ds = dist(plan4[i2 - 1], plan4[i2]), tht = headOf(plan4[i2 - 1], plan4[i2]);
-        thm += Math.sin(angDiff(tht, thm)) / L * ds;
+        if (o.mounted) thm = plan4[i2].h; else thm += Math.sin(angDiff(tht, thm)) / L * ds;
       }
       plan4[i2].me = plan4[i2].e - Math.sin(thm) * L; plan4[i2].mn = plan4[i2].n - Math.cos(thm) * L;
     }
@@ -857,7 +858,8 @@ if (typeof document !== "undefined") (function () {
     if (!plan || plan[0].me !== undefined) return;
     var thm = plan[0].h;
     for (var i = 0; i < plan.length; i++) {
-      if (i > 0 && L > 0.05) { var ds = Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n), tht = Math.atan2(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n); var d = tht - thm; d = Math.atan2(Math.sin(d), Math.cos(d)); thm += Math.sin(d) / L * ds; }
+      if (res.o.mounted) thm = plan[i].h;
+      else if (i > 0 && L > 0.05) { var ds = Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n), tht = Math.atan2(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n); var d = tht - thm; d = Math.atan2(Math.sin(d), Math.cos(d)); thm += Math.sin(d) / L * ds; }
       else if (L <= 0.05) thm = plan[i].h;
       plan[i].me = plan[i].e - Math.sin(thm) * L; plan[i].mn = plan[i].n - Math.cos(thm) * L;
     }
@@ -955,7 +957,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
