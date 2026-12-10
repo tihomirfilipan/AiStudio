@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v15</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v16</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -420,14 +420,15 @@ function planField(boundary, o) {
       // close the triangles where the families meet: each pass runs on straight until it reaches the other family
       var ptSegs = function (list) { var sg = []; list.forEach(function (p) { p.pts.forEach(function (q) { sg.push([q, q]); }); }); return sg; };
       var famL = passes.slice(0, firstCount), famD = passes.slice(firstCount);
-      var extendFam = function (fam, otherGrid) {
+      var extraOv = 1.0 * W, extendFam = function (fam, otherGrid) {
         fam.forEach(function (p) {
           [0, 1].forEach(function (endIx) {
             var pts = p.pts, L2 = pts.length, tip = endIx ? pts[L2 - 1] : pts[0], ref = endIx ? pts[Math.max(0, L2 - 4)] : pts[Math.min(L2 - 1, 3)];
-            var dr = dirOf(ref, tip), add = [], cur = tip;
+            var dr = dirOf(ref, tip), add = [], cur = tip, overlapLeft = Math.ceil(extraOv / s);
             for (var k = 0; k < 400; k++) {
               var nx = { e: cur.e + dr.e * s, n: cur.n + dr.n * s };
-              if (!workOk(nx) || otherGrid.minDist(nx, W) < 0.3 * W) break;
+              if (!workOk(nx)) break;
+              if (otherGrid.minDist(nx, W) < 0.3 * W && overlapLeft-- <= 0) break;
               add.push(nx); cur = nx;
             }
             if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
