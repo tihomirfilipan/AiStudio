@@ -19,6 +19,7 @@ input[type=number],select,textarea{background:#14171b;color:var(--fg);border:1px
 textarea{width:100%;height:70px;font:11px monospace}
 button{background:#33404d;color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:6px 9px;cursor:pointer}
 button.on{background:var(--acc);color:#000}
+fieldset.stepbox{display:none}fieldset.stepbox.show{display:block}
 fieldset{border:1px solid var(--bd);border-radius:6px;margin:6px 0;padding:6px}
 legend{color:var(--mut)}
 #info{font-size:12px;color:var(--mut);white-space:pre-line;margin-top:6px}
@@ -29,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v22</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v23</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -44,19 +45,25 @@ legend{color:var(--mut)}
    <textarea id="csv" placeholder="Zalijepi Boundary.txt ili retke: easting,northing"></textarea>
    <div style="display:flex;gap:6px;margin-top:4px"><button id="btnParse">Učitaj tekst</button><button id="btnDemo">Primjer</button></div>
   </fieldset>
-  <fieldset><legend>Stroj</legend>
+  <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
-   <label>Radijus okreta (m)<input id="R" type="number" value="6" step="0.1" min="1"></label>
-   <label>Priključak iza traktora (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
-   <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
+   <label>Klinasto polje<select id="wedge"><option value="auto">automatski</option><option value="da">uključeno</option><option value="ne">isključeno</option></select></label>
+   <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
   </fieldset>
-  <fieldset><legend>Plan</legend>
+  <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
    <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
    <label>Uvratina i uz duže strane<input id="longSides" type="checkbox"></label>
-   <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
+   <label>Prikaži vodilje uvratine<input id="showHead" type="checkbox" checked></label>
+  </fieldset>
+  <fieldset class="stepbox" data-for="3"><legend>Korak 3 – okreti i redoslijed</legend>
+   <label>Radijus okreta (m)<input id="R" type="number" value="6" step="0.1" min="1"></label>
    <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2">preskakanje</option></select></label>
    <label>Okreti na rubu polja<input id="atBoundary" type="checkbox" checked></label>
    <label>Razmak od ruba (m)<input id="clear" type="number" value="0.3" step="0.1" min="0"></label>
+   <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
+  </fieldset>
+  <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
+   <label>Priključak iza traktora (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
   </fieldset>
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
   <fieldset><legend>Izvoz</legend>
@@ -381,7 +388,7 @@ function planField(boundary, o) {
       e2 = smoothOpen(resample(e2, s, false), 7, 2);
       var m2 = e2.length >> 1, d2 = dirOf(e2[Math.max(0, m2 - 2)], e2[Math.min(e2.length - 1, m2 + 2)]);
       var ang = Math.abs(Math.atan2(midDir.e * d2.n - midDir.n * d2.e, midDir.e * d2.e + midDir.n * d2.n)); if (ang > Math.PI / 2) ang = Math.PI - ang;
-      if (ang > 3 * Math.PI / 180 && ang < 75 * Math.PI / 180) edge2 = e2;
+      if (ang > (o.wedge === "force" ? 0.3 : 3) * Math.PI / 180 && ang < 75 * Math.PI / 180) edge2 = e2;
     }
   }
   if (edge2) {
@@ -856,10 +863,10 @@ if (typeof document !== "undefined") (function () {
       for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) ctx.fillRect(X({ e: e }), Y({ n: n + gs }), gs * view.k + 1, gs * view.k + 1);
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
-    if (res && step >= 2 && res.headLines) {
+    if (res && step >= 2 && res.headLines && $("showHead").checked) {
       ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
-    if (res && step === 1) {
+    if (res && step <= 2) {
       res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, res.o.W * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
       res.passes.forEach(function (p, i) { var m = p.pts[p.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(p.label, X(m) - 6, Y(m) + 4); });
@@ -907,7 +914,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
+      extra: $("extra").checked, wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
@@ -927,7 +934,7 @@ if (typeof document !== "undefined") (function () {
     }, 20);
   }
   document.querySelectorAll("[data-step]").forEach(function (b) {
-    b.onclick = function () { step = +b.getAttribute("data-step"); document.querySelectorAll("[data-step]").forEach(function (x) { x.classList.toggle("on", x === b); }); draw(); };
+    b.onclick = function () { step = +b.getAttribute("data-step"); document.querySelectorAll(".stepbox").forEach(function (x) { x.classList.toggle("show", +x.getAttribute("data-for") === step); }); document.querySelectorAll("[data-step]").forEach(function (x) { x.classList.toggle("on", x === b); }); draw(); };
   });
   $("btnPlan").onclick = run;
   $("btnParse").onclick = function () { setBoundary(parseText($("csv").value)); };
