@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v23</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v24</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -353,8 +353,13 @@ function planField(boundary, o) {
     }
   }
   // keep the lap lines R+ away from the corners, so the vehicle can turn round at their ends without leaving the field
-  var trimN = Math.ceil(Math.max(0, o.headTrim !== undefined ? o.headTrim : 1.2 * R) / s);
-  res.headLines = res.headLines.map(function (l) { return l.length > 2 * trimN + 3 ? l.slice(trimN, l.length - trimN) : []; }).filter(function (l) { return l.length > 2; });
+  res.headLines = res.headLines.filter(function (l) { return l.length > 2; }).map(function (l) {
+    // run the line straight on at both ends, to the boundary
+    var k = Math.min(l.length - 1, Math.max(1, Math.floor(4 / s))), d0 = dirOf(l[k], l[0]), d1 = dirOf(l[l.length - 1 - k], l[l.length - 1]), head = [], tail = [], c;
+    for (c = l[0], i = 0; i < 80; i++) { c = { e: c.e + d0.e * s, n: c.n + d0.n * s }; if (!inField(c)) break; head.unshift(c); }
+    for (c = l[l.length - 1], i = 0; i < 80; i++) { c = { e: c.e + d1.e * s, n: c.n + d1.n * s }; if (!inField(c)) break; tail.push(c); }
+    return head.concat(l, tail);
+  });
 
   // lanes (every lane is the previous one offset by W)
   function Lanes(ref, sd, first) {
@@ -761,7 +766,7 @@ function planField(boundary, o) {
     // sections: the implement works while the IMPLEMENT point lies on the extent of the pass being driven
     // (tractor on that pass, or in the turn just before/after it) and within 0.3 m of its line,
     // so the sections switch exactly at the pass start/end (= headland edge)
-    var TOL = 0.3, pstate = [];   // per pass: 0 = not started, 1 = working, 2 = done (never switched on again)
+    var TOL = Math.max(0.3, W * 0.25), pstate = [];   // per pass: 0 = not started, 1 = working, 2 = done (never switched on again)
     for (i2 = 0; i2 < plan4.length; i2++) {
       var pp = plan4[i2], mp = { e: pp.me, n: pp.mn };
       pp.mwork = false;
@@ -864,6 +869,8 @@ if (typeof document !== "undefined") (function () {
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
     if (res && step >= 2 && res.headLines && $("showHead").checked) {
+      ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(255,128,171,0.28)"; ctx.lineWidth = Math.max(1, res.o.W * view.k);
+      res.headLines.forEach(function (l) { poly(l); ctx.stroke(); }); ctx.restore();
       ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
     if (res && step <= 2) {
