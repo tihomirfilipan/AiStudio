@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v11</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v12</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -665,6 +665,13 @@ function planField(boundary, o) {
       }
       plan4[i2].me = plan4[i2].e - Math.sin(thm) * L; plan4[i2].mn = plan4[i2].n - Math.cos(thm) * L;
     }
+    // sections: the implement works while the path point L behind the tractor is a work point (switch on/off at the implement)
+    var cum = [0]; for (i2 = 1; i2 < plan4.length; i2++) cum.push(cum[i2 - 1] + dist(plan4[i2 - 1], plan4[i2]));
+    var jb = 0;
+    for (i2 = 0; i2 < plan4.length; i2++) {
+      while (jb < i2 && cum[i2] - cum[jb + 1] >= L) jb++;
+      plan4[i2].mwork = cum[i2] >= L ? plan4[jb].work : false;
+    }
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
   return res;
@@ -731,7 +738,7 @@ if (typeof document !== "undefined") (function () {
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
     if (res && step >= 2 && res.headLines) {
-      ctx.strokeStyle = "#ffcc80"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
+      ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
     if (res && step === 1) {
       res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, res.o.W * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
@@ -746,10 +753,10 @@ if (typeof document !== "undefined") (function () {
       var upTo = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1)));
       if (upTo > 0) {
         ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1, res.o.W * view.k); ctx.strokeStyle = "rgba(255,235,59,0.45)";
-        var wi = 0;
+        var wi = 0, isW = function (p) { return step === 4 && p.mwork !== undefined ? p.mwork : p.work; };
         while (wi < upTo) {
-          if (!plan[wi].work) { wi++; continue; }
-          var wj = wi; while (wj < upTo && plan[wj + 1].work) wj++;
+          if (!isW(plan[wi])) { wi++; continue; }
+          var wj = wi; while (wj < upTo && isW(plan[wj + 1])) wj++;
           ctx.beginPath();
           for (var wk = wi; wk <= wj; wk++) { var q = (step === 4 && plan[wk].me !== undefined) ? { e: plan[wk].me, n: plan[wk].mn } : plan[wk]; wk === wi ? ctx.moveTo(X(q), Y(q)) : ctx.lineTo(X(q), Y(q)); }
           ctx.stroke(); wi = wj + 1;
