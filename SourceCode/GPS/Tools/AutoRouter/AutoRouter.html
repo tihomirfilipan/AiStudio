@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v13</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v14</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -658,7 +658,7 @@ function planField(boundary, o) {
   if (L > 0.05) {
     var allSegs = []; passes.forEach(function (p) { allSegs = allSegs.concat(segsOf(p.pts, false)); });
     var allPassGrid = new SegGrid(allSegs, 10);
-    var m = buildPlan(R, L);   // turns pushed less deep by L, so the tractor nose and the implement both stay inside
+    var m = buildPlan(R, 0);   // turns pushed less deep by L, so the tractor nose and the implement both stay inside
     var plan4 = m.plan, thm = plan4[0].h;
     for (var i2 = 0; i2 < plan4.length; i2++) {
       if (i2 > 0) {
