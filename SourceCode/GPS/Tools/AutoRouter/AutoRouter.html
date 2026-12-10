@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v9</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v10</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -332,6 +332,20 @@ function planField(boundary, o) {
     return d >= headWidth - 0.01;
   }
   res.workOk = workOk; res.endsOnly = endsOnly; res.isEnd = isEnd;
+  // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
+  res.headLines = [];
+  for (var hk = 0; hk < laps; hk++) {
+    var hd = W * (hk + 0.5), cur = null, lastIx = -99, grid = endsOnly ? endGrid : fenceGrid;
+    for (i = 0; i < n; i++) {
+      if (endsOnly && !isEnd[i]) { cur = null; continue; }
+      var dr = dirOf(fence[(i - 1 + n) % n], fence[(i + 1) % n]);
+      var hp = { e: fence[i].e - dr.n * hd, n: fence[i].n + dr.e * hd };
+      if (!pointInPoly(fence, hp) || grid.minDist(hp, hd + 1) < hd * 0.97) { cur = null; continue; }
+      if (!cur) { cur = []; res.headLines.push(cur); }
+      cur.push(hp);
+    }
+  }
+  res.headLines = res.headLines.filter(function (l) { return l.length > 2; });
 
   // lanes (every lane is the previous one offset by W)
   function Lanes(ref, sd, first) {
@@ -639,21 +653,18 @@ function planField(boundary, o) {
   var p3 = buildPlan(R);
   res.plan3 = p3.plan; res.turns3 = p3.turns;
 
-  // ---------- step 4: machine behind the tractor (rigid implement) ----------
+  // ---------- step 4: implement trailing behind the tractor ----------
   var L = o.behind;
   if (L > 0.05) {
-    var m = buildPlan(Rm, L);   // ideal MACHINE path with the larger radius; push reduced by L keeps the tractor off the fence
-    var mach = m.plan, trac = new Array(mach.length);
-    // tractor from machine path by backward integration of the rigid drawbar
-    var th = mach[mach.length - 1].h;
-    trac[mach.length - 1] = { e: mach[mach.length - 1].e + Math.sin(th) * L, n: mach[mach.length - 1].n + Math.cos(th) * L };
-    var ths = new Array(mach.length); ths[mach.length - 1] = th;
-    for (var i2 = mach.length - 1; i2 > 0; i2--) {
-      var al = headOf(mach[i2 - 1], mach[i2]), ds = dist(mach[i2 - 1], mach[i2]);
-      th = th - Math.sin(angDiff(th, al)) / L * ds; ths[i2 - 1] = th;   // th[i-1] = th[i] - sin(th[i]-alpha)/L*ds
-      trac[i2 - 1] = { e: mach[i2 - 1].e + Math.sin(th) * L, n: mach[i2 - 1].n + Math.cos(th) * L };
+    var m = buildPlan(R, L);   // turns pushed less deep by L, so the tractor nose and the implement both stay inside
+    var plan4 = m.plan, thm = plan4[0].h;
+    for (var i2 = 0; i2 < plan4.length; i2++) {
+      if (i2 > 0) {
+        var ds = dist(plan4[i2 - 1], plan4[i2]), tht = headOf(plan4[i2 - 1], plan4[i2]);
+        thm += Math.sin(angDiff(tht, thm)) / L * ds;
+      }
+      plan4[i2].me = plan4[i2].e - Math.sin(thm) * L; plan4[i2].mn = plan4[i2].n - Math.cos(thm) * L;
     }
-    var plan4 = trac.map(function (p, i) { return { e: p.e, n: p.n, work: mach[i].work, step: mach[i].step, h: ths[i], me: mach[i].e, mn: mach[i].n }; });
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
   return res;
@@ -719,6 +730,9 @@ if (typeof document !== "undefined") (function () {
       for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) ctx.fillRect(X({ e: e }), Y({ n: n + gs }), gs * view.k + 1, gs * view.k + 1);
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
+    if (res && step >= 2 && res.headLines) {
+      ctx.strokeStyle = "#ffcc80"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
+    }
     if (res && step === 1) {
       res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, res.o.W * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
@@ -734,6 +748,7 @@ if (typeof document !== "undefined") (function () {
         var j = i, w = plan[i].work; while (j < plan.length - 1 && plan[j + 1].work === w) j++;
         ctx.strokeStyle = w ? "#4caf50" : "#ffb300"; poly(plan.slice(i, j + 2)); ctx.stroke(); i = j + 1;
       }
+      if (step === 4 && plan[0].me !== undefined) { ctx.strokeStyle = "#29b6f6"; ctx.lineWidth = 1 * dpr; ctx.beginPath(); plan.forEach(function (p, i) { var q = { e: p.me, n: p.mn }; i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)); }); ctx.stroke(); }
       // pass order numbers
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
       res.steps.forEach(function (s, k) { var m = s.pts[s.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(String(k + 1), X(m) - 4, Y(m) - 3 * dpr); });
