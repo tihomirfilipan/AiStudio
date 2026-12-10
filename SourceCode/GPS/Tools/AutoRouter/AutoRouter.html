@@ -422,6 +422,7 @@ function planField(boundary, o) {
     return { p: p, h: atB ? headOf(q, p) : headOf(p, q) };
   }
   var lenCache = {};
+  function nearEnd(A, aB, B) { var ex = aB ? A.b : A.a; return dist(ex, B.b) < dist(ex, B.a); }
   function turnLen(A, aB, B, bB) {   // leave A at end aB, enter B at the end bB (heading along the pass)
     var key = A.idx + (aB ? "b" : "a") + ">" + B.idx + (bB ? "b" : "a");
     if (lenCache[key] !== undefined) return lenCache[key];
@@ -431,7 +432,7 @@ function planField(boundary, o) {
     if (sols.length) {
       val = sols[0].len;
       var pts = dubinsPoints(ex.p, ex.h, sols[0], R, 1.5);
-      val += 1000 * countOutside(pts);
+      val += 10 * countOutside(pts);
     }
     return lenCache[key] = val;
   }
@@ -448,8 +449,8 @@ function planField(boundary, o) {
     for (i = 0; i < seq.length; i++) {
       var leaveAtB = !enterAtB; leave.push(leaveAtB);
       if (i + 1 < seq.length) {
-        var Bp = passes[seq[i + 1]], t0 = turnLen(passes[seq[i]], leaveAtB, Bp, false), t1 = turnLen(passes[seq[i]], leaveAtB, Bp, true);
-        if (t0 <= t1) { score += t0; enterAtB = false; } else { score += t1; enterAtB = true; }
+        var Bp = passes[seq[i + 1]], nb = nearEnd(passes[seq[i]], leaveAtB, Bp);
+        score += turnLen(passes[seq[i]], leaveAtB, Bp, nb); enterAtB = nb;
         var d = seq[i + 1] - seq[i];
         if (i >= 0 && Math.abs(d) >= 3 && ((seq[seq.length - 1] - seq[0]) * d < 0)) score += 150;
       }
@@ -477,10 +478,10 @@ function planField(boundary, o) {
           var leaveAtB = !enterAtB, best = -1, bestSc = 1e18, bestEnter = false;
           for (var j = 0; j < np; j++) {
             if (used[j]) continue;
-            var t0 = turnLen(passes[cur], leaveAtB, passes[j], false), t1 = turnLen(passes[cur], leaveAtB, passes[j], true);
-            var tl = Math.min(t0, t1), dl = Math.abs(j - cur);
+            var nb = nearEnd(passes[cur], leaveAtB, passes[j]);
+            var tl = turnLen(passes[cur], leaveAtB, passes[j], nb), dl = Math.abs(j - cur);
             var sc = tl + wgt * W * dl + (dl > 6 ? 500 : 0);
-            if (sc < bestSc) { bestSc = sc; best = j; bestEnter = t1 < t0; }
+            if (sc < bestSc) { bestSc = sc; best = j; bestEnter = nb; }
           }
           seq.push(best); used[best] = 1; cur = best; enterAtB = bestEnter;
         }
@@ -520,8 +521,7 @@ function planField(boundary, o) {
     steps.push({ pass: P, pts: pts, rev: enterAtB });
     if (si + 1 < seq.length) {
       var Nx = passes[seq[si + 1]], leaveAtB = !enterAtB;
-      var t0 = turnLen(P, leaveAtB, Nx, false), t1 = turnLen(P, leaveAtB, Nx, true);
-      enterAtB = t1 < t0;
+      enterAtB = nearEnd(P, leaveAtB, Nx);
     }
   }
   res.steps = steps;
