@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v35</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v36</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -64,6 +64,7 @@ legend{color:var(--mut)}
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
    <label>Vrsta priključka<select id="hitch"><option value="mounted">nošeni (na traktoru)</option><option value="trailed">vučeni (na vuči)</option></select></label>
+   <label>Prikaži neobrađeno (crveno)<input id="showUnc" type="checkbox"></label>
    <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
   </fieldset>
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
@@ -850,6 +851,29 @@ if (typeof document !== "undefined") (function () {
     ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.strokeRect(-0.8 * k, -3.6 * k, 1.6 * k, 4.2 * k);
     ctx.restore();
   }
+  function computeUncovered() {   // work-zone cells the implement never swept (step 4 plan)
+    if (!res || !res.plan4) return null;
+    if (res.unc) return res.unc;
+    var cs = 0.5, fe = res.fence, a = 1e18, b = -1e18, c = 1e18, d = -1e18;
+    fe.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
+    var nx = Math.ceil((b - a) / cs) + 2, ny = Math.ceil((d - c) / cs) + 2, cov = new Uint8Array(nx * ny), hw = res.o.W / 2;
+    res.plan4.forEach(function (p) {
+      if (!p.mwork) return;
+      var h = Math.atan2(p.e - p.me, p.n - p.mn), ux = Math.cos(h), uy = -Math.sin(h);
+      for (var w = -hw; w <= hw + 1e-6; w += 0.15) {
+        var ix = Math.floor((p.me + ux * w - a) / cs), iy = Math.floor((p.mn + uy * w - c) / cs);
+        if (ix >= 0 && iy >= 0 && ix < nx && iy < ny) cov[iy * nx + ix] = 1;
+      }
+    });
+    var cells = [], zone = 0;
+    for (var iy = 0; iy < ny; iy++) for (var ix = 0; ix < nx; ix++) {
+      var q = { e: a + (ix + 0.5) * cs, n: c + (iy + 0.5) * cs };
+      if (!res.workOk(q)) continue;
+      zone++;
+      if (!cov[iy * nx + ix]) cells.push(q);
+    }
+    return res.unc = { cells: cells, cs: cs, area: cells.length * cs * cs, zone: zone * cs * cs };
+  }
   function activePlan() { return step === 4 ? res.plan4 : res.plan3; }
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
@@ -924,6 +948,10 @@ if (typeof document !== "undefined") (function () {
       var vp = step === 4 ? plan : res.plan3, vi = Math.min(vp.length - 1, Math.floor(frac * (vp.length - 1))), vt = vp[vi];
       drawVehicle(vt, step === 4 ? vt.mwork : vt.work);
     }
+    if (res && step === 4 && $("showUnc").checked) {
+      var U = computeUncovered();
+      if (U) { ctx.fillStyle = "rgba(255,40,40,0.9)"; U.cells.forEach(function (q) { ctx.fillRect(X(q) - U.cs * view.k / 2, Y(q) - U.cs * view.k / 2, Math.max(2, U.cs * view.k), Math.max(2, U.cs * view.k)); }); }
+    }
     if (vehicle) { ctx.fillStyle = "#ff5252"; ctx.fillRect(X(vehicle) - 5, Y(vehicle) - 5, 10, 10); }
   }
 
@@ -951,6 +979,7 @@ if (typeof document !== "undefined") (function () {
   document.querySelectorAll("[data-step]").forEach(function (b) {
     b.onclick = function () { step = +b.getAttribute("data-step"); document.querySelectorAll(".stepbox").forEach(function (x) { x.classList.toggle("show", +x.getAttribute("data-for") === step); }); document.querySelectorAll("[data-step]").forEach(function (x) { x.classList.toggle("on", x === b); }); draw(); };
   });
+  $("showUnc").onchange = function () { if (this.checked && res) { var U = computeUncovered(); if (U) $("info").textContent += "\nNeobrađeno: " + U.area.toFixed(0) + " m² od " + U.zone.toFixed(0) + " m² (" + (100 * U.area / U.zone).toFixed(3) + "%)"; } draw(); };
   $("btnPlan").onclick = run;
   $("btnParse").onclick = function () { setBoundary(parseText($("csv").value)); };
   $("btnLoad").onclick = function () { $("file").click(); };
