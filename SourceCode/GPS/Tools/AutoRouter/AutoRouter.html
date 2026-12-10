@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v12</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v13</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -656,6 +656,8 @@ function planField(boundary, o) {
   // ---------- step 4: implement trailing behind the tractor ----------
   var L = o.behind;
   if (L > 0.05) {
+    var allSegs = []; passes.forEach(function (p) { allSegs = allSegs.concat(segsOf(p.pts, false)); });
+    var allPassGrid = new SegGrid(allSegs, 10);
     var m = buildPlan(R, L);   // turns pushed less deep by L, so the tractor nose and the implement both stay inside
     var plan4 = m.plan, thm = plan4[0].h;
     for (var i2 = 0; i2 < plan4.length; i2++) {
@@ -671,6 +673,8 @@ function planField(boundary, o) {
     for (i2 = 0; i2 < plan4.length; i2++) {
       while (jb < i2 && cum[i2] - cum[jb + 1] >= L) jb++;
       plan4[i2].mwork = cum[i2] >= L ? plan4[jb].work : false;
+      // the implement works only where it really runs on a pass line (not while it still swings in after a turn)
+      if (plan4[i2].mwork && allPassGrid.minDist({ e: plan4[i2].me, n: plan4[i2].mn }, 1) > 0.4) plan4[i2].mwork = false;
     }
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
