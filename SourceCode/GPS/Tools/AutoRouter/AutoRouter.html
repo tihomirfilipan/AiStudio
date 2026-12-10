@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v27</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v28</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -742,6 +742,16 @@ function planField(boundary, o) {
         plan4.push({ e: qx.e, n: qx.n, work: false, step: lpE.step, h: lhE });
       }
     }
+    // fine sampling (0.25 m): the section switching and the swept area follow the implement exactly
+    var dense = [plan4[0]];
+    for (var di = 1; di < plan4.length; di++) {
+      var pa4 = plan4[di - 1], pb4 = plan4[di], nn = Math.max(1, Math.ceil(dist(pa4, pb4) / 0.25));
+      for (var dk = 1; dk <= nn; dk++) {
+        var tt = dk / nn, last = dk === nn;
+        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, h: mod2pi(pa4.h + angDiff(pb4.h, pa4.h) * tt), work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step });
+      }
+    }
+    plan4 = dense; m.plan = dense;
     for (var i2 = 0; i2 < plan4.length; i2++) {
       if (i2 > 0) {
         var ds = dist(plan4[i2 - 1], plan4[i2]), tht = headOf(plan4[i2 - 1], plan4[i2]);
@@ -921,13 +931,19 @@ if (typeof document !== "undefined") (function () {
       var upTo = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1)));
       if (upTo > 0) {
         ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1, res.o.W * view.k); ctx.strokeStyle = "rgba(255,235,59,0.45)";
-        if (step === 4 && res.cover4) {   // one stroke per worked strip, butt caps: perpendicular ends, no fans
-          ctx.lineJoin = "miter";
-          res.cover4(upTo).forEach(function (pl) { poly(pl); ctx.stroke(); });
-          plan.forEach(function (p, k) { if (k <= upTo && p.mwork && p.mstep === undefined) { var q = plan[k + 1]; if (q && q.mwork) { poly([{ e: p.me, n: p.mn }, { e: q.me, n: q.mn }]); ctx.stroke(); } } });
+        if (step === 4) {   // the exact swept area of the implement: quads between consecutive implement positions, width W across its own heading
+          ctx.fillStyle = "rgba(255,235,59,0.45)"; ctx.beginPath();
+          var hw = res.o.W / 2, edgeOf = function (p) { var h = Math.atan2(p.e - p.me, p.n - p.mn), nx = Math.cos(h) * hw, ny = -Math.sin(h) * hw; return [{ e: p.me + nx, n: p.mn + ny }, { e: p.me - nx, n: p.mn - ny }]; };
+          for (var qi = 1; qi <= upTo; qi++) {
+            var pa = plan[qi - 1], pb = plan[qi];
+            if (!pa.mwork || !pb.mwork) continue;
+            var ea = edgeOf(pa), eb = edgeOf(pb);
+            ctx.moveTo(X(ea[0]), Y(ea[0])); ctx.lineTo(X(eb[0]), Y(eb[0])); ctx.lineTo(X(eb[1]), Y(eb[1])); ctx.lineTo(X(ea[1]), Y(ea[1])); ctx.closePath();
+          }
+          ctx.fill();
         }
         var wi = 0, isW = function (p) { return step === 4 && p.mwork !== undefined ? p.mwork : p.work; };
-        while ((step !== 4 || !res.cover4) && wi < upTo) {
+        while (step !== 4 && wi < upTo) {
           if (!isW(plan[wi])) { wi++; continue; }
           var wj = wi; while (wj < upTo && isW(plan[wj + 1])) wj++;
           ctx.beginPath();
@@ -1018,12 +1034,17 @@ if (typeof document !== "undefined") (function () {
 
   // export
   function dl(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
+  function exportPlan() {   // about 1 m between points (step 4 is sampled finer)
+    var plan = activePlan(), out = [plan[0]];
+    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1) out.push(plan[i]);
+    return out;
+  }
   $("exRec").onclick = function () {
-    if (!res) return; var plan = activePlan();
+    if (!res) return; var plan = exportPlan();
     dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.work ? "2.5" : "2.0") + ",False"; }).join("\r\n") + "\r\n");
   };
-  $("exCsv").onclick = function () { if (!res) return; var plan = activePlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (p.work ? 1 : 0); }).join("\n")); };
-  $("exJson").onclick = function () { if (!res) return; var plan = activePlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: p.work }; }) })); };
+  $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (p.work ? 1 : 0); }).join("\n")); };
+  $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: p.work }; }) })); };
   setTimeout(function () { $("btnDemo").click(); }, 50);
 })();
 </script>
