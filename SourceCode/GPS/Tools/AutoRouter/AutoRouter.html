@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v5</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v6</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -423,17 +423,27 @@ function planField(boundary, o) {
   }
   var lenCache = {};
   function nearEnd(A, aB, B) { var ex = aB ? A.b : A.a; return dist(ex, B.b) < dist(ex, B.a); }
+  var emaxCache = {};
+  function endReach(P, atB) {   // how far the pass can be continued straight on past its end
+    var k = P.idx + (atB ? "b" : "a"); if (emaxCache[k] !== undefined) return emaxCache[k];
+    var ps = endPose(P, atB), h = atB ? ps.h : ps.h, d = 0, dr = { e: Math.sin(h), n: Math.cos(h) };
+    while (d < headWidth + 2 * W && clearOk({ e: ps.p.e + dr.e * (d + 1), n: ps.p.n + dr.n * (d + 1) })) d += 1;
+    return emaxCache[k] = d;
+  }
   function turnLen(A, aB, B, bB) {   // leave A at end aB, enter B at the end bB (heading along the pass)
     var key = A.idx + (aB ? "b" : "a") + ">" + B.idx + (bB ? "b" : "a");
     if (lenCache[key] !== undefined) return lenCache[key];
     var ex = endPose(A, aB), en = endPose(B, bB);
     var enH = mod2pi(en.h + Math.PI);                   // heading when travelling INTO B from that end
-    var sols = dubinsAll(ex.p, ex.h, en.p, enH, R), val = 1e12;
+    var e = o.atBoundary ? Math.min(endReach(A, aB), endReach(B, bB)) : 0;
+    var p0 = { e: ex.p.e + Math.sin(ex.h) * e, n: ex.p.n + Math.cos(ex.h) * e };
+    var p1 = { e: en.p.e + Math.sin(en.h) * e, n: en.p.n + Math.cos(en.h) * e };
+    var sols = dubinsAll(p0, ex.h, p1, enH, R), val = 1e12;
     if (sols.length) {
-      val = sols[0].len;
-      var pts = dubinsPoints(ex.p, ex.h, sols[0], R, 1.5);
+      val = sols[0].len + 2 * e;
+      var pts = dubinsPoints(p0, ex.h, sols[0], R, 1.5);
       val += 10 * countOutside(pts);
-      if (totalRotation(pts) > 1.3 * Math.PI) val += 40;   // loops are slow and hard on the field
+      if (totalRotation(pts) > 1.3 * Math.PI) val += 80;   // loops are slow and hard on the field
     }
     return lenCache[key] = val;
   }
