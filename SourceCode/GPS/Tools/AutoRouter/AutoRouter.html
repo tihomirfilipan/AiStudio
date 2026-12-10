@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v38</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v39</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -510,9 +510,12 @@ function planField(boundary, o) {
   function countOutside(pts) {
     var c = 0, i;
     for (i = 0; i < pts.length; i++) if (!clearOk(pts[i])) c++;
-    if (trL > 0) for (i = 1; i < pts.length; i++) {
-      var h = headOf(pts[i - 1], pts[i]);
-      if (!clearOk({ e: pts[i].e + Math.sin(h) * trL, n: pts[i].n + Math.cos(h) * trL })) c++;
+    if (trL > 0 && pts.length > 1) {   // tractor heading by the same backward integration as the final plan
+      var n = pts.length, th = headOf(pts[n - 2], pts[n - 1]);
+      for (i = n - 1; i >= 0; i--) {
+        if (i < n - 1) { var hh = headOf(pts[i], pts[i + 1]); th = th - Math.sin(angDiff(th, hh)) / (trL - 1.0) * dist(pts[i], pts[i + 1]); }
+        if (!clearOk({ e: pts[i].e + Math.sin(th) * trL, n: pts[i].n + Math.cos(th) * trL })) c++;
+      }
     }
     return c;
   }
@@ -762,9 +765,9 @@ function planField(boundary, o) {
     // mounted (rigid): the tractor point is L ahead of the machine on the machine heading, so a machine arc of
     // radius Rm = sqrt(R^2 - L^2) gives the tractor exactly the turning radius R. Trailed: the machine takes
     // radius R and the tractor path is found by integrating the drawbar backwards (stable in that direction).
-    var Rm = o.mounted ? Math.sqrt(Math.max(R * R - L * L, 1.0)) : R;
+    var Rm = R;   // machine arc radius = turning radius R (the tractor rear axle follows with a slightly tighter arc and never slips sideways)
     trL = L + 1.0;   // tractor point plus its nose must stay inside the fence (mounted and trailed)
-    var m = buildPlan(Rm, L + (o.mounted ? (R - Rm) + 0.5 : 0));
+    var m = buildPlan(Rm, L + (o.mounted ? 0.5 : 0));
     trL = 0;   // push reduced: the tractor is L ahead of the machine (plus a margin for its nose)
     var mach = m.plan, dense = [mach[0]];
     for (var di = 1; di < mach.length; di++) {   // fine sampling (0.25 m)
@@ -831,8 +834,7 @@ function planField(boundary, o) {
     })();
     var plan4 = new Array(nD), thv = hd[nD - 1];
     for (di = nD - 1; di >= 0; di--) {
-      if (o.mounted) thv = hd[di];
-      else if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }
+      if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }
       plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n };
     }
     res.plan4 = plan4; res.turns4 = m.turns;
