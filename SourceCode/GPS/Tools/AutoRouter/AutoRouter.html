@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v19</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v20</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -667,7 +667,7 @@ function planField(boundary, o) {
       }
     }
     // headland: after the field passes the headland laps are worked along the pink lines
-    if (o.workHeadland !== false && res.headLines && res.headLines.length && plan.length > 3) {
+    if (o.workHeadland === true && res.headLines && res.headLines.length && plan.length > 3) {
       var left = res.headLines.map(function (l) { return l.slice(); }), hstep = steps.length;
       while (left.length) {
         var lp = plan[plan.length - 1], lh = headOf(plan[plan.length - 4], lp), bestL = -1, bestRev = false, bestSol = null, bestV = 1e18;
