@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoRouter</title>
+<style>
+:root{--bg:#1d2127;--panel:#262b33;--fg:#e8eaed;--mut:#9aa3ad;--acc:#4caf50;--bd:#3a414b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,Arial,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--bd);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header b{font-size:16px}
+main{flex:1;display:flex;min-height:0}
+#side{width:300px;overflow:auto;padding:8px;background:var(--panel);border-right:1px solid var(--bd)}
+#cv{flex:1;min-width:0;position:relative}
+canvas{width:100%;height:100%;display:block;touch-action:none;background:#14171b}
+label{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:6px}
+input[type=number],select,textarea{background:#14171b;color:var(--fg);border:1px solid var(--bd);border-radius:4px;padding:3px;width:110px}
+textarea{width:100%;height:70px;font:11px monospace}
+button{background:#33404d;color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:6px 9px;cursor:pointer}
+button.on{background:var(--acc);color:#000}
+fieldset{border:1px solid var(--bd);border-radius:6px;margin:6px 0;padding:6px}
+legend{color:var(--mut)}
+#info{font-size:12px;color:var(--mut);white-space:pre-line;margin-top:6px}
+#bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;align-items:center;background:#262b33cc;padding:6px;border-radius:6px}
+#bar input{flex:1}
+@media(max-width:700px){main{flex-direction:column}#side{width:100%;max-height:45vh;border-right:0;border-bottom:1px solid var(--bd)}}
+</style>
+</head>
+<body>
+<header>
+ <b>AutoRouter</b>
+ <button data-step="1" class="on">1 Shema</button>
+ <button data-step="2">2 Uvratina</button>
+ <button data-step="3">3 Plan</button>
+ <button data-step="4">4 Optimizacija</button>
+ <span style="flex:1"></span>
+ <button id="btnLoad">Učitaj Boundary.txt / CSV</button>
+ <input type="file" id="file" style="display:none">
+</header>
+<main>
+ <div id="side">
+  <fieldset><legend>Granica polja</legend>
+   <textarea id="csv" placeholder="Zalijepi Boundary.txt ili retke: easting,northing"></textarea>
+   <div style="display:flex;gap:6px;margin-top:4px"><button id="btnParse">Učitaj tekst</button><button id="btnDemo">Primjer</button></div>
+  </fieldset>
+  <fieldset><legend>Stroj</legend>
+   <label>Radna širina (m)<input id="W" type="number" value="6" step="0.1" min="1"></label>
+   <label>Radijus okreta (m)<input id="R" type="number" value="6" step="0.1" min="1"></label>
+   <label>Priključak iza traktora (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
+   <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
+  </fieldset>
+  <fieldset><legend>Plan</legend>
+   <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
+   <label>Uvratina i uz duže strane<input id="longSides" type="checkbox"></label>
+   <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
+   <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2">preskakanje</option></select></label>
+   <label>Okreti na rubu polja<input id="atBoundary" type="checkbox" checked></label>
+   <label>Razmak od ruba (m)<input id="clear" type="number" value="0.3" step="0.1" min="0"></label>
+  </fieldset>
+  <button id="btnPlan" style="width:100%">Izračunaj plan</button>
+  <fieldset><legend>Izvoz</legend>
+   <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+  </fieldset>
+  <div id="info"></div>
+ </div>
+ <div id="cv"><canvas id="c"></canvas>
+  <div id="bar"><button id="play">▶</button><input id="pos" type="range" min="0" max="1000" value="0"></div>
+ </div>
+</main>
+
+<script id="planner">
+"use strict";
+// ======================= AutoRouter planner (port of AgOpenGPS FieldPlanner, simplified) =======================
+var TAU = Math.PI * 2;
+function mod2pi(a) { a %= TAU; if (a < 0) a += TAU; return a; }
+function angDiff(a, b) { var d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+function dist(a, b) { return Math.hypot(a.e - b.e, a.n - b.n); }
+function headOf(a, b) { return mod2pi(Math.atan2(b.e - a.e, b.n - a.n)); }          // compass heading
+function dirOf(a, b) { var l = dist(a, b) || 1; return { e: (b.e - a.e) / l, n: (b.n - a.n) / l }; }
+function signedArea(p) { var s = 0; for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; s += a.e * b.n - b.e * a.n; } return s / 2; }
+function openLength(p) { var s = 0; for (var i = 1; i < p.length; i++) s += dist(p[i - 1], p[i]); return s; }
+
+function resample(pts, s, closed) {
+  var src = closed ? pts.concat([pts[0]]) : pts, out = [src[0]], acc = 0, next = s;
+  for (var i = 1; i < src.length; i++) {
+    var a = src[i - 1], b = src[i], l = dist(a, b);
+    while (acc + l >= next && l > 0) { var t = (next - acc) / l; out.push({ e: a.e + (b.e - a.e) * t, n: a.n + (b.n - a.n) * t }); next += s; }
+    acc += l;
+  }
+  if (!closed && dist(out[out.length - 1], src[src.length - 1]) > s * 0.3) out.push(src[src.length - 1]);
+  if (closed && out.length > 1 && dist(out[out.length - 1], out[0]) < s * 0.5) out.pop();
+  return out;
+}
+function smoothOpen(p, win, iters) {
+  var r = p.slice();
+  for (var it = 0; it < iters; it++) {
+    var q = r.slice();
+    for (var i = 1; i < r.length - 1; i++) {
+      var k = Math.min(win, i, r.length - 1 - i), se = 0, sn = 0;
+      for (var j = i - k; j <= i + k; j++) { se += r[j].e; sn += r[j].n; }
+      q[i] = { e: se / (2 * k + 1), n: sn / (2 * k + 1) };
+    }
+    r = q;
+  }
+  return r;
+}
+function pointInPoly(poly, p) {
+  var inside = false;
+  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    var a = poly[i], b = poly[j];
+    if ((a.n > p.n) !== (b.n > p.n) && p.e < (b.e - a.e) * (p.n - a.n) / (b.n - a.n) + a.e) inside = !inside;
+  }
+  return inside;
+}
+// grid of segments for fast nearest distance
+function SegGrid(segs, cell) {
+  this.cell = cell; this.segs = segs; this.map = {};
+  for (var i = 0; i < segs.length; i++) {
+    var a = segs[i][0], b = segs[i][1];
+    var x0 = Math.floor(Math.min(a.e, b.e) / cell), x1 = Math.floor(Math.max(a.e, b.e) / cell);
+    var y0 = Math.floor(Math.min(a.n, b.n) / cell), y1 = Math.floor(Math.max(a.n, b.n) / cell);
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) { var k = x + "," + y; (this.map[k] || (this.map[k] = [])).push(i); }
+  }
+}
+SegGrid.prototype.minDist = function (p, radius) {
+  var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
+  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
+    var l = this.map[x + "," + y]; if (!l) continue;
+    for (var q = 0; q < l.length; q++) {
+      var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
+      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      var d = Math.hypot(p.e - (a.e + ae * t), p.n - (a.n + an * t)); if (d < best) best = d;
+    }
+  }
+  return best;
+};
+function segsOf(pts, closed) { var s = []; for (var i = 0; i + 1 < pts.length; i++) s.push([pts[i], pts[i + 1]]); if (closed) s.push([pts[pts.length - 1], pts[0]]); return s; }
+
+// ---------- reference edge (longest smooth part of the boundary) ----------
+function findReferenceEdge(fence, s) {
+  var n = fence.length, head = new Array(n), k = Math.max(1, Math.round(3 / s));
+  for (var i = 0; i < n; i++) head[i] = headOf(fence[(i - k + n) % n], fence[(i + k) % n]);
+  var maxTotal = 40 * Math.PI / 180, maxLocal = 20 * Math.PI / 180, localPts = Math.max(2, Math.round(10 / s));
+  var bestStart = 0, bestLen = 0, step = Math.max(1, Math.floor(n / 1500));
+  for (var st = 0; st < n; st += step) {
+    var mn = 0, mx = 0, len = 1;
+    while (len < n) {
+      var e = (st + len) % n, rel = angDiff(head[e], head[st]);
+      if (rel < mn) mn = rel; if (rel > mx) mx = rel;
+      if (mx - mn > maxTotal) break;
+      if (len >= localPts && Math.abs(angDiff(head[e], head[(e - localPts + n) % n])) > maxLocal) break;
+      len++;
+    }
+    if (len > bestLen) { bestLen = len; bestStart = st; }
+  }
+  var edge = []; for (var q = 0; q < bestLen; q++) edge.push(fence[(bestStart + q) % n]);
+  return edge;
+}
+function extendOpen(line, ext, s) {
+  var k = Math.min(line.length - 1, Math.max(1, Math.floor(5 / s)));
+  var d0 = dirOf(line[k], line[0]), d1 = dirOf(line[line.length - 1 - k], line[line.length - 1]);
+  var m = Math.ceil(ext / s), r = [];
+  for (var i = m; i >= 1; i--) r.push({ e: line[0].e + d0.e * i * s, n: line[0].n + d0.n * i * s });
+  r = r.concat(line);
+  var L = line[line.length - 1];
+  for (var j = 1; j <= m; j++) r.push({ e: L.e + d1.e * j * s, n: L.n + d1.n * j * s });
+  return r;
+}
+// offset an open line to the left (dist>0) or right, dropping points that fold back
+function offsetOpen(line, d, s) {
+  var grid = new SegGrid(segsOf(line, false), Math.max(5, Math.abs(d))), ad = Math.abs(d), r = [];
+  for (var i = 0; i < line.length; i++) {
+    var dr = dirOf(line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]);
+    var p = { e: line[i].e - dr.n * d, n: line[i].n + dr.e * d };
+    if (grid.minDist(p, ad) < ad * 0.98) continue;
+    r.push(p);
+  }
+  return r.length > 1 ? resample(r, s, false) : r;
+}
+
+// ---------- Dubins ----------
+var DTYPES = [[1, 0, 1], [-1, 0, -1], [1, 0, -1], [-1, 0, 1], [-1, 1, -1], [1, -1, 1]];
+function toTheta(h) { return mod2pi(Math.PI / 2 - h); }
+function dubWord(type, d, a, b) {
+  var sa = Math.sin(a), sb = Math.sin(b), ca = Math.cos(a), cb = Math.cos(b), cab = Math.cos(a - b), t, p, q, tmp0, tmp1, psq;
+  switch (type) {
+    case 0: tmp0 = d + sa - sb; psq = 2 + d * d - 2 * cab + 2 * d * (sa - sb); if (psq < 0) return null;
+      tmp1 = Math.atan2(cb - ca, tmp0); return [mod2pi(tmp1 - a), Math.sqrt(psq), mod2pi(b - tmp1)];
+    case 1: tmp0 = d - sa + sb; psq = 2 + d * d - 2 * cab + 2 * d * (sb - sa); if (psq < 0) return null;
+      tmp1 = Math.atan2(ca - cb, tmp0); return [mod2pi(a - tmp1), Math.sqrt(psq), mod2pi(tmp1 - b)];
+    case 2: psq = -2 + d * d + 2 * cab + 2 * d * (sa + sb); if (psq < 0) return null;
+      p = Math.sqrt(psq); tmp1 = Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p); return [mod2pi(tmp1 - a), p, mod2pi(tmp1 - b)];
+    case 3: psq = d * d - 2 + 2 * cab - 2 * d * (sa + sb); if (psq < 0) return null;
+      p = Math.sqrt(psq); tmp1 = Math.atan2(ca + cb, d - sa - sb) - Math.atan2(2, p); return [mod2pi(a - tmp1), p, mod2pi(b - tmp1)];
+    case 4: tmp0 = (6 - d * d + 2 * cab + 2 * d * (sa - sb)) / 8; if (Math.abs(tmp0) > 1) return null;
+      tmp1 = Math.atan2(ca - cb, d - sa + sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(a - tmp1 + p / 2); q = mod2pi(a - b - t + p); return [t, p, q];
+    case 5: tmp0 = (6 - d * d + 2 * cab + 2 * d * (sb - sa)) / 8; if (Math.abs(tmp0) > 1) return null;
+      tmp1 = Math.atan2(ca - cb, d + sa - sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(-a - tmp1 + p / 2); q = mod2pi(b - a - t + p); return [t, p, q];
+  }
+  return null;
+}
+function advance(st, dir, len, R) {
+  if (dir === 0) { st.e += Math.cos(st.th) * len * R; st.n += Math.sin(st.th) * len * R; }
+  else if (dir > 0) { var ce = st.e - Math.sin(st.th) * R, cn = st.n + Math.cos(st.th) * R; st.th += len; st.e = ce + Math.sin(st.th) * R; st.n = cn - Math.cos(st.th) * R; }
+  else { var ce2 = st.e + Math.sin(st.th) * R, cn2 = st.n - Math.cos(st.th) * R; st.th -= len; st.e = ce2 - Math.sin(st.th) * R; st.n = cn2 + Math.cos(st.th) * R; }
+}
+function dubinsAll(p0, h0, p1, h1, R) {
+  var th0 = toTheta(h0), th1 = toTheta(h1), dx = p1.e - p0.e, dy = p1.n - p0.n, d = Math.hypot(dx, dy) / R;
+  var theta = d > 1e-9 ? mod2pi(Math.atan2(dy, dx)) : 0, a = mod2pi(th0 - theta), b = mod2pi(th1 - theta), out = [];
+  for (var type = 0; type < 6; type++) {
+    var w = dubWord(type, d, a, b); if (!w) continue;
+    var st = { e: p0.e, n: p0.n, th: th0 };
+    for (var k = 0; k < 3; k++) advance(st, DTYPES[type][k], w[k], R);
+    if (Math.hypot(st.e - p1.e, st.n - p1.n) > 0.05 * Math.max(1, R) || Math.abs(angDiff(st.th, th1)) > 0.02) continue;
+    out.push({ type: type, w: w, len: (w[0] + w[1] + w[2]) * R });
+  }
+  out.sort(function (x, y) { return x.len - y.len; });
+  return out;
+}
+function dubinsLength(p0, h0, p1, h1, R) { var a = dubinsAll(p0, h0, p1, h1, R); return a.length ? a[0].len : 1e12; }
+function dubinsPoints(p0, h0, sol, R, spacing) {
+  var st = { e: p0.e, n: p0.n, th: toTheta(h0) }, pts = [], sn = spacing / R;
+  for (var k = 0; k < 3; k++) {
+    var rem = sol.w[k];
+    while (rem > 1e-9) { var s = Math.min(sn, rem); advance(st, DTYPES[sol.type][k], s, R); rem -= s; pts.push({ e: st.e, n: st.n }); }
+  }
+  return pts;
+}
+function totalRotation(pts) {
+  var t = 0;
+  for (var i = 2; i < pts.length; i++) t += Math.abs(angDiff(headOf(pts[i - 1], pts[i]), headOf(pts[i - 2], pts[i - 1])));
+  return t;
+}
+
+// ---------- pass order patterns ----------
+function skipPattern(n, step, variant) {
+  var r = [];
+  if (step <= 1) { for (var i = 0; i < n; i++) r.push(i); return r; }
+  var blockNo = 0;
+  for (var b = 0; b < n; b += 2 * step, blockNo++) {
+    var farFirst = variant !== 0 && (blockNo + variant) % 2 === 1;
+    for (var i2 = 0; i2 < step; i2++) {
+      if (farFirst) { if (b + i2 + step < n) r.push(b + i2 + step); if (b + i2 < n) r.push(b + i2); }
+      else { if (b + i2 < n) r.push(b + i2); if (b + i2 + step < n) r.push(b + i2 + step); }
+    }
+  }
+  return r;
+}
+function racetrackPattern(n) {
+  if (n < 4) return null;
+  var r = [], i; for (i = 0; i < n; i += 2) r.push(i);
+  var last = n % 2 === 0 ? n - 1 : n - 2; for (i = last; i >= 1; i -= 2) r.push(i);
+  return r;
+}
+
+// ================= main =================
+function planField(boundary, o) {
+  var W = o.W, R = o.R, res = { error: null, o: o };
+  var fence = boundary.slice();
+  if (signedArea(fence) < 0) fence.reverse();
+  var per = openLength(fence.concat([fence[0]])), s = Math.max(1.0, per / 1200);
+  fence = resample(fence, s, true);
+  if (fence.length < 10) { res.error = "Granica je premala"; return res; }
+  res.fence = fence;
+  var minE = 1e18, maxE = -1e18, minN = 1e18, maxN = -1e18;
+  fence.forEach(function (p) { minE = Math.min(minE, p.e); maxE = Math.max(maxE, p.e); minN = Math.min(minN, p.n); maxN = Math.max(maxN, p.n); });
+  var diag = Math.hypot(maxE - minE, maxN - minN);
+
+  var laps = o.laps > 0 ? o.laps : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W));
+  var headWidth = laps * W; res.laps = laps; res.headWidth = headWidth;
+
+  var refEdge = findReferenceEdge(fence, s);
+  if (refEdge.length < 5) { res.error = "Nema upotrebljivog ruba"; return res; }
+  refEdge = smoothOpen(resample(refEdge, s, false), 7, 2);
+  res.refEdge = refEdge;
+  var refExt = extendOpen(refEdge, diag, s);
+  var mid = refEdge.length >> 1;
+  var midDir = dirOf(refEdge[Math.max(0, mid - 2)], refEdge[Math.min(refEdge.length - 1, mid + 2)]);
+  var leftN = { e: -midDir.n, n: midDir.e };
+  var side = pointInPoly(fence, { e: refEdge[mid].e + leftN.e * W * 0.5, n: refEdge[mid].n + leftN.n * W * 0.5 }) ? 1 : -1;
+
+  var fenceGrid = new SegGrid(segsOf(fence, true), Math.max(5, headWidth));
+  // end classification: boundary parts not parallel to the passes
+  var n = fence.length, isEnd = new Array(n), kk = Math.max(1, Math.round(3 / s)), anyEnd = false, anySide = false;
+  for (var i = 0; i < n; i++) {
+    var hh = headOf(fence[(i - kk + n) % n], fence[(i + kk) % n]);
+    var ang = Math.abs(angDiff(hh, headOf({ e: 0, n: 0 }, midDir))); if (ang > Math.PI / 2) ang = Math.PI - ang;
+    isEnd[i] = ang > 30 * Math.PI / 180;
+  }
+  // remove tiny runs (notches shorter than ~ one width)
+  var minRun = Math.max(2, Math.round(W / s));
+  for (var pass = 0; pass < 2; pass++) {
+    var start = isEnd.indexOf(pass === 0 ? false : true); if (start < 0) break;
+    var runStart = -1;
+    for (var c = 1; c <= n; c++) {
+      var ix = (start + c) % n, v = isEnd[ix] === (pass === 1);
+      if (v) { if (runStart < 0) runStart = c; }
+      if ((!v || c === n) && runStart >= 0) {
+        var len = c - runStart + (v ? 1 : 0);
+        if (len < minRun) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        runStart = -1;
+      }
+    }
+  }
+  for (i = 0; i < n; i++) { if (isEnd[i]) anyEnd = true; else anySide = true; }
+  var endsOnly = !o.longSides && anyEnd && anySide;
+  var endSegs = []; for (i = 0; i < n; i++) if (isEnd[i] && isEnd[(i + 1) % n]) endSegs.push([fence[i], fence[(i + 1) % n]]);
+  if (endSegs.length === 0) endsOnly = false;
+  var endGrid = endsOnly ? new SegGrid(endSegs, Math.max(5, headWidth)) : null;
+  var halfClear = Math.max(0, W * 0.5 - 0.3);
+  function inField(p) { return pointInPoly(fence, p); }
+  function workOk(p) {
+    if (!inField(p)) return false;
+    if (fenceGrid.minDist(p, headWidth + W) < halfClear) return false;
+    var d = endsOnly ? endGrid.minDist(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
+    return d >= headWidth - 0.01;
+  }
+  res.workOk = workOk; res.endsOnly = endsOnly; res.isEnd = isEnd;
+
+  // lanes (every lane is the previous one offset by W)
+  var lanes = [];
+  function lane(k) {
+    while (lanes.length <= k) {
+      var prev = lanes.length === 0 ? refExt : lanes[lanes.length - 1];
+      lanes.push(offsetOpen(prev, (lanes.length === 0 ? (endsOnly ? W * 0.5 : headWidth + W * 0.5) : W) * side, s));
+    }
+    return lanes[k];
+  }
+  function runsOf(line, pred) {
+    var runs = [], cur = null;
+    for (var i = 0; i < line.length; i++) { if (pred(line[i])) { if (!cur) { cur = []; runs.push(cur); } cur.push(line[i]); } else cur = null; }
+    return runs;
+  }
+  function bestRun(runs, minLen) {
+    var best = null; runs.forEach(function (r) { if (openLength(r) >= minLen && (!best || r.length > best.length)) best = r; }); return best;
+  }
+  var passes = [], empty = 0, minLen = Math.max(2 * W, 5);
+  for (var L = 0; L < 400; L++) {
+    var line = lane(L); if (line.length < 2) break;
+    var run = bestRun(runsOf(line, workOk), minLen);
+    if (!run) { if (passes.length > 0 && ++empty > 3) break; continue; }
+    empty = 0;
+    passes.push({ lane: L, pts: resample(run, s, false) });
+  }
+  if (passes.length === 0) { res.error = "Nijedan prolaz ne stane u polje"; return res; }
+  // extra pass along the far side
+  if (endsOnly && o.extra) {
+    var last = passes[passes.length - 1], lastLen = openLength(last.pts);
+    for (var f = 1.0; f >= 0.25; f -= 0.05) {
+      var off = offsetOpen(lane(last.lane), W * f * side, s);
+      var r2 = bestRun(runsOf(off, function (p) { return inField(p) && (endGrid.minDist(p, headWidth + 1) >= headWidth - 0.01); }), 0.5 * lastLen);
+      if (!r2) continue;
+      var ds = r2.map(function (q) { return fenceGrid.minDist(q, W); }).sort(function (a, b) { return a - b; });
+      if (ds[ds.length >> 1] < W * 0.5 - 0.05) continue;
+      passes.push({ lane: last.lane + 1, pts: resample(r2, s, false), extra: true });
+      break;
+    }
+  }
+  passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
+  res.passes = passes;
+
+  // ---------- turn helpers ----------
+  var clr = Math.max(0, W * 0.5 - 0.3);
+  function clearOk(p) { return inField(p) && fenceGrid.minDist(p, clr + 1) >= clr; }
+  function countOutside(pts) { var c = 0; for (var i = 0; i < pts.length; i++) if (!clearOk(pts[i])) c++; return c; }
+  function endPose(pass, atB) {   // pose when LEAVING the pass at end b (atB) or a
+    var pts = pass.pts, L = pts.length, p = atB ? pts[L - 1] : pts[0];
+    var q = atB ? pts[Math.max(0, L - 1 - 3)] : pts[Math.min(L - 1, 3)];
+    return { p: p, h: atB ? headOf(q, p) : headOf(p, q) };
+  }
+  var lenCache = {};
+  function turnLen(A, aB, B, bB) {   // leave A at end aB, enter B at the end bB (heading along the pass)
+    var key = A.idx + (aB ? "b" : "a") + ">" + B.idx + (bB ? "b" : "a");
+    if (lenCache[key] !== undefined) return lenCache[key];
+    var ex = endPose(A, aB), en = endPose(B, bB);
+    var enH = mod2pi(en.h + Math.PI);                   // heading when travelling INTO B from that end
+    var sols = dubinsAll(ex.p, ex.h, en.p, enH, R), val = 1e12;
+    if (sols.length) {
+      val = sols[0].len;
+      var pts = dubinsPoints(ex.p, ex.h, sols[0], R, 1.5);
+      val += 1000 * countOutside(pts);
+    }
+    return lenCache[key] = val;
+  }
+  // ---------- order ----------
+  var np = passes.length;
+  function evalSeq(seq, firstB) {   // returns {score, ends:[leaveAtB...]}
+    var leave = [], enterB = !firstB, score = 0;
+    for (var i = 0; i < seq.length; i++) {
+      var A = passes[seq[i]];
+      if (i === 0) { leave.push(!(!firstB)); }
+    }
+    // direction of pass i: entering at end 'e' => leaving at the other end
+    var enterAtB = firstB; leave = [];
+    for (i = 0; i < seq.length; i++) {
+      var leaveAtB = !enterAtB; leave.push(leaveAtB);
+      if (i + 1 < seq.length) {
+        var Bp = passes[seq[i + 1]], t0 = turnLen(passes[seq[i]], leaveAtB, Bp, false), t1 = turnLen(passes[seq[i]], leaveAtB, Bp, true);
+        if (t0 <= t1) { score += t0; enterAtB = false; } else { score += t1; enterAtB = true; }
+        var d = seq[i + 1] - seq[i];
+        if (i >= 0 && Math.abs(d) >= 3 && ((seq[seq.length - 1] - seq[0]) * d < 0)) score += 150;
+      }
+    }
+    return { score: score, leave: leave, enter: null };
+  }
+  var cands = [], seen = {};
+  function addCand(seq, name, mult) {
+    if (!seq || seq.length !== np) return;
+    var key = seq.join(",");
+    [false, true].forEach(function (rev) {
+      var sq = rev ? seq.slice().reverse() : seq;
+      [false, true].forEach(function (fb) {
+        var ev = evalSeq(sq, fb);
+        cands.push({ seq: sq, firstB: fb, score: ev.score * (mult || 1), name: name });
+      });
+    });
+  }
+  function greedy(wgt, name) {
+    [0, np - 1].forEach(function (first) {
+      [false, true].forEach(function (fb) {
+        var used = {}, seq = [first], enterAtB = fb; used[first] = 1;
+        var cur = first;
+        while (seq.length < np) {
+          var leaveAtB = !enterAtB, best = -1, bestSc = 1e18, bestEnter = false;
+          for (var j = 0; j < np; j++) {
+            if (used[j]) continue;
+            var t0 = turnLen(passes[cur], leaveAtB, passes[j], false), t1 = turnLen(passes[cur], leaveAtB, passes[j], true);
+            var tl = Math.min(t0, t1), dl = Math.abs(j - cur);
+            var sc = tl + wgt * W * dl + (dl > 6 ? 500 : 0);
+            if (sc < bestSc) { bestSc = sc; best = j; bestEnter = t1 < t0; }
+          }
+          seq.push(best); used[best] = 1; cur = best; enterAtB = bestEnter;
+        }
+        var ev = evalSeq(seq, fb);
+        cands.push({ seq: seq, firstB: fb, score: ev.score, name: name });
+      });
+    });
+  }
+  var om = o.order;
+  var weights = om === 1 ? [1e6] : om === 2 ? [0.25, 0.5, 1, 2] : [0, 0.25, 0.5, 1, 2, 1e6];
+  weights.forEach(function (w) { greedy(w, w >= 1e6 ? "susjedni prolazi" : "najkraći okreti"); });
+  if (om !== 1) {
+    for (var sk = 1; sk <= 5; sk++) for (var v = 0; v < 3; v++) { if (sk === 1 && v > 0) break; addCand(skipPattern(np, sk + 1, v), "preskakanje, " + sk); }
+    addCand(racetrackPattern(np), "preskakanje, 1 (krug)", 0.85);
+  }
+  addCand(skipPattern(np, 1, 0), "susjedni prolazi");
+  if (o.vehicle) {   // start at the end closest to the vehicle
+    cands.forEach(function (c) {
+      var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle);
+      c.score += d * 0.001;   // only a tie-breaker
+    });
+    var first = cands.slice().sort(function (a, b) { return a.score - b.score; });
+  }
+  cands.sort(function (a, b) { return a.score - b.score; });
+  var best = cands[0];
+  if (o.vehicle) {
+    var bs = best.score * 1.02 + 20, near = null, nd = 1e18;
+    cands.forEach(function (c) { if (c.score <= bs) { var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle); if (d < nd) { nd = d; near = c; } } });
+    if (near) best = near;
+  }
+  res.orderName = best.name; res.order = best.seq; res.firstB = best.firstB;
+
+  // ---------- build the path ----------
+  var seq = best.seq, steps = [], enterAtB = best.firstB;
+  for (var si = 0; si < seq.length; si++) {
+    var P = passes[seq[si]], pts = enterAtB ? P.pts.slice().reverse() : P.pts.slice();
+    steps.push({ pass: P, pts: pts, rev: enterAtB });
+    if (si + 1 < seq.length) {
+      var Nx = passes[seq[si + 1]], leaveAtB = !enterAtB;
+      var t0 = turnLen(P, leaveAtB, Nx, false), t1 = turnLen(P, leaveAtB, Nx, true);
+      enterAtB = t1 < t0;
+    }
+  }
+  res.steps = steps;
+  function marchOut(p, h, maxD) { // how far can a pass end be continued straight on
+    var d = 0, dr = { e: Math.sin(h), n: Math.cos(h) };
+    while (d < maxD && clearOk({ e: p.e + dr.e * (d + 1), n: p.n + dr.n * (d + 1) })) d += 1;
+    return d;
+  }
+  function makeTurn(A, B, Rt, atBoundary, behindShift) {
+    var ex = A[A.length - 1], exH = headOf(A[Math.max(0, A.length - 4)], ex);
+    var en = B[0], enH = headOf(en, B[Math.min(B.length - 1, 3)]);
+    var emax = atBoundary ? Math.min(marchOut(ex, exH, headWidth + 2 * W), marchOut(en, mod2pi(enH + Math.PI), headWidth + 2 * W)) : 0;
+    emax = Math.max(0, emax - (behindShift || 0));
+    var bestPts = null, bestOut = 1e9, loopPts = null;
+    for (var e = emax; e >= 0; e -= 1) {
+      var p0 = { e: ex.e + Math.sin(exH) * e, n: ex.n + Math.cos(exH) * e };
+      var p1 = { e: en.e - Math.sin(enH) * e, n: en.n - Math.cos(enH) * e };
+      var sols = dubinsAll(p0, exH, p1, enH, Rt), okPts = null;
+      for (var k = 0; k < sols.length; k++) {
+        var tp = dubinsPoints(p0, exH, sols[k], Rt, 1.0), o2 = countOutside(tp);
+        var full = [];
+        for (var q = 1; q <= e; q++) full.push({ e: ex.e + Math.sin(exH) * q, n: ex.n + Math.cos(exH) * q });
+        full = full.concat(tp);
+        for (q = Math.floor(e); q >= 1; q--) full.push({ e: en.e - Math.sin(enH) * q, n: en.n - Math.cos(enH) * q });
+        if (o2 === 0) { if (totalRotation(tp) <= 1.3 * Math.PI) return full; if (!loopPts) loopPts = full; }
+        else if (o2 < bestOut) { bestOut = o2; bestPts = full; }
+      }
+      if (loopPts && e < emax - 6) break;
+    }
+    return loopPts || bestPts || [];
+  }
+  function buildPlan(Rt, behindShift) {
+    var plan = [], out = { turns: [] };
+    for (var si = 0; si < steps.length; si++) {
+      steps[si].pts.forEach(function (p, i) { plan.push({ e: p.e, n: p.n, work: true, step: si }); });
+      if (si + 1 < steps.length) {
+        var tp = makeTurn(steps[si].pts, steps[si + 1].pts, Rt, o.atBoundary, behindShift), t0 = plan.length;
+        tp.forEach(function (p) { plan.push({ e: p.e, n: p.n, work: false, step: si }); });
+        out.turns.push([t0, plan.length]);
+      }
+    }
+    for (var i = 0; i < plan.length; i++) {
+      var a = plan[Math.max(0, i - 1)], b = plan[Math.min(plan.length - 1, i + 1)];
+      plan[i].h = headOf(a, b);
+    }
+    out.plan = plan; return out;
+  }
+  var p3 = buildPlan(R, 0);
+  res.plan3 = p3.plan; res.turns3 = p3.turns;
+
+  // ---------- step 4: machine behind the tractor (rigid implement) ----------
+  var L = o.behind;
+  if (L > 0.05) {
+    var Rm = Math.sqrt(R * R + L * L);
+    var m = buildPlan(Rm, 0);                       // ideal MACHINE path with the larger radius
+    var mach = m.plan, trac = new Array(mach.length);
+    // tractor from machine path by backward integration of the rigid drawbar
+    var th = mach[mach.length - 1].h;
+    trac[mach.length - 1] = { e: mach[mach.length - 1].e + Math.sin(th) * L, n: mach[mach.length - 1].n + Math.cos(th) * L };
+    var ths = new Array(mach.length); ths[mach.length - 1] = th;
+    for (var i2 = mach.length - 1; i2 > 0; i2--) {
+      var al = headOf(mach[i2 - 1], mach[i2]), ds = dist(mach[i2 - 1], mach[i2]);
+      th = th - Math.sin(angDiff(th, al)) / L * ds; ths[i2 - 1] = th;   // th[i-1] = th[i] - sin(th[i]-alpha)/L*ds
+      trac[i2 - 1] = { e: mach[i2 - 1].e + Math.sin(th) * L, n: mach[i2 - 1].n + Math.cos(th) * L };
+    }
+    var plan4 = trac.map(function (p, i) { return { e: p.e, n: p.n, work: mach[i].work, step: mach[i].step, h: ths[i], me: mach[i].e, mn: mach[i].n }; });
+    res.plan4 = plan4; res.turns4 = m.turns;
+  } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
+  return res;
+}
+function planStats(plan, speedKmh) {
+  var work = 0, turn = 0;
+  for (var i = 1; i < plan.length; i++) { var d = dist(plan[i - 1], plan[i]); if (plan[i].work) work += d; else turn += d; }
+  return { work: work, turn: turn, total: work + turn, min: (work + turn) / (speedKmh / 3.6) / 60 };
+}
+if (typeof module !== "undefined") module.exports = { planField: planField, planStats: planStats };
+</script>
+
+<script id="ui">
+"use strict";
+if (typeof document !== "undefined") (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("c"), ctx = cv.getContext("2d");
+  var boundary = null, res = null, step = 1, view = { cx: 0, cy: 0, k: 1 }, vehicle = null, frac = 0, timer = null;
+
+  function parseText(t) {
+    var lines = t.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean), pts = [];
+    var i = 0;
+    if (lines[0] && lines[0].charAt(0) === "$") { i = 1; if (/^(true|false)$/i.test(lines[i])) i++; if (/^\d+$/.test(lines[i])) i++; }
+    for (; i < lines.length; i++) {
+      var p = lines[i].split(/[,;\s]+/).map(parseFloat);
+      if (p.length >= 2 && isFinite(p[0]) && isFinite(p[1])) pts.push({ e: p[0], n: p[1] });
+      else if (pts.length > 2 && lines[i].charAt(0) === "$") break;   // second boundary (hole) - ignored
+      else if (pts.length > 2 && /^\d+$/.test(lines[i])) break;
+    }
+    return pts;
+  }
+  function setBoundary(pts) {
+    if (pts.length < 3) { $("info").textContent = "Granica nije učitana (treba najmanje 3 točke)."; return; }
+    boundary = pts; res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
+  }
+  function fit() {
+    var pts = (res && res.fence) || boundary; if (!pts) return;
+    var a = 1e18, b = -1e18, c = 1e18, d = -1e18;
+    pts.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
+    resize();
+    view.cx = (a + b) / 2; view.cy = (c + d) / 2;
+    view.k = 0.9 * Math.min(cv.width / Math.max(1, b - a), cv.height / Math.max(1, d - c));
+  }
+  function resize() { var r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio; }
+  function X(p) { return cv.width / 2 + (p.e - view.cx) * view.k; }
+  function Y(p) { return cv.height / 2 - (p.n - view.cy) * view.k; }
+  function unproject(x, y) { return { e: (x * devicePixelRatio - cv.width / 2) / view.k + view.cx, n: -(y * devicePixelRatio - cv.height / 2) / view.k + view.cy }; }
+  function poly(pts, close) { ctx.beginPath(); pts.forEach(function (p, i) { i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)); }); if (close) ctx.closePath(); }
+  var COL = ["#4caf50", "#42a5f5", "#ffb300", "#ef5350", "#ab47bc", "#26c6da", "#8d6e63", "#9ccc65"];
+
+  function activePlan() { return step === 4 ? res.plan4 : res.plan3; }
+  function draw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (!boundary) return;
+    var dpr = devicePixelRatio;
+    var fence = res && res.fence ? res.fence : boundary;
+    // headland shading (step >= 2)
+    if (res && step >= 2) {
+      ctx.fillStyle = "#3a2f1c"; poly(fence, true); ctx.fill();
+      var cell = Math.max(1, Math.round(2 / 1)), a = 1e18, b = -1e18, c = 1e18, d = -1e18;
+      fence.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
+      var gs = Math.max(2, (b - a) / 220); ctx.fillStyle = "#23402a";
+      for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) ctx.fillRect(X({ e: e }), Y({ n: n + gs }), gs * view.k + 1, gs * view.k + 1);
+    }
+    ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
+    if (res && step === 1) {
+      res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : "#4caf50"; ctx.lineWidth = Math.max(1, res.o.W * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
+      ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
+      res.passes.forEach(function (p, i) { var m = p.pts[p.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(String(i + 1), X(m) - 4, Y(m) + 4); });
+      ctx.strokeStyle = "#ef5350"; ctx.lineWidth = 2 * dpr; poly(res.refEdge); ctx.stroke();
+    }
+    if (res && step >= 3) {
+      var plan = activePlan();
+      ctx.lineWidth = 1.5 * dpr;
+      var i = 0;
+      while (i < plan.length - 1) {
+        var j = i, w = plan[i].work; while (j < plan.length - 1 && plan[j + 1].work === w) j++;
+        ctx.strokeStyle = w ? "#4caf50" : "#ffb300"; poly(plan.slice(i, j + 2)); ctx.stroke(); i = j + 1;
+      }
+      // pass order numbers
+      ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
+      res.steps.forEach(function (s, k) { var m = s.pts[s.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(String(k + 1), X(m) - 4, Y(m) - 3 * dpr); });
+      // tractor marker
+      var idx = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1))), tp = plan[idx];
+      ctx.fillStyle = "#ff5252"; ctx.beginPath(); ctx.arc(X(tp), Y(tp), 6 * dpr, 0, 7); ctx.fill();
+      if (step === 4 && tp.me !== undefined) { ctx.fillStyle = "#29b6f6"; ctx.beginPath(); ctx.arc(X({ e: tp.me }), Y({ n: tp.mn }), 4 * dpr, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(X(tp), Y(tp)); ctx.lineTo(X({ e: tp.me }), Y({ n: tp.mn })); ctx.stroke(); }
+    }
+    if (vehicle) { ctx.fillStyle = "#ff5252"; ctx.fillRect(X(vehicle) - 5, Y(vehicle) - 5, 10, 10); }
+  }
+
+  function options() {
+    return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
+      extra: $("extra").checked, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
+  }
+  function run() {
+    if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
+    $("info").textContent = "Računam…";
+    setTimeout(function () {
+      var t0 = performance.now();
+      try { res = planField(boundary, options()); } catch (e) { res = null; $("info").textContent = "Greška: " + e.message; return; }
+      if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
+      var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
+      $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
+        "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        "\nRedoslijed: " + res.orderName +
+        "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
+        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m" : "") + "\nRačunato " + ((performance.now() - t0) / 1000).toFixed(1) + " s" +
+        "\nKlikni na kartu u koraku 1–2 za položaj vozila (početak).";
+      draw();
+    }, 20);
+  }
+  document.querySelectorAll("[data-step]").forEach(function (b) {
+    b.onclick = function () { step = +b.getAttribute("data-step"); document.querySelectorAll("[data-step]").forEach(function (x) { x.classList.toggle("on", x === b); }); draw(); };
+  });
+  $("btnPlan").onclick = run;
+  $("btnParse").onclick = function () { setBoundary(parseText($("csv").value)); };
+  $("btnLoad").onclick = function () { $("file").click(); };
+  $("file").onchange = function () { var f = this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { $("csv").value = r.result; setBoundary(parseText(r.result)); }; r.readAsText(f); };
+  $("btnDemo").onclick = function () {
+    var pts = [{ e: 0, n: 0 }, { e: 300, n: 0 }, { e: 320, n: 160 }, { e: 20, n: 180 }];
+    $("csv").value = pts.map(function (p) { return p.e + "," + p.n; }).join("\n"); setBoundary(pts);
+  };
+  $("pos").oninput = function () { frac = this.value / 1000; draw(); };
+  $("play").onclick = function () {
+    if (timer) { clearInterval(timer); timer = null; this.textContent = "▶"; return; }
+    this.textContent = "❚❚"; var self = this;
+    timer = setInterval(function () { frac += 0.002; if (frac >= 1) { frac = 0; } $("pos").value = frac * 1000; draw(); }, 30);
+  };
+  // pan / zoom / pick vehicle
+  var drag = null, moved = false, pinch = null;
+  cv.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, y: e.clientY }; moved = false; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", function (e) {
+    if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    view.cx -= dx * devicePixelRatio / view.k; view.cy += dy * devicePixelRatio / view.k; drag = { x: e.clientX, y: e.clientY }; draw();
+  });
+  cv.addEventListener("pointerup", function (e) {
+    if (!moved && boundary && step <= 2) { var r = cv.getBoundingClientRect(); vehicle = unproject(e.clientX - r.left, e.clientY - r.top); draw(); $("info").textContent += "\nPoložaj vozila postavljen — ponovno izračunaj plan."; }
+    drag = null;
+  });
+  cv.addEventListener("wheel", function (e) { e.preventDefault(); var f = e.deltaY < 0 ? 1.15 : 1 / 1.15; view.k *= f; draw(); }, { passive: false });
+  window.addEventListener("resize", function () { resize(); draw(); });
+
+  // export
+  function dl(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
+  $("exRec").onclick = function () {
+    if (!res) return; var plan = activePlan();
+    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.work ? "2.5" : "2.0") + ",False"; }).join("\r\n") + "\r\n");
+  };
+  $("exCsv").onclick = function () { if (!res) return; var plan = activePlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (p.work ? 1 : 0); }).join("\n")); };
+  $("exJson").onclick = function () { if (!res) return; var plan = activePlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: p.work }; }) })); };
+  setTimeout(function () { $("btnDemo").click(); }, 50);
+})();
+</script>
+</body>
+</html>
