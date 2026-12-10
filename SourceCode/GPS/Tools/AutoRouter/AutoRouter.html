@@ -523,7 +523,7 @@ function planField(boundary, o) {
   // blocks of odd size >= 2k+1 (0,j+1,1,j+2,..,j): every lateral jump is >= k lanes; the last block absorbs the rest
   function blockPattern(n, k) {
     var m = 2 * k + 1, r = [], i;
-    if (n < m) { for (i = 0; i < n; i++) r.push(i); return null; }
+    if (n < m) return null;   // too few passes: other candidates (greedy, adjacent) cover it
     var q = Math.floor(n / m), sizes = [], extra = n - q * m, bi = q - 1;
     for (i = 0; i < q; i++) sizes.push(m);
     while (extra >= 2) { sizes[bi] += 2; extra -= 2; bi = (bi - 1 + q) % q; }
@@ -532,7 +532,6 @@ function planField(boundary, o) {
     sizes.forEach(function (sz) { var a = Math.ceil(sz / 2); for (var i = 0; i < a; i++) { r.push(base + i); if (i + a < sz) r.push(base + a + i); } base += sz; });
     return r;
   }
-  res.turnCost = turnCost; res.solveTurn = solveTurn;
   var cands = [];
   function addCand(seq, name) {
     if (!seq || seq.length !== np) return;
@@ -598,7 +597,6 @@ function planField(boundary, o) {
         if (tryIt(sq2)) improved = true;
       }
     }
-    res.candTop = cands.slice(0, 4).map(function (c) { return c.name + ':' + c.score.toFixed(0); }).concat(['opt:' + cur.toFixed(0)]);
     if (cur < c0.score - 0.5) cands.unshift({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
   }
   var best = cands[0];
