@@ -29,7 +29,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v6</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v9</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -135,6 +135,19 @@ SegGrid.prototype.minDist = function (p, radius) {
   }
   return best;
 };
+SegGrid.prototype.nearest = function (p, radius) {   // distance + side (1 left/inside, -1 right, 0 unknown)
+  var best = 1e18, side = 0, r = Math.max(1, Math.ceil(radius / this.cell)), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
+  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
+    var l = this.map[x + "," + y]; if (!l) continue;
+    for (var q = 0; q < l.length; q++) {
+      var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
+      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
+      var d = Math.hypot(p.e - (a.e + ae * tc), p.n - (a.n + an * tc));
+      if (d < best) { best = d; side = t > 0 && t < 1 ? (ae * (p.n - a.n) - an * (p.e - a.e) > 0 ? 1 : -1) : 0; }
+    }
+  }
+  return { d: best, side: side };
+};
 function segsOf(pts, closed) { var s = []; for (var i = 0; i + 1 < pts.length; i++) s.push([pts[i], pts[i + 1]]); if (closed) s.push([pts[pts.length - 1], pts[0]]); return s; }
 
 // ---------- reference edge (longest smooth part of the boundary) ----------
@@ -211,6 +224,7 @@ function dubinsAll(p0, h0, p1, h1, R) {
   var theta = d > 1e-9 ? mod2pi(Math.atan2(dy, dx)) : 0, a = mod2pi(th0 - theta), b = mod2pi(th1 - theta), out = [];
   for (var type = 0; type < 6; type++) {
     var w = dubWord(type, d, a, b); if (!w) continue;
+    for (var z = 0; z < 3; z++) if (w[z] > TAU - 1e-6) w[z] = 0;
     var st = { e: p0.e, n: p0.n, th: th0 };
     for (var k = 0; k < 3; k++) advance(st, DTYPES[type][k], w[k], R);
     if (Math.hypot(st.e - p1.e, st.n - p1.n) > 0.05 * Math.max(1, R) || Math.abs(angDiff(st.th, th1)) > 0.02) continue;
@@ -413,112 +427,182 @@ function planField(boundary, o) {
   res.passes = passes;
 
   // ---------- turn helpers ----------
-  var clr = Math.max(0, W * 0.5 - 0.3);
-  function clearOk(p) { return inField(p) && fenceGrid.minDist(p, clr + 1) >= clr; }
+  var clr = Math.max(0, W * 0.5 - 0.3), inCache = {};
+  function clearOk(p) {   // point is inside the field and at least clr away from the fence
+    var nd = fenceGrid.nearest(p, clr + 1);
+    if (nd.d < clr) return false;
+    if (nd.side !== 0 && nd.d < fenceGrid.cell) return nd.side > 0;   // side of the nearest segment decides
+    var key = Math.round(p.e * 2) + "," + Math.round(p.n * 2), v = inCache[key];   // far from the fence: cached test
+    if (v === undefined) v = inCache[key] = inField(p);
+    return v;
+  }
   function countOutside(pts) { var c = 0; for (var i = 0; i < pts.length; i++) if (!clearOk(pts[i])) c++; return c; }
+  function marchOut(p, h, maxD) { // how far can a pass end be continued straight on
+    var d = 0, dr = { e: Math.sin(h), n: Math.cos(h) };
+    while (d < maxD && clearOk({ e: p.e + dr.e * (d + 1), n: p.n + dr.n * (d + 1) })) d += 1;
+    return d;
+  }
   function endPose(pass, atB) {   // pose when LEAVING the pass at end b (atB) or a
     var pts = pass.pts, L = pts.length, p = atB ? pts[L - 1] : pts[0];
     var q = atB ? pts[Math.max(0, L - 1 - 3)] : pts[Math.min(L - 1, 3)];
-    return { p: p, h: atB ? headOf(q, p) : headOf(p, q) };
+    return { p: p, h: headOf(q, p) };
   }
-  var lenCache = {};
+  // reachMax: how far a turn may be pushed towards the fence; alignMax: how far a pass may be continued
+  // straight on (not working) to meet the end of the other pass on a common turn line
+  var reachCache = {}, reachMax = headWidth + 2 * W, alignMax = Math.max(reachMax, 40 * W);
+  function reachOf(P, atB) {   // free straight run past the pass end (up to the fence clearance)
+    var k = P.idx + (atB ? "b" : "a");
+    if (reachCache[k] === undefined) { var ps = endPose(P, atB); reachCache[k] = marchOut(ps.p, ps.h, alignMax); }
+    return reachCache[k];
+  }
   function nearEnd(A, aB, B) { var ex = aB ? A.b : A.a; return dist(ex, B.b) < dist(ex, B.a); }
-  var emaxCache = {};
-  function endReach(P, atB) {   // how far the pass can be continued straight on past its end
-    var k = P.idx + (atB ? "b" : "a"); if (emaxCache[k] !== undefined) return emaxCache[k];
-    var ps = endPose(P, atB), h = atB ? ps.h : ps.h, d = 0, dr = { e: Math.sin(h), n: Math.cos(h) };
-    while (d < headWidth + 2 * W && clearOk({ e: ps.p.e + dr.e * (d + 1), n: ps.p.n + dr.n * (d + 1) })) d += 1;
-    return emaxCache[k] = d;
-  }
-  function turnLen(A, aB, B, bB) {   // leave A at end aB, enter B at the end bB (heading along the pass)
-    var key = A.idx + (aB ? "b" : "a") + ">" + B.idx + (bB ? "b" : "a");
-    if (lenCache[key] !== undefined) return lenCache[key];
-    var ex = endPose(A, aB), en = endPose(B, bB);
-    var enH = mod2pi(en.h + Math.PI);                   // heading when travelling INTO B from that end
-    var e = o.atBoundary ? Math.min(endReach(A, aB), endReach(B, bB)) : 0;
-    var p0 = { e: ex.p.e + Math.sin(ex.h) * e, n: ex.p.n + Math.cos(ex.h) * e };
-    var p1 = { e: en.p.e + Math.sin(en.h) * e, n: en.p.n + Math.cos(en.h) * e };
-    var sols = dubinsAll(p0, ex.h, p1, enH, R), val = 1e12;
-    if (sols.length) {
-      val = sols[0].len + 2 * e;
-      var pts = dubinsPoints(p0, ex.h, sols[0], R, 1.5);
-      val += 10 * countOutside(pts);
-      if (totalRotation(pts) > 1.3 * Math.PI) val += 80;   // loops are slow and hard on the field
+  var ROT_OK = 1.3 * Math.PI;
+  function arcRot(s) { return s.w[0] + s.w[2] + (s.type >= 4 ? s.w[1] : 0); }
+  // Turn: leave pass A at end aB, enter pass B at end bB.
+  // Variants: (1) raw pass ends, (2) ends aligned on a common turn line (the shorter pass is continued straight on).
+  // Both may additionally be pushed towards the fence by a common distance e (atBoundary).
+  // fine=false is the cheap estimate used for ordering (no push, coarse clearance check).
+  function solveTurn(A, aB, B, bB, Rt, fine, shift) {
+    var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI);
+    var u = { e: Math.sin(ex.h), n: Math.cos(ex.h) }, ub = { e: Math.sin(enO.h), n: Math.cos(enO.h) };
+    var rA = reachOf(A, aB), rB = reachOf(B, bB), variants = [{ xa: 0, xb: 0 }];
+    if (Math.abs(angDiff(enO.h, ex.h)) < 40 * Math.PI / 180) {
+      var a = (enO.p.e - ex.p.e) * u.e + (enO.p.n - ex.p.n) * u.n;   // along-track stagger of the two ends
+      if (a > 0.5 && a <= rA) variants.push({ xa: a, xb: 0 });
+      else if (a < -0.5 && -a <= rB) variants.push({ xa: 0, xb: -a });
     }
-    return lenCache[key] = val;
-  }
-  // ---------- order ----------
-  var np = passes.length;
-  function evalSeq(seq, firstB) {   // returns {score, ends:[leaveAtB...]}
-    var leave = [], enterB = !firstB, score = 0;
-    for (var i = 0; i < seq.length; i++) {
-      var A = passes[seq[i]];
-      if (i === 0) { leave.push(!(!firstB)); }
-    }
-    // direction of pass i: entering at end 'e' => leaving at the other end
-    var enterAtB = firstB; leave = [];
-    for (i = 0; i < seq.length; i++) {
-      var leaveAtB = !enterAtB; leave.push(leaveAtB);
-      if (i + 1 < seq.length) {
-        var Bp = passes[seq[i + 1]], nb = nearEnd(passes[seq[i]], leaveAtB, Bp);
-        score += turnLen(passes[seq[i]], leaveAtB, Bp, nb); enterAtB = nb;
-        var d = seq[i + 1] - seq[i];
-        if (i >= 0 && Math.abs(d) >= 3 && ((seq[seq.length - 1] - seq[0]) * d < 0)) score += 150;
+    var best = null, spacing = fine ? 1.0 : 2.0;
+    for (var vi = 0; vi < variants.length; vi++) {
+      // push towards the fence only where the fence is close (not at mid-field ends of a wedge)
+      var v = variants[vi], emax = fine && o.atBoundary && rA < reachMax && rB < reachMax ? Math.floor(Math.min(rA - v.xa, rB - v.xb) - (shift || 0)) : 0;
+      for (var e = Math.max(0, emax); e >= 0; e -= 1) {
+        var xa = v.xa + e, xb = v.xb + e;
+        var p0 = { e: ex.p.e + u.e * xa, n: ex.p.n + u.n * xa }, p1 = { e: enO.p.e + ub.e * xb, n: enO.p.n + ub.n * xb };
+        var sols = dubinsAll(p0, ex.h, p1, enH, Rt), clean = false, anyOut = false;
+        for (var k = 0; k < sols.length; k++) {
+          var s = sols[k], rot = arcRot(s), out = countOutside(dubinsPoints(p0, ex.h, s, Rt, spacing));
+          var len = s.len + xa + xb, ok = rot <= ROT_OK && out === 0;
+          if (vi > 0) len -= 0.05 * (xa + xb);   // slight preference for turns on a common turn line
+          var sc = len + (rot > ROT_OK ? 300 + (rot - Math.PI) * 30 : 0) + out * 20;
+          if (out) anyOut = true;
+          if (!best || sc < best.sc) best = { sc: sc, len: len, rot: rot, out: out, clean: ok, sol: s, Rt: Rt, ex: ex, u: u, enO: enO, ub: ub, xa: xa, xb: xb, p0: p0 };
+          if (ok) { clean = true; break; }
+        }
+        if (clean || (!anyOut && sols.length)) break;   // pushing closer to the fence cannot help any more
       }
     }
-    return { score: score, leave: leave, enter: null };
+    return best;
   }
-  var cands = [], seen = {};
-  function addCand(seq, name, mult) {
+  function turnPoints(t) {
+    var r = [], q;
+    for (q = 1; q < t.xa; q++) r.push({ e: t.ex.p.e + t.u.e * q, n: t.ex.p.n + t.u.n * q });
+    if (t.xa > 0) r.push(t.p0);
+    r = r.concat(dubinsPoints(t.p0, t.ex.h, t.sol, t.Rt, 1.0));
+    for (q = Math.ceil(t.xb) - 1; q >= 1; q--) r.push({ e: t.enO.p.e + t.ub.e * q, n: t.enO.p.n + t.ub.n * q });
+    return r;
+  }
+  // ---------- order ----------
+  var np = passes.length, Rm = o.behind > 0.05 ? Math.sqrt(R * R + o.behind * o.behind) : 0;
+  var costCache = new Float64Array(np * 2 * np).fill(-1);
+  function turnCost(i, aB, j) {   // cheap turn cost: length + penalties for loops / leaving the field
+    var key = (i * 2 + (aB ? 1 : 0)) * np + j, v = costCache[key];
+    if (v >= 0) return v;
+    var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, false);
+    v = t ? t.sc : 1e5;
+    if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
+    return costCache[key] = v;
+  }
+  function seqCost(seq, fb) {
+    var enterAtB = fb, sc = 0;
+    for (var i = 0; i + 1 < seq.length; i++) {
+      var leaveAtB = !enterAtB, A = passes[seq[i]], B = passes[seq[i + 1]];
+      sc += turnCost(seq[i], leaveAtB, seq[i + 1]); enterAtB = nearEnd(A, leaveAtB, B);
+    }
+    return sc;
+  }
+  // blocks of odd size >= 2k+1 (0,j+1,1,j+2,..,j): every lateral jump is >= k lanes; the last block absorbs the rest
+  function blockPattern(n, k) {
+    var m = 2 * k + 1, r = [], i;
+    if (n < m) { for (i = 0; i < n; i++) r.push(i); return null; }
+    var q = Math.floor(n / m), sizes = [], extra = n - q * m, bi = q - 1;
+    for (i = 0; i < q; i++) sizes.push(m);
+    while (extra >= 2) { sizes[bi] += 2; extra -= 2; bi = (bi - 1 + q) % q; }
+    if (extra) sizes[q - 1] += 1;
+    var base = 0;
+    sizes.forEach(function (sz) { var a = Math.ceil(sz / 2); for (var i = 0; i < a; i++) { r.push(base + i); if (i + a < sz) r.push(base + a + i); } base += sz; });
+    return r;
+  }
+  res.turnCost = turnCost; res.solveTurn = solveTurn;
+  var cands = [];
+  function addCand(seq, name) {
     if (!seq || seq.length !== np) return;
-    var key = seq.join(",");
     [false, true].forEach(function (rev) {
       var sq = rev ? seq.slice().reverse() : seq;
-      [false, true].forEach(function (fb) {
-        var ev = evalSeq(sq, fb);
-        cands.push({ seq: sq, firstB: fb, score: ev.score * (mult || 1), name: name });
-      });
+      [false, true].forEach(function (fb) { cands.push({ seq: sq, firstB: fb, score: seqCost(sq, fb), name: name }); });
     });
   }
   function greedy(wgt, name) {
     [0, np - 1].forEach(function (first) {
       [false, true].forEach(function (fb) {
-        var used = {}, seq = [first], enterAtB = fb; used[first] = 1;
-        var cur = first;
+        var used = {}, seq = [first], enterAtB = fb, cur = first; used[first] = 1;
         while (seq.length < np) {
-          var leaveAtB = !enterAtB, best = -1, bestSc = 1e18, bestEnter = false;
+          var leaveAtB = !enterAtB, best = -1, bestSc = 1e18;
           for (var j = 0; j < np; j++) {
             if (used[j]) continue;
-            var nb = nearEnd(passes[cur], leaveAtB, passes[j]);
-            var tl = turnLen(passes[cur], leaveAtB, passes[j], nb), dl = Math.abs(j - cur);
-            var sc = tl + wgt * W * dl + (dl > 6 ? 500 : 0);
-            if (sc < bestSc) { bestSc = sc; best = j; bestEnter = nb; }
+            var dl = Math.abs(j - cur), sc = turnCost(cur, leaveAtB, j) + wgt * W * dl;
+            if (sc < bestSc) { bestSc = sc; best = j; }
           }
-          seq.push(best); used[best] = 1; cur = best; enterAtB = bestEnter;
+          enterAtB = nearEnd(passes[cur], leaveAtB, passes[best]);
+          seq.push(best); used[best] = 1; cur = best;
         }
-        var ev = evalSeq(seq, fb);
-        cands.push({ seq: seq, firstB: fb, score: ev.score, name: name });
+        cands.push({ seq: seq, firstB: fb, score: seqCost(seq, fb), name: name });
       });
     });
   }
-  var om = o.order;
-  var weights = om === 1 ? [1e6] : om === 2 ? [0.25, 0.5, 1, 2] : [0, 0.25, 0.5, 1, 2, 1e6];
-  weights.forEach(function (w) { greedy(w, w >= 1e6 ? "susjedni prolazi" : "najkraći okreti"); });
+  var om = o.order, ident = []; for (i = 0; i < np; i++) ident.push(i);
+  var kR = Math.max(1, Math.ceil(2 * R / W - 0.05)), kM = Math.max(kR, Math.ceil(2 * Math.max(R, Rm) / W - 0.05));
   if (om !== 1) {
-    for (var sk = 1; sk <= 5; sk++) for (var v = 0; v < 3; v++) { if (sk === 1 && v > 0) break; addCand(skipPattern(np, sk + 1, v), "preskakanje, " + sk); }
-    addCand(racetrackPattern(np), "preskakanje, 1 (krug)", 0.85);
+    for (var kb = Math.max(1, kR - 1); kb <= kM + 2; kb++) {
+      addCand(blockPattern(np, kb), "preskakanje " + kb);
+      if (res.wedge) {   // each family on its own, joined at the meeting line
+        var pl = blockPattern(firstCount, kb), pd = blockPattern(np - firstCount, kb);
+        if (pl && pd) {
+          pd = pd.map(function (x) { return x + firstCount; });
+          var plr = pl.slice().reverse(), pdr = pd.slice().reverse();
+          [[pl, pd], [pl, pdr], [plr, pd], [plr, pdr]].forEach(function (c) { addCand(c[0].concat(c[1]), "klin, preskakanje " + kb); });
+        }
+      }
+    }
+    addCand(racetrackPattern(np), "preskakanje, 1 (krug)");
   }
-  addCand(skipPattern(np, 1, 0), "susjedni prolazi");
-  if (o.vehicle) {   // start at the end closest to the vehicle
-    cands.forEach(function (c) {
-      var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle);
-      c.score += d * 0.001;   // only a tie-breaker
-    });
-    var first = cands.slice().sort(function (a, b) { return a.score - b.score; });
-  }
+  addCand(ident, "susjedni prolazi");
+  var weights = om === 1 ? [1e6] : om === 2 ? [0.25, 0.5, 1] : [0, 0.25, 0.5, 1, 1e6];
+  weights.forEach(function (w) { greedy(w, w >= 1e6 ? "susjedni prolazi" : "najkraći okreti"); });
   cands.sort(function (a, b) { return a.score - b.score; });
+  // local improvement (segment reversal + moving one pass) on the best candidate
+  if (om === 0 && np > 3) {
+    var deadline = Date.now() + 1500, c0 = cands[0], cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
+    var tryIt = function (sq) {
+      for (var f = 0; f < 2; f++) { var sc = seqCost(sq, f === 1); if (sc < cur - 0.5) { cur = sc; cs = sq; cfb = f === 1; return true; } }
+      return false;
+    };
+    while (improved && Date.now() < deadline) {
+      improved = false;
+      for (var a1 = 0; a1 < np - 1 && Date.now() < deadline; a1++) for (var b1 = a1 + 1; b1 < np; b1++) {
+        var sq = cs.slice(0, a1).concat(cs.slice(a1, b1 + 1).reverse(), cs.slice(b1 + 1));
+        if (tryIt(sq)) improved = true;
+      }
+      for (a1 = 0; a1 < np && Date.now() < deadline; a1++) for (b1 = 0; b1 < np; b1++) {
+        if (b1 === a1) continue;
+        var sq2 = cs.slice(); var x = sq2.splice(a1, 1)[0]; sq2.splice(b1, 0, x);
+        if (tryIt(sq2)) improved = true;
+      }
+    }
+    res.candTop = cands.slice(0, 4).map(function (c) { return c.name + ':' + c.score.toFixed(0); }).concat(['opt:' + cur.toFixed(0)]);
+    if (cur < c0.score - 0.5) cands.unshift({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
+  }
   var best = cands[0];
-  if (o.vehicle) {
+  if (o.vehicle) {   // start at the end closest to the vehicle (among nearly equal candidates)
     var bs = best.score * 1.02 + 20, near = null, nd = 1e18;
     cands.forEach(function (c) { if (c.score <= bs) { var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle); if (d < nd) { nd = d; near = c; } } });
     if (near) best = near;
@@ -530,47 +614,21 @@ function planField(boundary, o) {
   for (var si = 0; si < seq.length; si++) {
     var P = passes[seq[si]], pts = enterAtB ? P.pts.slice().reverse() : P.pts.slice();
     steps.push({ pass: P, pts: pts, rev: enterAtB });
-    if (si + 1 < seq.length) {
-      var Nx = passes[seq[si + 1]], leaveAtB = !enterAtB;
-      enterAtB = nearEnd(P, leaveAtB, Nx);
-    }
+    if (si + 1 < seq.length) enterAtB = nearEnd(P, !enterAtB, passes[seq[si + 1]]);
   }
   res.steps = steps;
-  function marchOut(p, h, maxD) { // how far can a pass end be continued straight on
-    var d = 0, dr = { e: Math.sin(h), n: Math.cos(h) };
-    while (d < maxD && clearOk({ e: p.e + dr.e * (d + 1), n: p.n + dr.n * (d + 1) })) d += 1;
-    return d;
-  }
-  function makeTurn(A, B, Rt, atBoundary, behindShift) {
-    var ex = A[A.length - 1], exH = headOf(A[Math.max(0, A.length - 4)], ex);
-    var en = B[0], enH = headOf(en, B[Math.min(B.length - 1, 3)]);
-    var emax = atBoundary ? Math.min(marchOut(ex, exH, headWidth + 2 * W), marchOut(en, mod2pi(enH + Math.PI), headWidth + 2 * W)) : 0;
-    emax = Math.max(0, emax - (behindShift || 0));
-    var bestPts = null, bestOut = 1e9, loopPts = null;
-    for (var e = emax; e >= 0; e -= 1) {
-      var p0 = { e: ex.e + Math.sin(exH) * e, n: ex.n + Math.cos(exH) * e };
-      var p1 = { e: en.e - Math.sin(enH) * e, n: en.n - Math.cos(enH) * e };
-      var sols = dubinsAll(p0, exH, p1, enH, Rt), okPts = null;
-      for (var k = 0; k < sols.length; k++) {
-        var tp = dubinsPoints(p0, exH, sols[k], Rt, 1.0), o2 = countOutside(tp);
-        var full = [];
-        for (var q = 1; q <= e; q++) full.push({ e: ex.e + Math.sin(exH) * q, n: ex.n + Math.cos(exH) * q });
-        full = full.concat(tp);
-        for (q = Math.floor(e); q >= 1; q--) full.push({ e: en.e - Math.sin(enH) * q, n: en.n - Math.cos(enH) * q });
-        if (o2 === 0) { if (totalRotation(tp) <= 1.3 * Math.PI) return full; if (!loopPts) loopPts = full; }
-        else if (o2 < bestOut) { bestOut = o2; bestPts = full; }
-      }
-      if (loopPts && e < emax - 6) break;
-    }
-    return loopPts || bestPts || [];
-  }
-  function buildPlan(Rt, behindShift) {
+  function buildPlan(Rt, shift) {
     var plan = [], out = { turns: [] };
     for (var si = 0; si < steps.length; si++) {
-      steps[si].pts.forEach(function (p, i) { plan.push({ e: p.e, n: p.n, work: true, step: si }); });
+      steps[si].pts.forEach(function (p) { plan.push({ e: p.e, n: p.n, work: true, step: si }); });
       if (si + 1 < steps.length) {
-        var tp = makeTurn(steps[si].pts, steps[si + 1].pts, Rt, o.atBoundary, behindShift), t0 = plan.length;
-        tp.forEach(function (p) { plan.push({ e: p.e, n: p.n, work: false, step: si }); });
+        var t = solveTurn(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, true, shift);
+        var tp = t ? turnPoints(t) : [], t0 = plan.length;
+        var nx = steps[si + 1].pts[0];
+        tp.forEach(function (p) {   // drop duplicate points (they would give wrong headings)
+          if (dist(p, plan[plan.length - 1]) < 0.05 || dist(p, nx) < 0.05) return;
+          plan.push({ e: p.e, n: p.n, work: false, step: si });
+        });
         out.turns.push([t0, plan.length]);
       }
     }
@@ -580,14 +638,13 @@ function planField(boundary, o) {
     }
     out.plan = plan; return out;
   }
-  var p3 = buildPlan(R, 0);
+  var p3 = buildPlan(R);
   res.plan3 = p3.plan; res.turns3 = p3.turns;
 
   // ---------- step 4: machine behind the tractor (rigid implement) ----------
   var L = o.behind;
   if (L > 0.05) {
-    var Rm = Math.sqrt(R * R + L * L);
-    var m = buildPlan(Rm, 0);                       // ideal MACHINE path with the larger radius
+    var m = buildPlan(Rm, L);   // keep the tractor (L ahead of the machine) off the fence                       // ideal MACHINE path with the larger radius
     var mach = m.plan, trac = new Array(mach.length);
     // tractor from machine path by backward integration of the rigid drawbar
     var th = mach[mach.length - 1].h;
