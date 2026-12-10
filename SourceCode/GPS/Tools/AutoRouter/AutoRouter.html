@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v24</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v26</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -72,7 +72,7 @@ legend{color:var(--mut)}
   <div id="info"></div>
  </div>
  <div id="cv"><canvas id="c"></canvas>
-  <div id="bar"><button id="play">▶</button><input id="pos" type="range" min="0" max="1000" value="0"></div>
+  <div id="bar"><button id="play">▶</button><label style="gap:4px"><input type="checkbox" id="follow" style="width:auto">prati</label><select id="spd" style="width:70px"><option value="1">×1</option><option value="5">×5</option><option value="20" selected>×20</option><option value="60">×60</option></select><input id="pos" type="range" min="0" max="1000" value="0"></div>
  </div>
 </main>
 
@@ -853,11 +853,44 @@ if (typeof document !== "undefined") (function () {
   function poly(pts, close) { ctx.beginPath(); pts.forEach(function (p, i) { i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)); }); if (close) ctx.closePath(); }
   var COL = ["#4caf50", "#42a5f5", "#ffb300", "#ef5350", "#ab47bc", "#26c6da", "#8d6e63", "#9ccc65"];
 
+  function ensureTrailer(plan, L) {   // implement trailing behind the tractor point (for the drawing)
+    if (!plan || plan[0].me !== undefined) return;
+    var thm = plan[0].h;
+    for (var i = 0; i < plan.length; i++) {
+      if (i > 0 && L > 0.05) { var ds = Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n), tht = Math.atan2(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n); var d = tht - thm; d = Math.atan2(Math.sin(d), Math.cos(d)); thm += Math.sin(d) / L * ds; }
+      else if (L <= 0.05) thm = plan[i].h;
+      plan[i].me = plan[i].e - Math.sin(thm) * L; plan[i].mn = plan[i].n - Math.cos(thm) * L;
+    }
+  }
+  function drawVehicle(p, working) {
+    var k = view.k, W = res.o.W, L = Math.max(res.o.behind, 0.5), dpr = devicePixelRatio;
+    // implement
+    var ih = Math.atan2(p.e - p.me, p.n - p.mn);
+    ctx.save(); ctx.translate(X({ e: p.me }), Y({ n: p.mn })); ctx.rotate(ih);
+    ctx.fillStyle = working ? "rgba(255,235,59,0.9)" : "rgba(160,160,160,0.8)"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+    ctx.fillRect(-W / 2 * k, -0.6 * k, W * k, 1.2 * k); ctx.strokeRect(-W / 2 * k, -0.6 * k, W * k, 1.2 * k);
+    ctx.fillStyle = "#333"; ctx.fillRect(-W / 2 * k - 2, -0.35 * k, 0.5 * k + 2, 0.7 * k); ctx.fillRect(W / 2 * k - 0.5 * k, -0.35 * k, 0.5 * k + 2, 0.7 * k);   // wheels
+    ctx.restore();
+    // drawbar
+    ctx.strokeStyle = "#ddd"; ctx.lineWidth = Math.max(1, 0.12 * k); ctx.beginPath(); ctx.moveTo(X({ e: p.me }), Y({ n: p.mn })); ctx.lineTo(X(p), Y(p)); ctx.stroke();
+    // tractor (reference point = rear axle, drawn pointing forward)
+    ctx.save(); ctx.translate(X(p), Y(p)); ctx.rotate(p.h);
+    ctx.fillStyle = "#1b1b1b"; [[-1.25, 0], [1.25, 0]].forEach(function (w) { ctx.fillRect((w[0] - 0.3) * k, (-0.55) * k, 0.6 * k, 1.1 * k); });
+    [[-1.0, -2.8], [1.0, -2.8]].forEach(function (w) { ctx.fillRect((w[0] - 0.2) * k, (w[1] - 0.4) * k, 0.4 * k, 0.8 * k); });
+    ctx.fillStyle = "#2e9e44"; ctx.fillRect(-0.8 * k, -3.6 * k, 1.6 * k, 4.2 * k);
+    ctx.fillStyle = "#cfd8dc"; ctx.fillRect(-0.7 * k, -1.6 * k, 1.4 * k, 1.3 * k);   // cab
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.strokeRect(-0.8 * k, -3.6 * k, 1.6 * k, 4.2 * k);
+    ctx.restore();
+  }
   function activePlan() { return step === 4 ? res.plan4 : res.plan3; }
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (!boundary) return;
     var dpr = devicePixelRatio;
+    if (res && step >= 3 && $("follow").checked) {   // camera follows the tractor
+      var fp = step === 4 ? res.plan4 : res.plan3, ft = fp[Math.min(fp.length - 1, Math.floor(frac * (fp.length - 1)))];
+      view.cx = ft.e; view.cy = ft.n; view.k = 14 * dpr;
+    }
     var fence = res && res.fence ? res.fence : boundary;
     // headland shading (step >= 2)
     if (res && step >= 2) {
@@ -911,10 +944,11 @@ if (typeof document !== "undefined") (function () {
       // pass order numbers
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
       res.steps.forEach(function (s, k) { var m = s.pts[s.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(String(k + 1), X(m) - 4, Y(m) - 3 * dpr); });
-      // tractor marker
+      // tractor and implement
       var idx = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1))), tp = plan[idx];
-      ctx.fillStyle = "#ff5252"; ctx.beginPath(); ctx.arc(X(tp), Y(tp), 6 * dpr, 0, 7); ctx.fill();
-      if (step === 4 && tp.me !== undefined) { ctx.fillStyle = "#29b6f6"; ctx.beginPath(); ctx.arc(X({ e: tp.me }), Y({ n: tp.mn }), 4 * dpr, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(X(tp), Y(tp)); ctx.lineTo(X({ e: tp.me }), Y({ n: tp.mn })); ctx.stroke(); }
+      ensureTrailer(res.plan3, res.o.behind); 
+      var vp = step === 4 ? plan : res.plan3, vi = Math.min(vp.length - 1, Math.floor(frac * (vp.length - 1))), vt = vp[vi];
+      drawVehicle(vt, step === 4 ? vt.mwork : vt.work);
     }
     if (vehicle) { ctx.fillStyle = "#ff5252"; ctx.fillRect(X(vehicle) - 5, Y(vehicle) - 5, 10, 10); }
   }
@@ -952,10 +986,18 @@ if (typeof document !== "undefined") (function () {
     $("csv").value = pts.map(function (p) { return p.e + "," + p.n; }).join("\n"); setBoundary(pts);
   };
   $("pos").oninput = function () { frac = this.value / 1000; draw(); };
+  var raf = null, lastT = 0;
+  function tick(now) {
+    if (!res) { raf = null; return; }
+    var plan = activePlan(), tot = 0;
+    for (var i = 1; i < plan.length; i++) tot += Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n);
+    var v = (+$("speed").value / 3.6) * (+$("spd").value), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    frac += v * dt / Math.max(1, tot); if (frac >= 1) frac = 0;
+    $("pos").value = frac * 1000; draw(); raf = requestAnimationFrame(tick);
+  }
   $("play").onclick = function () {
-    if (timer) { clearInterval(timer); timer = null; this.textContent = "▶"; return; }
-    this.textContent = "❚❚"; var self = this;
-    timer = setInterval(function () { frac += 0.002; if (frac >= 1) { frac = 0; } $("pos").value = frac * 1000; draw(); }, 30);
+    if (raf) { cancelAnimationFrame(raf); raf = null; this.textContent = "▶"; return; }
+    this.textContent = "❚❚"; lastT = performance.now(); raf = requestAnimationFrame(tick);
   };
   // pan / zoom / pick vehicle
   var drag = null, moved = false, pinch = null;
