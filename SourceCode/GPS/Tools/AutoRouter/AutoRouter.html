@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v75</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v76</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -495,7 +495,7 @@ function planField(boundary, o) {
         var smH = [0, 0]; sm.forEach(function (v, i) { var h = i < hf ? 0 : 1; smH[h] = Math.max(smH[h], v); });   // widest overlap at each end
         var xs = sm.map(function (v, i) {
           if (o.edgeManual) { var z = ((i < hf) === first) ? o.edgeZ1 : o.edgeZ2; return Math.min(0.2, z) * v / Math.max(1e-9, i < hf ? smH[0] : smH[1]); }   // manual: wedge shaped, peak = Z1 / Z2
-          return Math.min(o.edgeSq, v / (o.edgeN * W));
+          return Math.min(o.edgeSq, v / (2 * o.edgeN * W));
         });
         for (qi = 0; qi < xs.length; qi++) { if (qi < hf) mx0 = Math.max(mx0, xs[qi]); else mx1 = Math.max(mx1, xs[qi]); }
         var fnc = function (p) { var ix = nearIx(E, p); return xs[ix] * G[ix < E.length / 2 ? 0 : 1]; };
@@ -516,10 +516,11 @@ function planField(boundary, o) {
       var tryG = function (g0, g1) {
         G[0] = g0; G[1] = g1;
         var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, pL), passC = genFirst(laneC, 0.5 * minLen);
+        if (!o.edgeManual && !lenOk(passC, passes)) return null;
         if (!passC.length) return null;
         fg = pointGrid(passC);
         var secC = genSecond(delta2, pD, 0.5 * minLen);
-        if (!secC.length) { fg = fg0; return null; }   // an extra short lane next to the seam is allowed
+        if ((!o.edgeManual && !lenOk(secC, second)) || !secC.length) { fg = fg0; return null; }
         fg = fg0;
         return { passC: passC, secC: secC, laneC: laneC };
       };
