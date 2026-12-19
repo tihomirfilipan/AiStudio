@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v64</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v65</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -445,7 +445,7 @@ function planField(boundary, o) {
         var ln = lane2(L2); if (ln.length < 2) break;
         var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
-        emp = 0; sec.push({ pts: resample(r3, s, false) });
+        emp = 0; sec.push({ pts: resample(r3, s, false) }); sec.fullLast = ln;
       }
       return sec;
     }
@@ -461,9 +461,20 @@ function planField(boundary, o) {
       var maxSh = o.edgeN * o.edgeSq * W;
       var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
       // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
-      var profile = function (E, fam, other) {
-        var og = new SegGrid([].concat.apply([], other.map(function (p) { return segsOf(p.pts, false); })), 5), ov = E.map(function () { return 0; });
-        fam.forEach(function (p) { p.pts.forEach(function (q) { var d = og.minDist(q, W); if (d < W) { var ix = nearIx(E, q); ov[ix] = Math.max(ov[ix], W - d); } }); });
+      var profile = function (E, lineA, lineB) {
+        // overlap of the two seam lanes (the last lane of family 1 and the innermost lane of family 2, full unfiltered lines):
+        // W - spacing wherever the spacing is below W, taken along edge E
+        var ov = E.map(function () { return 0; });
+        var dist2 = function (p, poly) {
+          var bd = 1e18;
+          for (var q = 0; q + 1 < poly.length; q++) {
+            var ax = poly[q].e, ay = poly[q].n, bx = poly[q + 1].e - ax, by = poly[q + 1].n - ay, l2 = bx * bx + by * by;
+            var tq = l2 > 1e-9 ? Math.max(0, Math.min(1, ((p.e - ax) * bx + (p.n - ay) * by) / l2)) : 0;
+            var dq = Math.hypot(p.e - ax - bx * tq, p.n - ay - by * tq); if (dq < bd) bd = dq;
+          }
+          return bd;
+        };
+        lineA.forEach(function (q) { if (!workOk(q)) return; var d = dist2(q, lineB); if (d < W) { var ix = nearIx(E, q); ov[ix] = Math.max(ov[ix], W - d); } });
         // smooth: widen by +-6 m (max), then keep only overlap that lasts +-6 m (min), so short spikes at crossings do not count
         var mx = ov.map(function (v, i) { var m = 0; for (var k = -3; k <= 3; k++) m = Math.max(m, ov[Math.min(ov.length - 1, Math.max(0, i + k))]); return m; });
         var sh = mx.map(function (v, i) { var m = 1e9; for (var k = -3; k <= 3; k++) m = Math.min(m, mx[Math.min(mx.length - 1, Math.max(0, i + k))]); return Math.max(0, m); });   // raw seam overlap (m); scaled to the widest part below
@@ -472,7 +483,9 @@ function planField(boundary, o) {
         var smMax = Math.max.apply(null, sm.concat([1e-9]));   // widest part of the wedge gets the full edgeSq, no wedge gets 0
         return function (p) { return sm[nearIx(E, p)] / smMax * o.edgeSq; };
       };
-      var pL = profile(E1, passes, second), pD = profile(E2, second, passes), fg0 = fg;
+      var seamL = lane(passes[passes.length - 1].lane), seamD = second.fullLast;
+      if (!seamD) return;
+      var pL = profile(E1, seamL, seamD), pD = profile(E2, seamD, seamL), fg0 = fg;
       // accept only the same passes as without compression (same count, none clearly shorter); else try half of it
       var lenOk = function (a, b) {
         if (a.length !== b.length) return false;
