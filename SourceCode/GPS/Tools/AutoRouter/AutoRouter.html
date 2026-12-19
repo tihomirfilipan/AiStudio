@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v77</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v78</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -447,7 +447,7 @@ function planField(boundary, o) {
         var ln = lane2(L2); if (ln.length < 2) break;
         var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
-        emp = 0; sec.push({ pts: resample(r3, s, false) }); sec.fullLast = ln;
+        emp = 0; sec.push({ pts: resample(r3, s, false), ln: ln }); sec.fullLast = ln;
       }
       return sec;
     }
@@ -541,7 +541,7 @@ function planField(boundary, o) {
     })();
     if (second.length) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
-      for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true });
+      for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true, ln: second[kq].ln });
       // close the triangles where the families meet: each pass runs on straight until it reaches the other family
       var ptSegs = function (list) { var sg = []; list.forEach(function (p) { p.pts.forEach(function (q) { sg.push([q, q]); }); }); return sg; };
       var famL = passes.slice(0, firstCount), famD = passes.slice(firstCount);
@@ -580,7 +580,19 @@ function planField(boundary, o) {
         });
       };
       extendAlong(famL, new SegGrid(ptSegs(famD), 5));
-      extendFam(famD, new SegGrid(ptSegs(famL), 5));
+      // family 2 runs on along its own lane line to the end of the work area (headland edge), also where family 1
+      // overlaps there, so no part is left uncovered at the end of the seam (e.g. the first lane next to the seam at U1)
+      famD.forEach(function (p) {
+        var ln = p.ln; if (!ln) return;
+        [0, 1].forEach(function (endIx) {
+          var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
+          for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
+          if (bd > 4) return;
+          var step = endIx ? 1 : -1, add = [];
+          for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) { if (!workOk(ln[k])) break; add.push(ln[k]); }
+          if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+        });
+      });
     } else edge2 = null;
   }
   passes.forEach(function (p, i) {
