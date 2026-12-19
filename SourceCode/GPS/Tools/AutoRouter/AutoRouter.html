@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v88</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v89</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -148,6 +148,25 @@ SegGrid.prototype.minDist = function (p, radius) {
     for (var q = 0; q < l.length; q++) {
       var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
       var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      var d = Math.hypot(p.e - (a.e + ae * t), p.n - (a.n + an * t)); if (d < best) best = d;
+    }
+  }
+  return best;
+};
+// like minDist, but a segment whose end is marked "no cap" (seg[2].ca / .cb false) only counts beside itself:
+// the round cap at the free end of a headland run would cut a hole into the field at a concave corner
+SegGrid.prototype.minDistStrip = function (p, radius) {
+  var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
+  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
+    var l = this.map[x + "," + y]; if (!l) continue;
+    for (var q = 0; q < l.length; q++) {
+      var sg = this.segs[l[q]], a = sg[0], b = sg[1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
+      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0;
+      // a joint counts only where the point lies beyond both segments meeting there (outside of a bend),
+      // so a point past the free end of a run gets no round cap from the joints near that end
+      if (sg[2] && t > 1) { var nb = sg[2].nb; if (!nb) continue; var ne = nb[1].e - nb[0].e, nn = nb[1].n - nb[0].n; if ((p.e - nb[0].e) * ne + (p.n - nb[0].n) * nn >= 0) continue; }
+      if (sg[2] && t < 0) { var pb = sg[2].pb; if (!pb) continue; var pe = pb[1].e - pb[0].e, pn = pb[1].n - pb[0].n; if ((p.e - pb[1].e) * pe + (p.n - pb[1].n) * pn <= 0) continue; }
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
       var d = Math.hypot(p.e - (a.e + ae * t), p.n - (a.n + an * t)); if (d < best) best = d;
     }
   }
@@ -342,7 +361,14 @@ function planField(boundary, o) {
   }
   for (i = 0; i < n; i++) { if (isEnd[i]) anyEnd = true; else anySide = true; }
   var endsOnly = !o.longSides && anyEnd && anySide;
-  var endSegs = []; for (i = 0; i < n; i++) if (isEnd[i] && isEnd[(i + 1) % n]) endSegs.push([fence[i], fence[(i + 1) % n]]);
+  // a segment of an end run that itself runs along the passes (the smoothed classification spills ~3 m round a corner)
+  // gives no headland strip: it would cut a band out of the field beside the side edge
+  var segEnd = function (j) { var a = fence[j], b = fence[(j + 1) % n], ang2 = Math.abs(angDiff(headOf(a, b), headOf({ e: 0, n: 0 }, midDir))); if (ang2 > Math.PI / 2) ang2 = Math.PI - ang2; return ang2 > 25 * Math.PI / 180; };
+  var endSegs = []; for (i = 0; i < n; i++) if (isEnd[i] && isEnd[(i + 1) % n] && segEnd(i)) endSegs.push([fence[i], fence[(i + 1) % n], { ca: isEnd[(i - 1 + n) % n] && segEnd((i - 1 + n) % n), cb: isEnd[(i + 2) % n] && segEnd((i + 1) % n) }]);
+  for (i = 0; i < endSegs.length; i++) {   // neighbours inside the same end run, for the joints
+    var sgI = endSegs[i], nx = endSegs[(i + 1) % endSegs.length], pv = endSegs[(i - 1 + endSegs.length) % endSegs.length];
+    sgI[2].nb = sgI[2].cb && nx[0] === sgI[1] ? nx : null; sgI[2].pb = sgI[2].ca && pv[1] === sgI[0] ? pv : null;
+  }
   if (endSegs.length === 0) endsOnly = false;
   var endGrid = endsOnly ? new SegGrid(endSegs, Math.max(5, headWidth)) : null;
   var halfClear = Math.max(0, W * 0.5 - 0.3);
@@ -350,7 +376,7 @@ function planField(boundary, o) {
   function workOk(p) {
     if (!inField(p)) return false;
     if (fenceGrid.minDist(p, headWidth + W) < halfClear) return false;
-    var d = endsOnly ? endGrid.minDist(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
+    var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
     return d >= headWidth - 0.01;
   }
   res.workOk = workOk; res.endsOnly = endsOnly; res.isEnd = isEnd;
@@ -412,7 +438,8 @@ function planField(boundary, o) {
       e2 = smoothOpen(resample(e2, s, false), 7, 2);
       var m2 = e2.length >> 1, d2 = dirOf(e2[Math.max(0, m2 - 2)], e2[Math.min(e2.length - 1, m2 + 2)]);
       var ang = Math.abs(Math.atan2(midDir.e * d2.n - midDir.n * d2.e, midDir.e * d2.e + midDir.n * d2.n)); if (ang > Math.PI / 2) ang = Math.PI - ang;
-      if (ang > (o.wedge === "force" ? 0.3 : 3) * Math.PI / 180 && ang < 75 * Math.PI / 180) edge2 = e2;
+      // edge 2 must be a long side (under 40 degrees to edge 1): a steeper edge is an end of the field (headland)
+      if (ang > (o.wedge === "force" ? 0.3 : 3) * Math.PI / 180 && ang < 40 * Math.PI / 180) edge2 = e2;
     }
   }
   if (edge2) {
@@ -425,16 +452,29 @@ function planField(boundary, o) {
     res.edge2 = edge2;
   }
   var minLen = Math.max(2 * W, 5), firstCount = -1;
-  function genFirst(lf, ml) {   // first family (or the only one): the lanes of lf, cut to the work area (runs >= ml)
-    var ps = [], empty = 0;
+  // lanes on the other side of the reference edge (where the field reaches past its line, e.g. a side lobe):
+  // the first one W from lane 0, then every W further; lane index -1, -2, ...
+  var firstOff = endsOnly ? W * 0.5 : headWidth + W * 0.5, laneNeg = Lanes(refExt, -side, W - firstOff);
+  function laneOf(L) { return L >= 0 ? lane(L) : laneNeg(-1 - L); }
+  function genFirst(lf, ml) {   // first family (or the only one): the lanes of lf, cut to the work area (every run >= ml)
+    var ps = [], empty = 0, ok = nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk;
+    var runsOk = function (line) { return runsOf(line, ok).filter(function (r) { return openLength(r) >= ml; }); };
     for (var L = 0; L < 400; L++) {
       var line = lf(L); if (line.length < 2) break;
-      var run = bestRun(runsOf(line, nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk), ml);
-      if (!run) { if (ps.length > 0 && ++empty > 3) break; continue; }
+      var rs = runsOk(line);
+      if (!rs.length) { if (ps.length > 0 && ++empty > 3) break; continue; }
       empty = 0;
-      ps.push({ lane: L, pts: resample(run, s, false) });
+      rs.forEach(function (run) { ps.push({ lane: L, pts: resample(run, s, false) }); });
     }
-    return ps;
+    var neg = [], emptyN = 0;
+    for (var Ln = 0; Ln < 200; Ln++) {
+      var lineN = laneNeg(Ln); if (lineN.length < 2) break;
+      var rn = runsOk(lineN);
+      if (!rn.length) { if (++emptyN > 3) break; continue; }   // a lobe may start a few lanes away
+      emptyN = 0;
+      rn.reverse().forEach(function (run) { neg.unshift({ lane: -1 - Ln, pts: resample(run, s, false) }); });
+    }
+    return neg.concat(ps);
   }
   var passes = genFirst(lane, minLen);
   if (passes.length === 0) { res.error = "Nijedan prolaz ne stane u polje"; return res; }
@@ -568,8 +608,8 @@ function planField(boundary, o) {
       else {
         // auto: search Z (up to edgeSq) and L at each end separately, keep the one with the least overlap + bare strip at that end
         // coarse pass (Z in 1 % steps, L 20/35/50 m), then fine pass around the best (+-0.5 %, +-5 m); an end without
-        // seam overlap is not searched, and the whole search stops after 5 s (big fields)
-        var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [20, 35, 50], tEnd = Date.now() + 5000;
+        // seam overlap is not searched, and at most 23 tries per end (same result on every computer)
+        var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [20, 35, 50];
         for (var zz = 0.01; zz <= zMax + 1e-9; zz += 0.01) zs.push(zz);
         RP.z1 = RP.z2 = 0;
         var cur = tryG(1, 1), curS = cur ? seamScore(cur) : null;
@@ -577,7 +617,7 @@ function planField(boundary, o) {
           var bz = 0, bl = end ? RP.l2 : RP.l1;
           if (curS.ov[end] < 1) return;   // no overlap at this end: nothing to compress
           var test = function (z, l) {
-            if (z < 0 || z > zMax + 1e-9 || l < 10 || Date.now() > tEnd) return;
+            if (z < 0 || z > zMax + 1e-9 || l < 10) return;
             if (end) { RP.z2 = z; RP.l2 = l; } else { RP.z1 = z; RP.l1 = l; }
             var r = tryG(1, 1); if (!r) return;
             var s2 = seamScore(r);
@@ -623,7 +663,7 @@ function planField(boundary, o) {
       // family 1 continues along its own lane curve (not straight) until it meets family 2
       var extendAlong = function (fam, otherGrid) {
         fam.forEach(function (p) {
-          var ln = lane(p.lane);
+          var ln = laneOf(p.lane);
           [0, 1].forEach(function (endIx) {
             var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
             for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
@@ -732,7 +772,7 @@ function planField(boundary, o) {
   if (endsOnly && o.extra && !res.wedge) {
     var last = passes[passes.length - 1], lastLen = openLength(last.pts);
     for (var f = 1.0; f >= 0.25; f -= 0.05) {
-      var off = offsetOpen(lane(last.lane), W * f * side, s);
+      var off = offsetOpen(laneOf(last.lane), W * f * side, s);
       var r2 = bestRun(runsOf(off, function (p) { return inField(p) && (endGrid.minDist(p, headWidth + 1) >= headWidth - 0.01); }), 0.5 * lastLen);
       if (!r2) continue;
       var ds = r2.map(function (q) { return fenceGrid.minDist(q, W); }).sort(function (a, b) { return a - b; });
@@ -1067,10 +1107,40 @@ function planField(boundary, o) {
     });
   }
   var om = o.order, ident = []; for (i = 0; i < np; i++) ident.push(i);
+  // regions: passes of neighbouring lanes that lie side by side (overlap along the passes) belong together; a field
+  // with a lobe or a notch gets several regions, each is worked on its own (no transits across unworked ground)
+  var regions = [];
+  (function () {
+    var ax = midDir, iv = passes.map(function (p) { var a = 1e18, b = -1e18; p.pts.forEach(function (q) { var v = q.e * ax.e + q.n * ax.n; if (v < a) a = v; if (v > b) b = v; }); return [a, b]; });
+    var par = ident.slice(), find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    // join only one-to-one neighbours: where a lane splits into two runs (a notch) the parts become separate regions
+    var links = [], up = new Array(np).fill(0), dn = new Array(np).fill(0);
+    for (var a1 = 0; a1 < np; a1++) for (var b1 = 0; b1 < np; b1++) {
+      if (passes[b1].lane - passes[a1].lane !== 1 || !!passes[a1].fam2 !== !!passes[b1].fam2) continue;
+      var ov = Math.min(iv[a1][1], iv[b1][1]) - Math.max(iv[a1][0], iv[b1][0]);
+      if (ov > Math.min(10, 0.5 * Math.min(iv[a1][1] - iv[a1][0], iv[b1][1] - iv[b1][0]))) { links.push([a1, b1]); up[a1]++; dn[b1]++; }
+    }
+    links.forEach(function (l) { if (up[l[0]] === 1 && dn[l[1]] === 1) par[find(l[0])] = find(l[1]); });
+    var byRoot = {};
+    ident.forEach(function (x) { var r = find(x); (byRoot[r] = byRoot[r] || []).push(x); });
+    regions = Object.keys(byRoot).map(function (k) { return byRoot[k].sort(function (x, y) { return passes[x].lane - passes[y].lane || x - y; }); });
+    regions.sort(function (x, y) { return passes[x[0]].lane - passes[y[0]].lane; });
+  })();
+  res.regions = regions.length;
+  var regionCands = function (kb, name) {   // every region with its own pattern, the regions one after the other
+    if (regions.length < 2 || res.wedge) return;
+    var pats = regions.map(function (rg) { var pt = kb ? blockPattern(rg.length, kb) : null; if (!pt) pt = rg.map(function (x, j) { return j; }); return pt.map(function (j) { return rg[j]; }); });
+    var orders = [pats, pats.slice().reverse()];
+    orders.forEach(function (ps) {
+      addCand([].concat.apply([], ps), name);
+      addCand([].concat.apply([], ps.map(function (p, j) { return j % 2 ? p.slice().reverse() : p; })), name);
+    });
+  };
   var kR = Math.max(1, Math.ceil(2 * R / W - 0.05)), kM = Math.max(kR, Math.ceil(2 * Math.max(R, Rm) / W - 0.05));
   if (om !== 1) {
     for (var kb = Math.max(1, kR - 1); kb <= kM + 2; kb++) {
       addCand(blockPattern(np, kb), "preskakanje " + kb);
+      regionCands(kb, "po dijelovima, preskakanje " + kb);
       if (res.wedge) {   // each family on its own, joined at the meeting line
         var pl = blockPattern(firstCount, kb), pd = blockPattern(np - firstCount, kb);
         if (pl && pd) {
@@ -1083,6 +1153,33 @@ function planField(boundary, o) {
     addCand(racetrackPattern(np), "preskakanje, 1 (krug)");
   }
   addCand(ident, "susjedni prolazi");
+  regionCands(0, "po dijelovima, susjedni");
+  // shortest turns inside each region, the regions one after the other (the next region starts at its end nearest to
+  // where the previous one finished)
+  if (regions.length > 1 && !res.wedge && om !== 1) {
+    var grRegion = function (set, first, fb, wgt) {
+      var used = {}, seq = [first], enterAtB = fb, cur = first; used[first] = 1;
+      while (seq.length < set.length) {
+        var leaveAtB = !enterAtB, best = -1, bestSc = 1e18;
+        set.forEach(function (j) { if (used[j]) return; var sc = turnCost(cur, leaveAtB, j) + wgt * W * Math.abs(passes[j].lane - passes[cur].lane); if (sc < bestSc) { bestSc = sc; best = j; } });
+        enterAtB = nearEnd(passes[cur], leaveAtB, passes[best]); seq.push(best); used[best] = 1; cur = best;
+      }
+      return { seq: seq, exitB: !enterAtB };
+    };
+    [regions, regions.slice().reverse()].forEach(function (rgs) {
+      [0, 0.25, 0.5, 1].forEach(function (wgt) {
+        [0, 1].forEach(function (firstEnd) { [false, true].forEach(function (fb) {
+          var all = [], st = null;
+          rgs.forEach(function (rg, k) {
+            var cands0 = [rg[0], rg[rg.length - 1]], pick = k === 0 ? cands0[firstEnd] : null, ent = fb;
+            if (k > 0) { var bc = 1e18; cands0.forEach(function (c) { var tc = turnCost(st.last, st.exitB, c); if (tc < bc) { bc = tc; pick = c; } }); ent = nearEnd(passes[st.last], st.exitB, passes[pick]); }
+            var g = grRegion(rg, pick, ent, wgt); all = all.concat(g.seq); st = { last: g.seq[g.seq.length - 1], exitB: g.exitB };
+          });
+          cands.push({ seq: all, firstB: fb, score: seqCost(all, fb), name: "po dijelovima, najkraći okreti" });
+        }); });
+      });
+    });
+  }
   var weights = om === 1 ? [1e6] : om === 2 ? [0.25, 0.5, 1] : [0, 0.25, 0.5, 1, 1e6];
   weights.forEach(function (w) { greedy(w, w >= 1e6 ? "susjedni prolazi" : "najkraći okreti"); });
   cands.sort(function (a, b) { return a.score - b.score; });
