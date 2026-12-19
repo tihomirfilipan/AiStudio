@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v57</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v58</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -67,6 +67,7 @@ legend{color:var(--mut)}
    <label>Prikaži neobrađeno (crveno)<input id="showUnc" type="checkbox"></label>
    <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
   </fieldset>
+  <label>Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="width:110px"><span id="rotVal">0</span></label>
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
   <fieldset><legend>Izvoz</legend>
    <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
@@ -993,7 +994,7 @@ if (typeof module !== "undefined") module.exports = { planField: planField, plan
 if (typeof document !== "undefined") (function () {
   var $ = function (id) { return document.getElementById(id); };
   var cv = $("c"), ctx = cv.getContext("2d");
-  var boundary = null, res = null, step = 1, view = { cx: 0, cy: 0, k: 1 }, vehicle = null, frac = 0, timer = null;
+  var boundary = null, res = null, step = 1, view = { cx: 0, cy: 0, k: 1, rot: 0 }, vehicle = null, frac = 0, timer = null;
 
   function parseText(t) {
     var lines = t.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean), pts = [];
@@ -1022,7 +1023,11 @@ if (typeof document !== "undefined") (function () {
   function resize() { var r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio; }
   function X(p) { return cv.width / 2 + (p.e - view.cx) * view.k; }
   function Y(p) { return cv.height / 2 - (p.n - view.cy) * view.k; }
-  function unproject(x, y) { return { e: (x * devicePixelRatio - cv.width / 2) / view.k + view.cx, n: -(y * devicePixelRatio - cv.height / 2) / view.k + view.cy }; }
+  function unproject(x, y) {
+    var px = x * devicePixelRatio - cv.width / 2, py = y * devicePixelRatio - cv.height / 2, c = Math.cos(view.rot), s = Math.sin(view.rot);
+    var ux = px * c + py * s, uy = -px * s + py * c;   // undo the view rotation
+    return { e: ux / view.k + view.cx, n: -uy / view.k + view.cy };
+  }
   function poly(pts, close) { ctx.beginPath(); pts.forEach(function (p, i) { i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)); }); if (close) ctx.closePath(); }
   var COL = ["#4caf50", "#42a5f5", "#ffb300", "#ef5350", "#ab47bc", "#26c6da", "#8d6e63", "#9ccc65"];
 
@@ -1080,8 +1085,12 @@ if (typeof document !== "undefined") (function () {
     return res.unc = { cells: cells, cs: cs, area: cells.length * cs * cs, zone: zone * cs * cs };
   }
   function activePlan() { return step === 4 ? res.plan4 : res.plan3; }
-  function draw() {
-    ctx.clearRect(0, 0, cv.width, cv.height);
+  function draw() {   // the whole picture is rotated about the canvas centre (view rotation only, data is unchanged)
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.save(); ctx.translate(cv.width / 2, cv.height / 2); ctx.rotate(view.rot); ctx.translate(-cv.width / 2, -cv.height / 2);
+    try { drawInner(); } finally { ctx.restore(); }
+  }
+  function drawInner() {
     if (!boundary) return;
     var dpr = devicePixelRatio;
     if (res && step >= 3 && $("follow").checked) {   // camera follows the tractor
@@ -1213,13 +1222,17 @@ if (typeof document !== "undefined") (function () {
   cv.addEventListener("pointermove", function (e) {
     if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-    view.cx -= dx * devicePixelRatio / view.k; view.cy += dy * devicePixelRatio / view.k; drag = { x: e.clientX, y: e.clientY }; draw();
+    var rc = Math.cos(view.rot), rs = Math.sin(view.rot), ux = dx * rc + dy * rs, uy = -dx * rs + dy * rc;
+    if (e.shiftKey) { view.rot += dx * 0.005; setRotUi(); drag = { x: e.clientX, y: e.clientY }; draw(); return; }   // Shift + drag rotates
+    view.cx -= ux * devicePixelRatio / view.k; view.cy += uy * devicePixelRatio / view.k; drag = { x: e.clientX, y: e.clientY }; draw();
   });
   cv.addEventListener("pointerup", function (e) {
     if (!moved && boundary && step <= 2) { var r = cv.getBoundingClientRect(); vehicle = unproject(e.clientX - r.left, e.clientY - r.top); draw(); $("info").textContent += "\nPoložaj vozila postavljen — ponovno izračunaj plan."; }
     drag = null;
   });
   cv.addEventListener("wheel", function (e) { e.preventDefault(); var f = e.deltaY < 0 ? 1.15 : 1 / 1.15; view.k *= f; draw(); }, { passive: false });
+  function setRotUi() { var dg = Math.round(view.rot * 180 / Math.PI); dg = ((dg + 180) % 360 + 360) % 360 - 180; $("rot").value = dg; $("rotVal").textContent = dg; }
+  $("rot").oninput = function () { view.rot = +this.value * Math.PI / 180; $("rotVal").textContent = this.value; draw(); };
   window.addEventListener("resize", function () { resize(); draw(); });
 
   // export
