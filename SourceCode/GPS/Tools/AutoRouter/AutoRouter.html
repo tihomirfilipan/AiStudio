@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v42</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v44</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -514,7 +514,11 @@ function planField(boundary, o) {
       var n = pts.length, th = headOf(pts[n - 2], pts[n - 1]);
       for (i = n - 1; i >= 0; i--) {
         if (i < n - 1) { var hh = headOf(pts[i], pts[i + 1]); th = th - Math.sin(angDiff(th, hh)) / (trL - 1.0) * dist(pts[i], pts[i + 1]); }
-        if (!clearOk({ e: pts[i].e + Math.sin(th) * trL, n: pts[i].n + Math.cos(th) * trL })) c++;
+        var sn = Math.sin(th), cs = Math.cos(th), ax = pts[i].e + sn * (trL - 3.8), ay = pts[i].n + cs * (trL - 3.8), bad = false;
+        [[3.6, 1.2], [3.6, -1.2], [-0.6, 1.2], [-0.6, -1.2]].forEach(function (cr) {   // whole tractor body (rear axle at ax,ay) must stay inside the fence
+          if (!inField({ e: ax + sn * cr[0] + cs * cr[1], n: ay + cs * cr[0] - sn * cr[1] })) bad = true;
+        });
+        if (bad) c++;
       }
     }
     return c;
@@ -577,12 +581,24 @@ function planField(boundary, o) {
         if (clean || (!anyOut && sols.length)) break;   // pushing closer to the fence cannot help any more
       }
     }
+    if (trL > 0 && fine && (!best || !best.clean)) {   // step 4: no clean turn - end the work a little earlier (the manual headland takes the rest)
+      for (var cut = 1; cut <= 3 && !(best && best.clean); cut++) [[-cut, -cut], [-cut, 0], [0, -cut]].forEach(function (cc) {
+        if (best && best.clean) return;
+        var xa2 = cc[0], xb2 = cc[1];
+        var q0 = { e: ex.p.e + u.e * xa2, n: ex.p.n + u.n * xa2 }, q1 = { e: enO.p.e + ub.e * xb2, n: enO.p.n + ub.n * xb2 };
+        dubinsAll(q0, ex.h, q1, enH, Rt).forEach(function (s) {
+          if (best && best.clean) return;
+          var rot = arcRot(s), out = countOutside(dubinsPoints(q0, ex.h, s, Rt, 1.0));
+          if (rot <= ROT_OK && out === 0) best = { sc: s.len, len: s.len, rot: rot, out: 0, clean: true, sol: s, Rt: Rt, ex: ex, u: u, enO: enO, ub: ub, xa: xa2, xb: xb2, p0: q0 };
+        });
+      });
+    }
     return best;
   }
   function turnPoints(t) {
     var r = [], q;
     for (q = 1; q < t.xa; q++) r.push({ e: t.ex.p.e + t.u.e * q, n: t.ex.p.n + t.u.n * q });
-    if (t.xa > 0) r.push(t.p0);
+    if (t.xa !== 0) r.push(t.p0);
     r = r.concat(dubinsPoints(t.p0, t.ex.h, t.sol, t.Rt, 1.0));
     for (q = Math.ceil(t.xb) - 1; q >= 1; q--) r.push({ e: t.enO.p.e + t.ub.e * q, n: t.enO.p.n + t.ub.n * q });
     return r;
@@ -715,12 +731,18 @@ function planField(boundary, o) {
   }
   function buildPlan(Rt, shift, run) {
     var plan = [], out = { turns: [] };
+    steps.forEach(function (s) { s.skip = 0; });
     for (var si = 0; si < steps.length; si++) {
-      steps[si].pts.forEach(function (p) { plan.push({ e: p.e, n: p.n, work: true, step: si }); });
+      steps[si].pts.forEach(function (p, pi) { if (pi >= (steps[si].skip || 0)) plan.push({ e: p.e, n: p.n, work: true, step: si }); });
       if (si + 1 < steps.length) {
         var t = solveTurnRun(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, shift, run);
+        if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
+          var endP = plan[plan.length - 1];
+          while (plan.length > 2 && plan[plan.length - 1].work && dist(plan[plan.length - 1], endP) < -t.xa) plan.pop();
+        }
         var tp = t ? turnPoints(t) : [], t0 = plan.length;
         var nx = steps[si + 1].pts[0];
+        if (t && t.xb < 0) { var pts1 = steps[si + 1].pts, k1 = 0; while (k1 < pts1.length - 2 && dist(pts1[k1], nx) < -t.xb) k1++; steps[si + 1].skip = k1; }
         tp.forEach(function (p) {   // drop duplicate points (they would give wrong headings)
           if (dist(p, plan[plan.length - 1]) < 0.05 || dist(p, nx) < 0.05) return;
           plan.push({ e: p.e, n: p.n, work: false, step: si });
@@ -766,7 +788,7 @@ function planField(boundary, o) {
     // radius Rm = sqrt(R^2 - L^2) gives the tractor exactly the turning radius R. Trailed: the machine takes
     // radius R and the tractor path is found by integrating the drawbar backwards (stable in that direction).
     var Rm = R;   // machine arc radius = turning radius R (the tractor rear axle follows with a slightly tighter arc and never slips sideways)
-    trL = L + 1.0;   // tractor point plus its nose must stay inside the fence (mounted and trailed)
+    trL = L + 3.8;   // tractor point plus its nose must stay inside the fence (mounted and trailed)
     var m = buildPlan(Rm, L + (o.mounted ? 0.5 : 0));
     trL = 0;   // push reduced: the tractor is L ahead of the machine (plus a margin for its nose)
     var mach = m.plan, dense = [mach[0]];
