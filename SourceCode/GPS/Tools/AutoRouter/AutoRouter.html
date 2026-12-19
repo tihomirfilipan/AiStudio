@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v61</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v62</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -466,10 +466,11 @@ function planField(boundary, o) {
         fam.forEach(function (p) { p.pts.forEach(function (q) { var d = og.minDist(q, W); if (d < W) { var ix = nearIx(E, q); ov[ix] = Math.max(ov[ix], W - d); } }); });
         // smooth: widen by +-6 m (max), then keep only overlap that lasts +-6 m (min), so short spikes at crossings do not count
         var mx = ov.map(function (v, i) { var m = 0; for (var k = -3; k <= 3; k++) m = Math.max(m, ov[Math.min(ov.length - 1, Math.max(0, i + k))]); return m; });
-        var sh = mx.map(function (v, i) { var m = 1e9; for (var k = -3; k <= 3; k++) m = Math.min(m, mx[Math.min(mx.length - 1, Math.max(0, i + k))]); return Math.min(maxSh, Math.max(0, m / 2)); });
+        var sh = mx.map(function (v, i) { var m = 1e9; for (var k = -3; k <= 3; k++) m = Math.min(m, mx[Math.min(mx.length - 1, Math.max(0, i + k))]); return Math.max(0, m); });   // raw seam overlap (m); scaled to the widest part below
         // gentle transitions (average over +-10 m), so the edge lanes bend softly and the middle lanes stay W apart
         var sm = sh.map(function (v, i) { var a = 0, c = 0; for (var k = -5; k <= 5; k++) { var j = i + k; if (j >= 0 && j < sh.length) { a += sh[j]; c++; } } return a / c; });
-        return function (p) { return sm[nearIx(E, p)] / maxSh * o.edgeSq; };
+        var smMax = Math.max.apply(null, sm.concat([1e-9]));   // widest part of the wedge gets the full edgeSq, no wedge gets 0
+        return function (p) { return sm[nearIx(E, p)] / smMax * o.edgeSq; };
       };
       var pL = profile(E1, passes, second), pD = profile(E2, second, passes), fg0 = fg;
       // accept only the same passes as without compression (same count, none clearly shorter); else try half of it
