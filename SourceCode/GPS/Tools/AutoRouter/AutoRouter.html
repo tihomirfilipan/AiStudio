@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v49</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v50</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -552,9 +552,14 @@ function planField(boundary, o) {
   // fine=false is the cheap estimate used for ordering (no push, coarse clearance check).
   // minA/minB (step 4): minimum straight run-out after A / run-in before B (clipped to the free reach)
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
+    var ltFb = null;
     if (fine && o.atBoundary && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
-      var Ds = [o.turnLine, o.turnLine + 1, o.turnLine + 2, o.turnLine - 1, o.turnLine + 3], lt = null;
-      for (var di = 0; di < Ds.length && !lt; di++) { if (Ds[di] < W * 0.5) continue; var c1 = lineTurn(A, aB, B, bB, Rt, Ds[di]); if (c1 && c1.clean) lt = c1; }
+      var Ds = [o.turnLine, o.turnLine + 1, o.turnLine + 2, o.turnLine - 1, o.turnLine + 3, o.turnLine + 4, o.turnLine + 5, o.turnLine + 6], lt = null;
+      for (var di = 0; di < Ds.length && !lt; di++) {
+        if (Ds[di] < W * 0.5) continue;
+        var c1 = lineTurn(A, aB, B, bB, Rt, Ds[di]);
+        if (c1 && c1.clean) lt = c1; else if (c1 && (!ltFb || c1.out < ltFb.out || (c1.out === ltFb.out && c1.len < ltFb.len))) ltFb = c1;
+      }
       if (lt) return lt;
     }
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI);
@@ -600,6 +605,7 @@ function planField(boundary, o) {
         });
       });
     }
+    if (ltFb && (!best || (!best.clean && (best.rot > ROT_OK || ltFb.out <= best.out)))) return ltFb;   // a plain headland turn beats a looping one that is no cleaner
     return best;
   }
   // Boundary turn driven the way a person does it: leave the pass on an arc of radius Rt, drive straight along the
