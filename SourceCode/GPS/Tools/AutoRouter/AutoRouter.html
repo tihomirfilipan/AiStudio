@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v54</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v55</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -870,9 +870,13 @@ function planField(boundary, o) {
       for (var i = 0; i < nD; i++) {
         if (!dense[i].work) continue;
         var ux = Math.cos(hd[i]), uy = -Math.sin(hd[i]);
-        for (var w = -hw; w <= hw + 1e-6; w += 0.1) {
-          var ix = Math.floor((dense[i].e + ux * w - minE) / cs), iy = Math.floor((dense[i].n + uy * w - minN) / cs);
-          if (ix >= 0 && iy >= 0 && ix < nx && iy < ny) cov[iy * nx + ix] = 1;
+        var nxt = (i + 1 < nD && dense[i + 1].work) ? dense[i + 1] : dense[i], seg = dist(dense[i], nxt), ks = Math.max(1, Math.ceil(seg / 0.05));
+        for (var kk = 0; kk < ks; kk++) {   // sample the swept strip finely along the path too, otherwise oblique strips leave false holes
+          var fr = kk / ks, bx = dense[i].e + (nxt.e - dense[i].e) * fr, by = dense[i].n + (nxt.n - dense[i].n) * fr;
+          for (var w = -hw; w <= hw + 1e-6; w += 0.05) {
+            var ix = Math.floor((bx + ux * w - minE) / cs), iy = Math.floor((by + uy * w - minN) / cs);
+            if (ix >= 0 && iy >= 0 && ix < nx && iy < ny) cov[iy * nx + ix] = 1;
+          }
         }
       }
       var bare = {}, keys = [];
