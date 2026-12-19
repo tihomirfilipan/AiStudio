@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v62</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v63</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -481,10 +481,9 @@ function planField(boundary, o) {
       };
       [1, 0.5].some(function (f) {
         var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, function (p) { return f * pL(p); }), passC = genFirst(laneC, 0.5 * minLen);   // a short end piece may get a little shorter, not vanish
-        if (!lenOk(passC, passes)) return false;
         fg = pointGrid(passC);
         var secC = genSecond(delta2, function (p) { return f * pD(p); }, 0.5 * minLen);
-        if (!lenOk(secC, second)) { fg = fg0; return false; }
+        if (!secC.length) { fg = fg0; return false; }   // compression is always applied; only an empty result falls back
         passes = passC; second = secC; lane = laneC; res.edgeComp = f;
         return true;
       });
