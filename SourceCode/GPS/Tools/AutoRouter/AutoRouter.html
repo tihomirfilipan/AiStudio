@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v86</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v87</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -639,6 +639,7 @@ function planField(boundary, o) {
       extendAlong(famL, new SegGrid(ptSegs(famD), 5));
       // family 2 runs on along its own lane line to the end of the work area (headland edge), also where family 1
       // overlaps there, so no part is left uncovered at the end of the seam (e.g. the first lane next to the seam at U1)
+      var gridL = new SegGrid(ptSegs(famL), 5);   // stop where family 1 lies (after the usual overlap), never across it
       famD.forEach(function (p) {
         var ln = p.ln; if (!ln) return;
         [0, 1].forEach(function (endIx) {
@@ -646,7 +647,12 @@ function planField(boundary, o) {
           for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
           if (bd > 4) return;
           var step = endIx ? 1 : -1, add = [];
-          for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) { if (!workOk(ln[k])) break; add.push(ln[k]); }
+          var ovLeft = Math.ceil(extraOv / s);
+          for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
+            if (!workOk(ln[k])) break;
+            if (gridL.minDist(ln[k], W) < 0.3 * W && ovLeft-- <= 0) break;
+            add.push(ln[k]);
+          }
           if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
         });
       });
