@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v55</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v56</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -420,16 +420,22 @@ function planField(boundary, o) {
     var e2ext = extendOpen(edge2, diag, s), m3 = edge2.length >> 1;
     var d3 = dirOf(edge2[Math.max(0, m3 - 2)], edge2[Math.min(edge2.length - 1, m3 + 2)]);
     var side2 = pointInPoly(fence, { e: edge2[m3].e - d3.n * W * 0.5, n: edge2[m3].n + d3.e * W * 0.5 }) ? 1 : -1;
-    var lane2 = Lanes(e2ext, side2, endsOnly ? W * 0.5 : headWidth + W * 0.5);
     var firstPts = []; passes.forEach(function (p) { firstPts = firstPts.concat(p.pts); });
     var fg = new SegGrid(firstPts.map(function (p) { return [p, p]; }), 5);
-    var second = []; empty = 0;
-    for (L = 0; L < 400; L++) {
-      var ln = lane2(L); if (ln.length < 2) break;
-      var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), minLen);
-      if (!r3) { if (second.length > 0 && ++empty > 3) break; continue; }
-      empty = 0; second.push({ pts: resample(r3, s, false) });
+    function genSecond(delta) {   // second family: lanes from edge 2, all shifted by delta
+      var lane2 = Lanes(e2ext, side2, (endsOnly ? W * 0.5 : headWidth + W * 0.5) + delta), sec = [], emp = 0;
+      for (var L2 = 0; L2 < 400; L2++) {
+        var ln = lane2(L2); if (ln.length < 2) break;
+        var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), minLen);
+        if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
+        emp = 0; sec.push({ pts: resample(r3, s, false) });
+      }
+      return sec;
     }
+    // the two families are not parallel, so the seam spacing varies; shifting family 2 by +0.5 m measured best
+    // (least double coverage, no bare strips) on test fields, so use it and fall back to no shift when it yields nothing
+    var second = genSecond(0.5);
+    if (!second.length) second = genSecond(0);
     if (second.length) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
       for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true });
