@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v80</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v81</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -467,6 +467,9 @@ function planField(boundary, o) {
       var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
       // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
       var G = [1, 1];   // scale of the compression at the two field ends (headlands), searched below
+      // ramp compression (manual and auto): Z at the headland edge falling linearly to 0 at L metres from it, per end (U1 / U2);
+      // manual takes Z1/Z2/L1/L2 from the user, auto searches them below (least seam overlap without bare strips)
+      var RP = { z1: o.edgeZ1 || 0, z2: o.edgeZ2 || 0, l1: o.edgeL1 || 35, l2: o.edgeL2 || 30 };
       var profile = function (E, lineA, lineB) {
         // overlap of the two seam lanes (the last lane of family 1 and the innermost lane of family 2, full unfiltered lines):
         // W - spacing wherever the spacing is below W, taken along edge E
@@ -507,18 +510,15 @@ function planField(boundary, o) {
         for (qi = 0; qi < E.length; qi++) { var upv = E[qi].n * vc - E[qi].e * vs; if (qi < hf) n0 += upv; else n1 += upv; }
         var first = n0 / Math.max(1, hf) >= n1 / Math.max(1, E.length - hf);   // is the first half of the edge the upper end (U1)?
         var smH = [0, 0]; sm.forEach(function (v, i) { var h = i < hf ? 0 : 1; smH[h] = Math.max(smH[h], v); });   // widest overlap at each end
-        var xs = sm.map(function (v, i) {
-          if (o.edgeManual) {   // manual: Z1 / Z2 at the headland edge, falling linearly to 0 at edgeL1 / edgeL2 metres from it
-            var isU1 = (i < hf) === first, z = isU1 ? o.edgeZ1 : o.edgeZ2, len = isU1 ? o.edgeL1 : o.edgeL2;
-            var dd = (i < hf ? i - wMin : wMax - i) * 2;   // E is sampled every 2 m
-            return Math.min(0.2, z) * Math.max(0, 1 - Math.max(0, dd) / Math.max(1, len));
-          }
-          return Math.min(o.edgeSq, v / (2 * o.edgeN * W));
-        });
-        for (qi = 0; qi < xs.length; qi++) { if (qi < hf) mx0 = Math.max(mx0, xs[qi]); else mx1 = Math.max(mx1, xs[qi]); }
+        var ramp = function (i) {   // Z at the headland edge, falling linearly to 0 at L metres from it (E is sampled every 2 m)
+          var isU1 = (i < hf) === first, z = isU1 ? RP.z1 : RP.z2, len = isU1 ? RP.l1 : RP.l2;
+          var dd = (i < hf ? i - wMin : wMax - i) * 2;
+          return Math.min(0.2, z) * Math.max(0, 1 - Math.max(0, dd) / Math.max(1, len));
+        };
         // widening in the middle: where the seam lanes are more than W apart both families move towards each other (at most edgeGap per lane)
-        var fnc = function (p) { var ix = nearIx(E, p); return xs[ix] * G[ix < E.length / 2 ? 0 : 1] - Math.min(o.edgeGap || 0, gsm[ix] / (2 * o.edgeN * W)); };
-        fnc.usedU = function () { return first ? [mx0 * G[0], mx1 * G[1]] : [mx1 * G[1], mx0 * G[0]]; };   // [U1, U2] compression actually used
+        var fnc = function (p) { var ix = nearIx(E, p); return ramp(ix) - Math.min(o.edgeGap || 0, gsm[ix] / (2 * o.edgeN * W)); };
+        fnc.isU1 = function (p) { var ix = nearIx(E, p); return (ix < hf) === first; };
+        fnc.usedU = function () { return [RP.z1, RP.z2]; };   // [U1, U2] compression used
         return fnc;
       };
       var seamL = lane(passes[passes.length - 1].lane), seamD = second.fullLast;
@@ -535,22 +535,59 @@ function planField(boundary, o) {
       var tryG = function (g0, g1) {
         G[0] = g0; G[1] = g1;
         var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, pL), passC = genFirst(laneC, 0.5 * minLen);
-        if (!o.edgeManual && !lenOk(passC, passes)) return null;
+        if (passC.length !== passes.length) return null;
         if (!passC.length) return null;
         fg = pointGrid(passC);
         var secC = genSecond(delta2, pD, 0.5 * minLen);
         // manual: keep the same number of family-2 lanes as without compression (an extra innermost lane would run on top of the seam lane)
-        if (o.edgeManual && secC.length > second.length) { secC = secC.slice(0, second.length); secC.fullLast = secC[secC.length - 1].ln; }
-        if ((!o.edgeManual && !lenOk(secC, second)) || !secC.length) { fg = fg0; return null; }
+        if (secC.length > second.length) { secC = secC.slice(0, second.length); secC.fullLast = secC[secC.length - 1].ln; }
+        if (!secC.length) { fg = fg0; return null; }
         fg = fg0;
         return { passC: passC, secC: secC, laneC: laneC };
       };
-      var best = null, bestSum = -1, gl = o.edgeManual ? [1] : [1, 0.75, 0.5, 0.25, 0];
-      gl.forEach(function (g0) { gl.forEach(function (g1) {
-        if (g0 + g1 <= bestSum) return;
-        var r = tryG(g0, g1); if (r) { best = r; bestSum = g0 + g1; best.g = [g0, g1]; }
-      }); });
-      if (best && (bestSum > 0 || o.edgeGap > 0)) {
+      // seam quality per end: overlap area of the two seam lanes plus 3x the area of bare strip (spacing above W), in m2
+      var seamScore = function (r) {
+        var a = r.laneC(r.passC[r.passC.length - 1].lane), b = r.secC.fullLast, sc = [0, 0];
+        if (!a || !b) return [1e9, 1e9];
+        for (var q = 1; q < a.length; q++) {
+          var p = a[q]; if (!workOk(p)) continue;
+          var bd = 1e18;
+          for (var k = 0; k + 1 < b.length; k++) {
+            var ax = b[k].e, ay = b[k].n, bx = b[k + 1].e - ax, by = b[k + 1].n - ay, l2 = bx * bx + by * by;
+            var tq = l2 > 1e-9 ? Math.max(0, Math.min(1, ((p.e - ax) * bx + (p.n - ay) * by) / l2)) : 0;
+            var dq = Math.hypot(p.e - ax - bx * tq, p.n - ay - by * tq); if (dq < bd) bd = dq;
+          }
+          var ds = Math.hypot(p.e - a[q - 1].e, p.n - a[q - 1].n), v = bd < W ? W - bd : bd < 2 * W ? 3 * (bd - W) : 0;
+          sc[pL.isU1(p) ? 0 : 1] += v * ds;
+        }
+        return sc;
+      };
+      var best = null, bestSum = -1;
+      if (o.edgeManual) { var r0 = tryG(1, 1); if (r0) { best = r0; bestSum = 2; best.g = [1, 1]; } }
+      else {
+        // auto: search Z (up to edgeSq) and L at each end separately, keep the one with the least overlap + bare strip at that end
+        // coarse pass (Z in 1 % steps, L in 5-10 m steps), then fine pass around the best (+-0.5 %, +-5 m)
+        var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [15, 20, 25, 30, 35, 40, 50];
+        for (var zz = 0.01; zz <= zMax + 1e-9; zz += 0.01) zs.push(zz);
+        RP.z1 = RP.z2 = 0;
+        var cur = tryG(1, 1), curS = cur ? seamScore(cur) : null;
+        if (cur) [0, 1].forEach(function (end) {
+          var bz = 0, bl = end ? RP.l2 : RP.l1;
+          var test = function (z, l) {
+            if (z < 0 || z > zMax + 1e-9 || l < 10) return;
+            if (end) { RP.z2 = z; RP.l2 = l; } else { RP.z1 = z; RP.l1 = l; }
+            var r = tryG(1, 1); if (!r) return;
+            var s2 = seamScore(r);
+            if (s2[end] < curS[end] - 0.5) { cur = r; curS = s2; bz = z; bl = l; }
+          };
+          zs.forEach(function (z) { ls.forEach(function (l) { test(z, l); }); });
+          if (bz > 0) { var z0 = bz, l0 = bl; [-0.005, 0, 0.005].forEach(function (dz) { [-5, 0, 5].forEach(function (dl) { if (dz || dl) test(z0 + dz, l0 + dl); }); }); }
+          if (end) { RP.z2 = bz; RP.l2 = bl; } else { RP.z1 = bz; RP.l1 = bl; }
+        });
+        if (cur) { cur = tryG(1, 1); if (cur) { best = cur; bestSum = 2; best.g = [1, 1]; } }
+        res.edgeL = { L1: RP.l1, L2: RP.l2 };
+      }
+      if (best && (RP.z1 + RP.z2 > 0 || o.edgeGap > 0)) {
         G[0] = best.g[0]; G[1] = best.g[1];
         passes = best.passC; second = best.secC; lane = best.laneC; res.edgeComp = best.g;
         // report: compression actually used at the upper (U1) and lower (U2) headland, in % of the width
@@ -1338,7 +1375,7 @@ if (typeof document !== "undefined") (function () {
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
-        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %, U2 " + res.edgeU.U2.toFixed(1) + " %" : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m" : "") + "\nRačunato " + ((performance.now() - t0) / 1000).toFixed(1) + " s" +
