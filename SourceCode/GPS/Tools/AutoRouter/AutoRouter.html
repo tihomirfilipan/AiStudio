@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v39</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v40</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -839,6 +839,21 @@ function planField(boundary, o) {
     }
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
+  // straight run-in before the first working pass (not working), as long as the fence clearance allows (max 25 m)
+  function runIn(plan, step) {
+    if (!plan || plan.length < 2) return plan;
+    var f = plan[0], h = f.h, dr = { e: Math.sin(h), n: Math.cos(h) }, d = 0;
+    while (d < 25 && clearOk({ e: f.e - dr.e * (d + 1), n: f.n - dr.n * (d + 1) }) && clearOk({ e: (f.me !== undefined ? f.me : f.e) - dr.e * (d + 1), n: (f.mn !== undefined ? f.mn : f.n) - dr.n * (d + 1) })) d += 1;
+    if (d < 3) return plan;
+    var sp = f.me !== undefined ? 0.25 : 1.0, pre = [];
+    for (var s = d; s > 0; s -= sp) {
+      var q = { e: f.e - dr.e * s, n: f.n - dr.n * s, h: h, work: false, step: f.step, mwork: false };
+      if (f.me !== undefined) { q.me = f.me - dr.e * s; q.mn = f.mn - dr.n * s; }
+      pre.push(q);
+    }
+    return pre.concat(plan);
+  }
+  res.plan3 = runIn(res.plan3); if (res.plan4 !== res.plan3) res.plan4 = runIn(res.plan4); else res.plan4 = res.plan3;
   return res;
 }
 function planStats(plan, speedKmh) {
