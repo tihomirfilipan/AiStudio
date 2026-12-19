@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v40</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v42</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -807,7 +807,7 @@ function planField(boundary, o) {
             if (bare[k2] && !seenK[k2]) { seenK[k2] = 1; stack.push(k2); }
           }
         }
-        if (cl.length >= 2) clusters.push(cl);
+        if (cl.length >= 20) clusters.push(cl);   // only real gaps (>= 5 m2); small crumbs are left to the manual headland
       });
       res.extraPasses = 0;
       clusters.forEach(function (cl) {
@@ -822,7 +822,8 @@ function planField(boundary, o) {
         var lastP = dense[dense.length - 1], lastH = hd[hd.length - 1], best = null;
         [[A0, B0, headOf(A0, B0)], [B0, A0, headOf(B0, A0)]].forEach(function (o2) {
           var sols = dubinsAll(lastP, lastH, o2[0], o2[2], Rm);
-          if (sols.length && (!best || sols[0].len < best.sol.len)) best = { sol: sols[0], from: o2[0], to: o2[1], h: o2[2] };
+          var sc2 = sols.filter(function (s) { return s.type < 4 && s.len < 400 && countOutside(dubinsPoints(lastP, lastH, s, Rm, 1.0)) === 0; })[0];   // plain arc-line-arc only, no loops
+          if (sc2 && (!best || sc2.len < best.sol.len)) best = { sol: sc2, from: o2[0], to: o2[1], h: o2[2] };
         });
         if (!best) return;
         dubinsPoints(lastP, lastH, best.sol, Rm, 0.25).forEach(function (q) { dense.push({ e: q.e, n: q.n, work: false, step: steps.length }); });
