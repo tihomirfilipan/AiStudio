@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v53</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v54</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -906,12 +906,20 @@ function planField(boundary, o) {
         var A0 = { e: base.e + dir.e * s0, n: base.n + dir.n * s0 }, B0 = { e: base.e + dir.e * s1x, n: base.n + dir.n * s1x };
         var lastP = dense[dense.length - 1], lastH = hd[hd.length - 1], best = null;
         [[A0, B0, headOf(A0, B0)], [B0, A0, headOf(B0, A0)]].forEach(function (o2) {
-          var sols = dubinsAll(lastP, lastH, o2[0], o2[2], Rm);
-          var sc2 = sols.filter(function (s) { return s.type < 4 && s.len < 400 && countOutside(dubinsPoints(lastP, lastH, s, Rm, 1.0)) === 0; })[0];   // plain arc-line-arc only, no loops
-          if (sc2 && (!best || sc2.len < best.sol.len)) best = { sol: sc2, from: o2[0], to: o2[1], h: o2[2] };
+          var du = dirOf(o2[0], o2[1]);
+          [3 * Rm, 2 * Rm, Rm, 0.5 * Rm, 0].some(function (run) {   // straight run-in along the pass, so the entry is in line with it (not across)
+            var Ar = { e: o2[0].e - du.e * run, n: o2[0].n - du.n * run }, okRun = true;
+            for (var rr = 0; rr <= run && okRun; rr += 1) okRun = clearOk({ e: o2[0].e - du.e * rr, n: o2[0].n - du.n * rr });
+            if (!okRun) return false;
+            var sc2 = dubinsAll(lastP, lastH, Ar, o2[2], Rm).filter(function (s) { return s.type < 4 && s.len < 400 && countOutside(dubinsPoints(lastP, lastH, s, Rm, 1.0)) === 0; })[0];   // plain arc-line-arc only, no loops
+            if (!sc2) return false;
+            if (!best || sc2.len + run < best.sol.len + best.run) best = { sol: sc2, from: o2[0], to: o2[1], h: o2[2], Ar: Ar, run: run };
+            return true;
+          });
         });
         if (!best) return;
         dubinsPoints(lastP, lastH, best.sol, Rm, 0.25).forEach(function (q) { dense.push({ e: q.e, n: q.n, work: false, step: steps.length }); });
+        if (best.run > 0) { var nr = Math.ceil(best.run / 0.25); for (var kr = 1; kr < nr; kr++) dense.push({ e: best.Ar.e + (best.from.e - best.Ar.e) * kr / nr, n: best.Ar.n + (best.from.n - best.Ar.n) * kr / nr, work: false, step: steps.length }); }
         var ln = dist(best.from, best.to), nn2 = Math.max(1, Math.ceil(ln / 0.25));
         for (var k = 0; k <= nn2; k++) dense.push({ e: best.from.e + (best.to.e - best.from.e) * k / nn2, n: best.from.n + (best.to.n - best.from.n) * k / nn2, work: true, step: steps.length });
         res.extraPasses++;
