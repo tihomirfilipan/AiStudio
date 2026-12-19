@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v44</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v45</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -515,7 +515,7 @@ function planField(boundary, o) {
       for (i = n - 1; i >= 0; i--) {
         if (i < n - 1) { var hh = headOf(pts[i], pts[i + 1]); th = th - Math.sin(angDiff(th, hh)) / (trL - 1.0) * dist(pts[i], pts[i + 1]); }
         var sn = Math.sin(th), cs = Math.cos(th), ax = pts[i].e + sn * (trL - 3.8), ay = pts[i].n + cs * (trL - 3.8), bad = false;
-        [[3.6, 1.2], [3.6, -1.2], [-0.6, 1.2], [-0.6, -1.2]].forEach(function (cr) {   // whole tractor body (rear axle at ax,ay) must stay inside the fence
+        [[4.2, 1.8], [4.2, -1.8], [-1.0, 1.8], [-1.0, -1.8]].forEach(function (cr) {   // whole tractor body (rear axle at ax,ay) must stay inside the fence
           if (!inField({ e: ax + sn * cr[0] + cs * cr[1], n: ay + cs * cr[0] - sn * cr[1] })) bad = true;
         });
         if (bad) c++;
@@ -582,7 +582,7 @@ function planField(boundary, o) {
       }
     }
     if (trL > 0 && fine && (!best || !best.clean)) {   // step 4: no clean turn - end the work a little earlier (the manual headland takes the rest)
-      for (var cut = 1; cut <= 3 && !(best && best.clean); cut++) [[-cut, -cut], [-cut, 0], [0, -cut]].forEach(function (cc) {
+      for (var cut = 1; cut <= 5 && !(best && best.clean); cut++) [[-cut, -cut], [-cut, 0], [0, -cut]].forEach(function (cc) {
         if (best && best.clean) return;
         var xa2 = cc[0], xb2 = cc[1];
         var q0 = { e: ex.p.e + u.e * xa2, n: ex.p.n + u.n * xa2 }, q1 = { e: enO.p.e + ub.e * xb2, n: enO.p.n + ub.n * xb2 };
