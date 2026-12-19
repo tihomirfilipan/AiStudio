@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v59</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v60</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -62,6 +62,7 @@ legend{color:var(--mut)}
    <label>Razmak od ruba (m)<input id="clear" type="number" value="0.3" step="0.1" min="0"></label>
    <label>Zbijanje uz rub (%)<input id="edgeSq" type="number" value="0" step="0.5" min="0" max="10"></label>
    <label>Broj zbijenih prolaza<input id="edgeN" type="number" value="5" step="1" min="0" max="40"></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: zbija samo tamo gdje se dvije skupine prolaza u sredini preklapaju (samo klin)">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto">auto (samo gdje se preklapa)</option></select></label>
    <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
@@ -195,8 +196,12 @@ function extendOpen(line, ext, s) {
 }
 // offset an open line to the left (dist>0) or right, dropping points that fold back
 function offsetOpen(line, d, s) {
-  var grid = new SegGrid(segsOf(line, false), Math.max(5, Math.abs(d))), ad = Math.abs(d), r = [];
+  // d: a fixed distance, or a function of the line point (variable offset along the line)
+  var df = typeof d === "function" ? d : null, ds = df ? line.map(df) : null, am = Math.abs(d);
+  if (df) { am = 0; ds.forEach(function (v) { am = Math.max(am, Math.abs(v)); }); }
+  var grid = new SegGrid(segsOf(line, false), Math.max(5, am)), ad = am, r = [];
   for (var i = 0; i < line.length; i++) {
+    if (df) { d = ds[i]; ad = Math.abs(d); }
     var dr = dirOf(line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]);
     var p = { e: line[i].e - dr.n * d, n: line[i].n + dr.e * d };
     if (grid.minDist(p, ad) < ad * 0.98) continue;
@@ -367,12 +372,16 @@ function planField(boundary, o) {
   });
 
   // lanes (every lane is the previous one offset by W)
-  function Lanes(ref, sd, first) {
+  // edge compression: the gaps of the first edgeN lanes are narrower by edgeSq of W, the lanes beyond them stay exactly W apart.
+  // comp (optional, mode "auto"): function of a point on the previous lane -> the fraction taken off there (see the wedge part)
+  function Lanes(ref, sd, first, comp) {
     var ls = [];
     return function (k) {
       while (ls.length <= k) {
-        var prev = ls.length === 0 ? ref : ls[ls.length - 1];
-        ls.push(offsetOpen(prev, (ls.length === 0 ? first : W * (ls.length <= (o.edgeN || 0) ? 1 - (o.edgeSq || 0) : 1)) * sd, s));   // optional: lanes next to the field edge slightly closer
+        var prev = ls.length === 0 ? ref : ls[ls.length - 1], j = ls.length;
+        if (j === 0) ls.push(offsetOpen(prev, first * sd, s));
+        else if (comp && j <= o.edgeN) ls.push(offsetOpen(prev, function (p) { return W * (1 - comp(p)) * sd; }, s));
+        else ls.push(offsetOpen(prev, W * (j <= (o.edgeN || 0) && !o.edgeAuto ? 1 - (o.edgeSq || 0) : 1) * sd, s));   // plain edge compression: the first edgeN gaps all narrower
       }
       return ls[k];
     };
@@ -410,26 +419,31 @@ function planField(boundary, o) {
     };
     res.edge2 = edge2;
   }
-  var passes = [], empty = 0, minLen = Math.max(2 * W, 5), firstCount = -1;
-  for (var L = 0; L < 400; L++) {
-    var line = lane(L); if (line.length < 2) break;
-    var run = bestRun(runsOf(line, nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk), minLen);
-    if (!run) { if (passes.length > 0 && ++empty > 3) break; continue; }
-    empty = 0;
-    passes.push({ lane: L, pts: resample(run, s, false) });
+  var minLen = Math.max(2 * W, 5), firstCount = -1;
+  function genFirst(lf, ml) {   // first family (or the only one): the lanes of lf, cut to the work area (runs >= ml)
+    var ps = [], empty = 0;
+    for (var L = 0; L < 400; L++) {
+      var line = lf(L); if (line.length < 2) break;
+      var run = bestRun(runsOf(line, nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk), ml);
+      if (!run) { if (ps.length > 0 && ++empty > 3) break; continue; }
+      empty = 0;
+      ps.push({ lane: L, pts: resample(run, s, false) });
+    }
+    return ps;
   }
+  var passes = genFirst(lane, minLen);
   if (passes.length === 0) { res.error = "Nijedan prolaz ne stane u polje"; return res; }
   if (edge2) {
     var e2ext = extendOpen(edge2, diag, s), m3 = edge2.length >> 1;
     var d3 = dirOf(edge2[Math.max(0, m3 - 2)], edge2[Math.min(edge2.length - 1, m3 + 2)]);
     var side2 = pointInPoly(fence, { e: edge2[m3].e - d3.n * W * 0.5, n: edge2[m3].n + d3.e * W * 0.5 }) ? 1 : -1;
-    var firstPts = []; passes.forEach(function (p) { firstPts = firstPts.concat(p.pts); });
-    var fg = new SegGrid(firstPts.map(function (p) { return [p, p]; }), 5);
-    function genSecond(delta) {   // second family: lanes from edge 2, all shifted by delta
-      var lane2 = Lanes(e2ext, side2, (endsOnly ? W * 0.5 : headWidth + W * 0.5) + delta), sec = [], emp = 0;
+    var pointGrid = function (ps) { var a = []; ps.forEach(function (p) { p.pts.forEach(function (q) { a.push([q, q]); }); }); return new SegGrid(a, 5); };
+    var fg = pointGrid(passes);
+    function genSecond(delta, comp, ml) {   // second family: lanes from edge 2, all shifted by delta
+      var lane2 = Lanes(e2ext, side2, (endsOnly ? W * 0.5 : headWidth + W * 0.5) + delta, comp), sec = [], emp = 0;
       for (var L2 = 0; L2 < 400; L2++) {
         var ln = lane2(L2); if (ln.length < 2) break;
-        var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), minLen);
+        var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
         emp = 0; sec.push({ pts: resample(r3, s, false) });
       }
@@ -437,8 +451,43 @@ function planField(boundary, o) {
     }
     // the two families are not parallel, so the seam spacing varies; shifting family 2 by +0.5 m measured best
     // (least double coverage, no bare strips) on test fields, so use it and fall back to no shift when it yields nothing
-    var second = genSecond(0.5);
-    if (!second.length) second = genSecond(0);
+    var delta2 = 0.5, second = genSecond(delta2);
+    if (!second.length) second = genSecond(delta2 = 0);
+    // edge compression, mode "auto": the lanes next to both field edges (the first edgeN of each family) are put a little
+    // closer, by up to edgeSq of W per lane, so both families move away from the seam where they overlap.
+    // The amount is chosen along the field: only where the seam overlaps (never where it would open a bare strip),
+    // the lanes in the middle stay exactly W apart. Used only if it gives the same passes (no new short ones).
+    if (o.edgeAuto && o.edgeSq > 0 && o.edgeN > 0 && second.length) (function () {
+      var maxSh = o.edgeN * o.edgeSq * W;
+      var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
+      // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
+      var profile = function (E, fam, other) {
+        var og = new SegGrid([].concat.apply([], other.map(function (p) { return segsOf(p.pts, false); })), 5), ov = E.map(function () { return 0; });
+        fam.forEach(function (p) { p.pts.forEach(function (q) { var d = og.minDist(q, W); if (d < W) { var ix = nearIx(E, q); ov[ix] = Math.max(ov[ix], W - d); } }); });
+        // smooth: widen by +-6 m (max), then keep only overlap that lasts +-6 m (min), so short spikes at crossings do not count
+        var mx = ov.map(function (v, i) { var m = 0; for (var k = -3; k <= 3; k++) m = Math.max(m, ov[Math.min(ov.length - 1, Math.max(0, i + k))]); return m; });
+        var sh = mx.map(function (v, i) { var m = 1e9; for (var k = -3; k <= 3; k++) m = Math.min(m, mx[Math.min(mx.length - 1, Math.max(0, i + k))]); return Math.min(maxSh, Math.max(0, m / 2)); });
+        // gentle transitions (average over +-10 m), so the edge lanes bend softly and the middle lanes stay W apart
+        var sm = sh.map(function (v, i) { var a = 0, c = 0; for (var k = -5; k <= 5; k++) { var j = i + k; if (j >= 0 && j < sh.length) { a += sh[j]; c++; } } return a / c; });
+        return function (p) { return sm[nearIx(E, p)] / maxSh * o.edgeSq; };
+      };
+      var pL = profile(E1, passes, second), pD = profile(E2, second, passes), fg0 = fg;
+      // accept only the same passes as without compression (same count, none clearly shorter); else try half of it
+      var lenOk = function (a, b) {
+        if (a.length !== b.length) return false;
+        for (var q = 0; q < a.length; q++) if (openLength(a[q].pts) < openLength(b[q].pts) - W) return false;
+        return true;
+      };
+      [1, 0.5].some(function (f) {
+        var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, function (p) { return f * pL(p); }), passC = genFirst(laneC, 0.5 * minLen);   // a short end piece may get a little shorter, not vanish
+        if (!lenOk(passC, passes)) return false;
+        fg = pointGrid(passC);
+        var secC = genSecond(delta2, function (p) { return f * pD(p); }, 0.5 * minLen);
+        if (!lenOk(secC, second)) { fg = fg0; return false; }
+        passes = passC; second = secC; lane = laneC; res.edgeComp = f;
+        return true;
+      });
+    })();
     if (second.length) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
       for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true });
@@ -1173,7 +1222,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: (+$("edgeSq").value || 0) / 100, edgeN: +$("edgeN").value || 0, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: (+$("edgeSq").value || 0) / 100, edgeN: +$("edgeN").value || 0, edgeAuto: $("edgeMode").value === "auto", vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
