@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v50</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v51</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -60,7 +60,6 @@ legend{color:var(--mut)}
    <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2">preskakanje</option></select></label>
    <label>Okreti na rubu polja<input id="atBoundary" type="checkbox" checked></label>
    <label>Razmak od ruba (m)<input id="clear" type="number" value="0.3" step="0.1" min="0"></label>
-   <label>Vozna linija okreta od ruba (m)<input id="turnLine" type="number" value="3" step="0.5" min="1"></label>
    <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
@@ -281,7 +280,6 @@ function racetrackPattern(n) {
 
 // ================= main =================
 function planField(boundary, o) {
-  o.turnLine = +o.turnLine > 0 ? +o.turnLine : 3;
   var W = o.W, R = o.R, res = { error: null, o: o };
   var fence = boundary.slice();
   if (signedArea(fence) < 0) fence.reverse();
@@ -554,7 +552,7 @@ function planField(boundary, o) {
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
     var ltFb = null;
     if (fine && o.atBoundary && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
-      var Ds = [o.turnLine, o.turnLine + 1, o.turnLine + 2, o.turnLine - 1, o.turnLine + 3, o.turnLine + 4, o.turnLine + 5, o.turnLine + 6], lt = null;
+      var Ds = [W * 0.5 + (+o.clear || 0)], lt = null;   // the driving line is always half the machine width + the clearance from the fence
       for (var di = 0; di < Ds.length && !lt; di++) {
         if (Ds[di] < W * 0.5) continue;
         var c1 = lineTurn(A, aB, B, bB, Rt, Ds[di]);
@@ -1127,7 +1125,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, turnLine: +$("turnLine").value || 3, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
