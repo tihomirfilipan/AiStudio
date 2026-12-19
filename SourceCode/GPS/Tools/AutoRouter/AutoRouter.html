@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v56</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v57</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -457,7 +457,26 @@ function planField(boundary, o) {
           });
         });
       };
-      extendFam(famL, new SegGrid(ptSegs(famD), 5));
+      // family 1 continues along its own lane curve (not straight) until it meets family 2
+      var extendAlong = function (fam, otherGrid) {
+        fam.forEach(function (p) {
+          var ln = lane(p.lane);
+          [0, 1].forEach(function (endIx) {
+            var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
+            for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
+            if (bd > 4) return;
+            var step = endIx ? 1 : -1, add = [], overlapLeft = Math.ceil(extraOv / s);
+            for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
+              var nx = ln[k];
+              if (!workOk(nx)) break;
+              if (otherGrid.minDist(nx, W) < 0.3 * W && overlapLeft-- <= 0) break;
+              add.push(nx);
+            }
+            if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+          });
+        });
+      };
+      extendAlong(famL, new SegGrid(ptSegs(famD), 5));
       extendFam(famD, new SegGrid(ptSegs(famL), 5));
     } else edge2 = null;
   }
