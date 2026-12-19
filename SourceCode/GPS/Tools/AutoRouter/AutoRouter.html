@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v51</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v52</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -291,7 +291,7 @@ function planField(boundary, o) {
   fence.forEach(function (p) { minE = Math.min(minE, p.e); maxE = Math.max(maxE, p.e); minN = Math.min(minN, p.n); maxN = Math.max(maxN, p.n); });
   var diag = Math.hypot(maxE - minE, maxN - minN);
 
-  var laps = o.laps > 0 ? o.laps : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W));
+  var laps = o.laps > 0 ? o.laps : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
   var headWidth = laps * W; res.laps = laps; res.headWidth = headWidth;
 
   var refEdge = findReferenceEdge(fence, s);
