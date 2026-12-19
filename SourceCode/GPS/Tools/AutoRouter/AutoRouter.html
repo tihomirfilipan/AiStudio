@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v46</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v48</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -60,6 +60,7 @@ legend{color:var(--mut)}
    <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2">preskakanje</option></select></label>
    <label>Okreti na rubu polja<input id="atBoundary" type="checkbox" checked></label>
    <label>Razmak od ruba (m)<input id="clear" type="number" value="0.3" step="0.1" min="0"></label>
+   <label>Vozna linija okreta od ruba (m)<input id="turnLine" type="number" value="3" step="0.5" min="1"></label>
    <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
@@ -280,6 +281,7 @@ function racetrackPattern(n) {
 
 // ================= main =================
 function planField(boundary, o) {
+  o.turnLine = +o.turnLine > 0 ? +o.turnLine : 3;
   var W = o.W, R = o.R, res = { error: null, o: o };
   var fence = boundary.slice();
   if (signedArea(fence) < 0) fence.reverse();
@@ -550,6 +552,11 @@ function planField(boundary, o) {
   // fine=false is the cheap estimate used for ordering (no push, coarse clearance check).
   // minA/minB (step 4): minimum straight run-out after A / run-in before B (clipped to the free reach)
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
+    if (fine && o.atBoundary && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
+      var Ds = [o.turnLine, o.turnLine + 1, o.turnLine + 2, o.turnLine - 1, o.turnLine + 3], lt = null;
+      for (var di = 0; di < Ds.length && !lt; di++) { if (Ds[di] < W * 0.5) continue; var c1 = lineTurn(A, aB, B, bB, Rt, Ds[di]); if (c1 && c1.clean) lt = c1; }
+      if (lt) return lt;
+    }
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI);
     var u = { e: Math.sin(ex.h), n: Math.cos(ex.h) }, ub = { e: Math.sin(enO.h), n: Math.cos(enO.h) };
     var rA = reachOf(A, aB), rB = reachOf(B, bB), variants = [{ xa: 0, xb: 0 }];
@@ -595,7 +602,59 @@ function planField(boundary, o) {
     }
     return best;
   }
+  // Boundary turn driven the way a person does it: leave the pass on an arc of radius Rt, drive straight along the
+  // headland on a line parallel to the fence (distance D from the fence), then an arc into the next pass.
+  // Returns null when the geometry does not fit (the caller falls back to the Dubins turn).
+  function lineTurn(A, aB, B, bB, Rt, D) {
+    var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), Pa = ex.p, Pb = enO.p;
+    var M = { e: (Pa.e + Pb.e) / 2, n: (Pa.n + Pb.n) / 2 }, bi = -1, bd = 1e18, nf = fence.length, i;
+    for (i = 0; i < nf; i++) { var dd = dist(M, fence[i]); if (dd < bd) { bd = dd; bi = i; } }
+    if (bd > headWidth + 4 * W + Rt) return null;   // not a boundary turn
+    var F = fence[bi], fa = fence[(bi + 6) % nf], fb = fence[(bi - 6 + nf) % nf], dv = dirOf(fb, fa);
+    var nIn = { e: -dv.n, n: dv.e };
+    if (!inField({ e: F.e + nIn.e * 2, n: F.n + nIn.n * 2 })) nIn = { e: -nIn.e, n: -nIn.n };
+    var best = null;
+    function right(h) { return { e: Math.cos(h), n: -Math.sin(h) }; }
+    function isect(p1, d1, p2, d2) {   // intersection of two lines (point + direction)
+      var cr = d1.e * d2.n - d1.n * d2.e; if (Math.abs(cr) < 1e-6) return null;
+      var s = ((p2.e - p1.e) * d2.n - (p2.n - p1.n) * d2.e) / cr; return { e: p1.e + d1.e * s, n: p1.n + d1.n * s };
+    }
+    [1, -1].forEach(function (dirSign) {
+      var hl = { e: dv.e * dirSign, n: dv.n * dirSign }, hlH = headOf({ e: 0, n: 0 }, hl), rl = right(hlH);
+      var sg = rl.e * nIn.e + rl.n * nIn.n > 0 ? 1 : -1;   // +1: the arcs turn clockwise (centres on the right)
+      var linePt = { e: F.e + nIn.e * (D + Rt), n: F.n + nIn.n * (D + Rt) };   // line of the arc centres
+      var ra = right(ex.h), rb = right(enH), ha = { e: Math.sin(ex.h), n: Math.cos(ex.h) }, hb = { e: Math.sin(enH), n: Math.cos(enH) };
+      var C1 = isect({ e: Pa.e + sg * Rt * ra.e, n: Pa.n + sg * Rt * ra.n }, ha, linePt, hl);
+      var C3 = isect({ e: Pb.e + sg * Rt * rb.e, n: Pb.n + sg * Rt * rb.n }, hb, linePt, hl);
+      if (!C1 || !C3) return;
+      var T1 = { e: C1.e - sg * Rt * ra.e, n: C1.n - sg * Rt * ra.n }, T3 = { e: C3.e - sg * Rt * rb.e, n: C3.n - sg * Rt * rb.n };
+      var s1 = (T1.e - Pa.e) * ha.e + (T1.n - Pa.n) * ha.n, s3 = (Pb.e - T3.e) * hb.e + (Pb.n - T3.n) * hb.n;
+      var g = (C3.e - C1.e) * hl.e + (C3.n - C1.n) * hl.n;
+      if (g < -0.01 || s1 < -6 || s3 < -6) return;
+      var rot1 = sg > 0 ? mod2pi(hlH - ex.h) : mod2pi(ex.h - hlH), rot3 = sg > 0 ? mod2pi(enH - hlH) : mod2pi(hlH - enH);
+      if (rot1 > Math.PI + 0.3 || rot3 > Math.PI + 0.3) return;
+      var len = Rt * (rot1 + rot3) + g + Math.abs(s1) + Math.abs(s3);
+      if (best && len >= best.len) return;
+      var pts = [], q, h, k, nk;
+      for (q = 1; q < s1; q++) pts.push({ e: Pa.e + ha.e * q, n: Pa.n + ha.n * q });
+      pts.push(T1);
+      nk = Math.max(1, Math.ceil(Rt * rot1 / 1.0));
+      for (k = 1; k <= nk; k++) { h = ex.h + sg * rot1 * k / nk; var rr = right(h); pts.push({ e: C1.e - sg * Rt * rr.e, n: C1.n - sg * Rt * rr.n }); }
+      nk = Math.max(1, Math.ceil(g / 1.0));
+      var U1 = pts[pts.length - 1], U3 = { e: C3.e - sg * Rt * right(hlH).e, n: C3.n - sg * Rt * right(hlH).n };
+      for (k = 1; k <= nk; k++) pts.push({ e: U1.e + (U3.e - U1.e) * k / nk, n: U1.n + (U3.n - U1.n) * k / nk });
+      nk = Math.max(1, Math.ceil(Rt * rot3 / 1.0));
+      for (k = 1; k <= nk; k++) { h = hlH + sg * rot3 * k / nk; var r3 = right(h); pts.push({ e: C3.e - sg * Rt * r3.e, n: C3.n - sg * Rt * r3.n }); }
+      for (q = Math.ceil(s3) - 1; q >= 1; q--) pts.push({ e: Pb.e - hb.e * q, n: Pb.n - hb.n * q });
+      best = { custom: true, pts: pts, len: len, sc: len, rot: rot1 + rot3, xa: s1, xb: -s3 < 0 && s3 < 0 ? s3 : 0, ex: ex, enO: enO };
+      best.xb = s3 < 0 ? s3 : 0;
+    });
+    if (!best) return null;
+    best.out = countOutside(best.pts); best.clean = best.out === 0;
+    return best;
+  }
   function turnPoints(t) {
+    if (t.custom) return t.pts;
     var r = [], q;
     for (q = 1; q < t.xa; q++) r.push({ e: t.ex.p.e + t.u.e * q, n: t.ex.p.n + t.u.n * q });
     if (t.xa !== 0) r.push(t.p0);
@@ -866,7 +925,8 @@ function planField(boundary, o) {
   function runIn(plan, step) {
     if (!plan || plan.length < 2) return plan;
     var f = plan[0], h = f.h, dr = { e: Math.sin(h), n: Math.cos(h) }, d = 0;
-    while (d < 25 && clearOk({ e: f.e - dr.e * (d + 1), n: f.n - dr.n * (d + 1) }) && clearOk({ e: (f.me !== undefined ? f.me : f.e) - dr.e * (d + 1), n: (f.mn !== undefined ? f.mn : f.n) - dr.n * (d + 1) })) d += 1;
+    var back = f.me !== undefined ? 1.5 : (o.behind || 0) + 1.5;   // the implement trails behind the first point
+    while (d < 25 && clearOk({ e: f.e - dr.e * (d + back), n: f.n - dr.n * (d + back) }) && clearOk({ e: f.e - dr.e * (d + 1), n: f.n - dr.n * (d + 1) }) && clearOk({ e: (f.me !== undefined ? f.me : f.e) - dr.e * (d + back), n: (f.mn !== undefined ? f.mn : f.n) - dr.n * (d + back) })) d += 1;
     if (d < 3) return plan;
     var sp = f.me !== undefined ? 0.25 : 1.0, pre = [];
     for (var s = d; s > 0; s -= sp) {
@@ -1061,7 +1121,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, turnLine: +$("turnLine").value || 3, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
