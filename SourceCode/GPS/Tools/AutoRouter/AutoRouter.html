@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v83</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v84</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -942,6 +942,8 @@ function planField(boundary, o) {
       var leaveAtB = !enterAtB, A = passes[seq[i]], B = passes[seq[i + 1]];
       sc += turnCost(seq[i], leaveAtB, seq[i + 1]); enterAtB = nearEnd(A, leaveAtB, B);
     }
+    // vehicle position set: the plan must start at the pass end nearest to it (strong penalty for a start far from it)
+    if (o.vehicle && seq.length) { var P0 = passes[seq[0]]; sc += 20 * dist(fb ? P0.b : P0.a, o.vehicle); }
     return sc;
   }
   // blocks of odd size >= 2k+1 (0,j+1,1,j+2,..,j): every lateral jump is >= k lanes; the last block absorbs the rest
