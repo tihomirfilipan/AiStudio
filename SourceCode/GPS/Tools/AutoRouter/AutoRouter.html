@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v67</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v68</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -484,7 +484,8 @@ function planField(boundary, o) {
         // auto amount: the compression that just removes the widest overlap (each of the two families moves half of it over the
         // edgeN lanes: edgeN * W * x = overlap / 2), never more than the set edgeSq
         var xAuto = Math.min(o.edgeSq, smMax / (2 * o.edgeN * W));
-        return function (p) { return sm[nearIx(E, p)] / smMax * xAuto; };
+        // local amount (so the upper end U1 and the lower end are each treated by their own wedge width), capped by edgeSq
+        return function (p) { return Math.min(o.edgeSq, sm[nearIx(E, p)] / (2 * o.edgeN * W)); };
       };
       var seamL = lane(passes[passes.length - 1].lane), seamD = second.fullLast;
       if (!seamD) return;
