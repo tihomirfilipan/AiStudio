@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v84</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v85</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1025,8 +1025,42 @@ function planField(boundary, o) {
     }
     if (cur < c0.score - 0.5) cands.unshift({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
   }
+  // small fields (up to 10 passes): search all visiting orders for the shortest one in which no turn needs a loop
+  var noLoop = null;
+  if (np <= 10 && np > 1) {
+    // a turn is a loop when it turns much more than a plain U-turn; strict = also with the step-4 radius (implement behind)
+    var loopC = {}, strict = true, isLoop = function (i, aB, j) {
+      var key = (strict ? "s" : "") + i + "_" + (aB ? 1 : 0) + "_" + j; if (key in loopC) return loopC[key];
+      var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, false), lp = !t || t.rot > ROT_OK;
+      if (!lp && strict && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); lp = !t2 || t2.rot > ROT_OK; }
+      return loopC[key] = lp;
+    };
+    var bestNL = 1e18, bestSeq = null, bestFb = false, used = new Array(np), seqNL = [], dl = 0;
+    var dfs = function (cur, enterAtB, cost) {
+      if (cost >= bestNL || Date.now() > dl) return;
+      if (seqNL.length === np) { bestNL = cost; bestSeq = seqNL.slice(); return; }
+      var leaveAtB = !enterAtB;
+      for (var j = 0; j < np; j++) {
+        if (used[j] || isLoop(cur, leaveAtB, j)) continue;
+        used[j] = true; seqNL.push(j);
+        dfs(j, nearEnd(passes[cur], leaveAtB, passes[j]), cost + turnCost(cur, leaveAtB, j));
+        used[j] = false; seqNL.pop();
+      }
+    };
+    // first with the step-4 radius too; if no order is loop-free that way, with the turn radius alone
+    [true, false].forEach(function (st) {
+      if (bestSeq) return;
+      strict = st; dl = Date.now() + 2000;
+      for (var s0 = 0; s0 < np; s0++) [false, true].forEach(function (fb) {
+        var P0 = passes[s0], c0 = o.vehicle ? 20 * dist(fb ? P0.b : P0.a, o.vehicle) : 0, prevBest = bestSeq;
+        used[s0] = true; seqNL = [s0]; dfs(s0, fb, c0); used[s0] = false;
+        if (bestSeq !== prevBest) bestFb = fb;
+      });
+    });
+    if (bestSeq) { noLoop = { seq: bestSeq, firstB: bestFb, score: seqCost(bestSeq, bestFb), name: "bez petlji" }; cands.unshift(noLoop); }
+  }
   var best = cands[0];
-  if (o.vehicle) {   // start at the end closest to the vehicle (among nearly equal candidates)
+  if (o.vehicle && !noLoop) {   // start at the end closest to the vehicle (among nearly equal candidates)
     var bs = best.score * 1.02 + 20, near = null, nd = 1e18;
     cands.forEach(function (c) { if (c.score <= bs) { var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle); if (d < nd) { nd = d; near = c; } } });
     if (near) best = near;
