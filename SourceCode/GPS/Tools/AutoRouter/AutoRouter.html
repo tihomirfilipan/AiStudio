@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v65</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v66</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -549,6 +549,28 @@ function planField(boundary, o) {
     if (firstCount > 0) { if (i < firstCount) p.label = (i + 1) + "L"; else p.label = (passes.length - i) + "D"; }
     else p.label = String(i + 1);
   });
+  // square lane ends vs. an oblique headland edge leave small triangles: run every pass end on (along its own direction)
+  // until both outer corners of the working strip have crossed the headland edge (at most 4 m, never outside the field)
+  (function () {
+    var edgeD = function (p) { return endsOnly ? endGrid.minDist(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1); };
+    var crossed = function (p, dr) {
+      var nx = -dr.n * W * 0.5, ny = dr.e * W * 0.5;
+      return edgeD({ e: p.e + nx, n: p.n + ny }) < headWidth && edgeD({ e: p.e - nx, n: p.n - ny }) < headWidth;
+    };
+    passes.forEach(function (p) {
+      [0, 1].forEach(function (endIx) {
+        var pts = p.pts, L2 = pts.length; if (L2 < 4) return;
+        var tip = endIx ? pts[L2 - 1] : pts[0], ref = endIx ? pts[L2 - 4] : pts[3], dr = dirOf(ref, tip), add = [], cur = tip;
+        if (edgeD(tip) >= headWidth + 0.5) return;   // pass does not end at the headland edge
+        for (var k = 0; k < Math.ceil(4 / s) && !crossed(cur, dr); k++) {
+          var nx2 = { e: cur.e + dr.e * s, n: cur.n + dr.n * s };
+          if (!inField(nx2) || fenceGrid.minDist(nx2, W) < halfClear) break;
+          add.push(nx2); cur = nx2;
+        }
+        if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+      });
+    });
+  })();
   res.wedge = firstCount > 0;
   // extra pass along the far side
   if (endsOnly && o.extra && !res.wedge) {
