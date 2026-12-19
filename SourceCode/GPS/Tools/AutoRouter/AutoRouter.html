@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v45</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v46</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1029,7 +1029,7 @@ if (typeof document !== "undefined") (function () {
         var wi = 0, isW = function (p) { return step === 4 && p.mwork !== undefined ? p.mwork : p.work; };
         while (step !== 4 && wi < upTo) {
           if (!isW(plan[wi])) { wi++; continue; }
-          var wj = wi; while (wj < upTo && isW(plan[wj + 1])) wj++;
+          var wj = wi; while (wj < upTo && isW(plan[wj + 1]) && Math.hypot(plan[wj + 1].e - plan[wj].e, plan[wj + 1].n - plan[wj].n) < 3) wj++;   // a jump between two passes is not worked area
           ctx.beginPath();
           for (var wk = wi; wk <= wj; wk++) { var q = (step === 4 && plan[wk].me !== undefined) ? { e: plan[wk].me, n: plan[wk].mn } : plan[wk]; wk === wi ? ctx.moveTo(X(q), Y(q)) : ctx.lineTo(X(q), Y(q)); }
           ctx.stroke(); wi = wj + 1;
