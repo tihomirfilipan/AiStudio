@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v68</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v69</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -461,6 +461,7 @@ function planField(boundary, o) {
       var maxSh = o.edgeN * o.edgeSq * W;
       var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
       // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
+      var G = [1, 1];   // scale of the compression at the two field ends (headlands), searched below
       var profile = function (E, lineA, lineB) {
         // overlap of the two seam lanes (the last lane of family 1 and the innermost lane of family 2, full unfiltered lines):
         // W - spacing wherever the spacing is below W, taken along edge E
@@ -485,7 +486,7 @@ function planField(boundary, o) {
         // edgeN lanes: edgeN * W * x = overlap / 2), never more than the set edgeSq
         var xAuto = Math.min(o.edgeSq, smMax / (2 * o.edgeN * W));
         // local amount (so the upper end U1 and the lower end are each treated by their own wedge width), capped by edgeSq
-        return function (p) { return Math.min(o.edgeSq, sm[nearIx(E, p)] / (2 * o.edgeN * W)); };
+        return function (p) { var ix = nearIx(E, p); return Math.min(o.edgeSq, sm[ix] / (2 * o.edgeN * W)) * G[ix < E.length / 2 ? 0 : 1]; };
       };
       var seamL = lane(passes[passes.length - 1].lane), seamD = second.fullLast;
       if (!seamD) return;
@@ -496,14 +497,28 @@ function planField(boundary, o) {
         for (var q = 0; q < a.length; q++) if (openLength(a[q].pts) < openLength(b[q].pts) - W) return false;
         return true;
       };
-      [1, 0.5].some(function (f) {
-        var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, function (p) { return f * pL(p); }), passC = genFirst(laneC, 0.5 * minLen);   // a short end piece may get a little shorter, not vanish
+      // each headland end gets its own amount: try 100/75/50/25/0 % of the computed compression at each end and keep the
+      // combination with the most compression that gives the same passes (same count, none clearly shorter) as without it
+      var tryG = function (g0, g1) {
+        G[0] = g0; G[1] = g1;
+        var laneC = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, pL), passC = genFirst(laneC, 0.5 * minLen);
+        if (!lenOk(passC, passes)) return null;
         fg = pointGrid(passC);
-        var secC = genSecond(delta2, function (p) { return f * pD(p); }, 0.5 * minLen);
-        if (!secC.length) { fg = fg0; return false; }   // compression is always applied; only an empty result falls back
-        passes = passC; second = secC; lane = laneC; res.edgeComp = f;
-        return true;
-      });
+        var secC = genSecond(delta2, pD, 0.5 * minLen);
+        if (!lenOk(secC, second)) { fg = fg0; return null; }
+        fg = fg0;
+        return { passC: passC, secC: secC, laneC: laneC };
+      };
+      var best = null, bestSum = -1, gl = [1, 0.75, 0.5, 0.25, 0];
+      gl.forEach(function (g0) { gl.forEach(function (g1) {
+        if (g0 + g1 <= bestSum) return;
+        var r = tryG(g0, g1); if (r) { best = r; bestSum = g0 + g1; best.g = [g0, g1]; }
+      }); });
+      if (best && bestSum > 0) {
+        G[0] = best.g[0]; G[1] = best.g[1];
+        passes = best.passC; second = best.secC; lane = best.laneC; res.edgeComp = best.g;
+        fg = pointGrid(passes);
+      }
     })();
     if (second.length) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
