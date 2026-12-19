@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v69</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v70</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -49,6 +49,9 @@ legend{color:var(--mut)}
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
    <label>Klinasto polje<select id="wedge"><option value="auto">automatski</option><option value="da" selected>uključeno</option><option value="ne">isključeno</option></select></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
+     <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
+   <label>Broj zbijenih prolaza<input id="edgeN" type="number" value="14" step="1" min="0" max="40"></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
    <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
@@ -65,9 +68,6 @@ legend{color:var(--mut)}
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
    <label>Vrsta priključka<select id="hitch"><option value="mounted">nošeni (na traktoru)</option><option value="trailed">vučeni (na vuči)</option></select></label>
    <label>Prikaži neobrađeno (crveno)<input id="showUnc" type="checkbox"></label>
-   <label>Zbijanje uz rub (%)<input id="edgeSq" type="number" value="10" step="0.5" min="0" max="10"></label>
-   <label>Broj zbijenih prolaza<input id="edgeN" type="number" value="14" step="1" min="0" max="40"></label>
-   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
    <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="4" step="0.5" min="0"></label>
   </fieldset>
   <label>Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="width:110px"><span id="rotVal">0</span></label>
@@ -1276,7 +1276,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: (+$("edgeSq").value || 0) / 100, edgeN: +$("edgeN").value || 0, edgeAuto: $("edgeMode").value === "auto", vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: +$("edgeN").value || 0, edgeAuto: $("edgeMode").value === "auto", vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
