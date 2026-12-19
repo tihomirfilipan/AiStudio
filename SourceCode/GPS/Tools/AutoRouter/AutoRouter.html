@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v85</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v86</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -808,7 +808,75 @@ function planField(boundary, o) {
   // Both may additionally be pushed towards the fence by a common distance e (atBoundary).
   // fine=false is the cheap estimate used for ordering (no push, coarse clearance check).
   // minA/minB (step 4): minimum straight run-out after A / run-in before B (clipped to the free reach)
+  // Three point turn into a neighbour pass (port of ReverseManeuver.KTurn): straight on from the pass end, a big
+  // forward turn towards the next pass, a turn backwards (opposite steering) until the vehicle stands on the line of
+  // the next pass facing along it, then straight forward into the pass. Points of the reverse part carry rev: true.
+  // Null when the passes are not side by side (opposite headings, closer than two radii) or it does not fit.
+  // Variant 1 (KTurn): big forward turn towards the next pass, back with the opposite steering onto its line.
+  // Variant 2 (KLV1): forward arc away from the next pass, back on an arc onto its line, then straight in.
+  function kTurn(p0, h0, p1, h1, Rt) {
+    var dh = angDiff(h1, h0 + Math.PI); if (Math.abs(dh) > 0.2) return null;
+    var d = { e: Math.sin(h0), n: Math.cos(h0) }, r = { e: Math.cos(h0), n: -Math.sin(h0) }, d1 = { e: Math.sin(h1), n: Math.cos(h1) };
+    var rel = { e: p1.e - p0.e, n: p1.n - p0.n }, along = rel.e * d.e + rel.n * d.n, lat = rel.e * r.e + rel.n * r.n, Lt = Math.abs(lat);
+    if (Lt >= 2 * Rt - 0.01 || Lt < 0.5) return null;
+    var sg = lat > 0 ? 1 : -1, u = { e: r.e * sg, n: r.n * sg };   // towards the next pass
+    var stp = 1.0, nSt = function (len) { return Math.max(2, Math.ceil(len / stp)); }, noseL = trL > 0 ? trL : 0;
+    var check = function (pts) {
+      for (var i = 0; i < pts.length; i++) {
+        if (!clearOk(pts[i])) return false;
+        if (noseL > 0) {   // step 4: the tractor in front of the machine (behind it when reversing) stays inside too
+          var a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], mv = dirOf(a, b), sgn = pts[i].rev ? -1 : 1;
+          if (!inField({ e: pts[i].e + mv.e * sgn * noseL, n: pts[i].n + mv.n * sgn * noseL })) return false;
+        }
+      }
+      return true;
+    };
+    var make = function (variant, e) {
+      var a0 = { e: p0.e + d.e * e, n: p0.n + d.n * e }, Wp = function (x, y) { return { e: a0.e - u.e * x + d.e * y, n: a0.n - u.n * x + d.n * y }; };
+      var pts = [], i, n, q0, th, q;
+      n = nSt(e); for (i = 1; i <= n && e > 1e-6; i++) pts.push({ e: p0.e + d.e * e * i / n, n: p0.n + d.n * e * i / n });
+      if (variant === 1) {
+        var alpha = Math.acos(-Lt / (2 * Rt));
+        n = nSt(Rt * alpha);
+        for (i = 1; i <= n; i++) { var tt = alpha * i / n; pts.push(Wp(-Rt + Rt * Math.cos(tt), Rt * Math.sin(tt))); }
+        var cx = -Rt + 2 * Rt * Math.cos(alpha), cy = 2 * Rt * Math.sin(alpha), th0 = Math.PI / 2 + alpha, th1 = 1.5 * Math.PI;
+        n = nSt(Rt * (th1 - th0));
+        for (i = 1; i <= n; i++) { th = th0 + (th1 - th0) * i / n; q = Wp(cx - Rt * Math.sin(th), cy + Rt * Math.cos(th)); q.rev = true; pts.push(q); }
+        q0 = Wp(cx + Rt, cy);
+      } else {
+        var al2 = Math.acos(Lt / (2 * Rt)), yc = 2 * Rt * Math.sin(al2);
+        n = nSt(Rt * al2);
+        for (i = 1; i <= n; i++) { var t2 = al2 * i / n; pts.push(Wp(Rt - Rt * Math.cos(t2), Rt * Math.sin(t2))); }
+        var cx2 = Rt - Lt, ph0 = -al2, ph1 = -Math.PI;
+        n = nSt(Rt * (ph0 - ph1));
+        for (i = 1; i <= n; i++) { var ph = ph0 + (ph1 - ph0) * i / n; q = Wp(cx2 + Rt * Math.cos(ph), yc + Rt * Math.sin(ph)); q.rev = true; pts.push(q); }
+        q0 = Wp(-Lt, yc);
+        if ((p1.e - q0.e) * d1.e + (p1.n - q0.n) * d1.n < -0.01) return null;
+      }
+      var ln = dist(p1, q0);
+      n = nSt(ln); for (i = 1; i < n; i++) pts.push({ e: q0.e + (p1.e - q0.e) * i / n, n: q0.n + (p1.n - q0.n) * i / n });
+      if (!check(pts)) return null;
+      var len = dist(p0, pts[0]); for (i = 1; i < pts.length; i++) len += dist(pts[i - 1], pts[i]);
+      // e < 0 (step 4 only): the turn starts before the pass end, the last -e metres of the pass are left unworked
+      return { custom: true, kturn: true, pts: pts, len: len, sc: len + KTURN_PEN - 3 * Math.min(0, e), rot: Math.PI, xa: Math.min(0, e), xb: 0, out: 0, clean: true };
+    };
+    var best = null;
+    [1, 2].forEach(function (variant) {
+      var reach = variant === 1 ? 2 * Rt * Math.sin(Math.acos(-Lt / (2 * Rt))) : 2 * Rt * Math.sin(Math.acos(Lt / (2 * Rt)));
+      var eMin = Math.max(trL > 0 ? -6 : 0, along - reach);
+      for (var e = eMin + 40; e >= eMin - 1e-9; e -= 0.5) { var k = make(variant, e); if (k) { if (!best || k.sc < best.sc) best = k; break; } }   // as close to the fence as it fits
+    });
+    return best;
+  }
+  var KTURN_PEN = 15;   // a turn with reversing (gear changes) counts as this many metres longer
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
+    var b0 = solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB);
+    if (b0 && b0.clean && b0.rot <= ROT_OK) return b0;
+    // a loop (or no clean turn): a three point turn with reversing where it fits
+    var ex = endPose(A, aB), enO = endPose(B, bB), k = kTurn(ex.p, ex.h, enO.p, mod2pi(enO.h + Math.PI), Rt);
+    return k || b0;
+  }
+  function solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB) {
     var ltFb = null;
     if (fine && o.atBoundary && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
       var Ds = [W * 0.5 + (+o.clear || 0)], lt = null;   // the driving line is always half the machine width + the clearance from the fence
@@ -1103,7 +1171,7 @@ function planField(boundary, o) {
         if (t && t.xb < 0) { var pts1 = steps[si + 1].pts, k1 = 0; while (k1 < pts1.length - 2 && dist(pts1[k1], nx) < -t.xb) k1++; steps[si + 1].skip = k1; }
         tp.forEach(function (p) {   // drop duplicate points (they would give wrong headings)
           if (dist(p, plan[plan.length - 1]) < 0.05 || dist(p, nx) < 0.05) return;
-          plan.push({ e: p.e, n: p.n, work: false, step: si });
+          plan.push({ e: p.e, n: p.n, work: false, step: si, rev: !!p.rev });
         });
         out.turns.push([t0, plan.length]);
       }
@@ -1132,7 +1200,10 @@ function planField(boundary, o) {
     }
     for (var i = 0; i < plan.length; i++) {
       var a = plan[Math.max(0, i - 1)], b = plan[Math.min(plan.length - 1, i + 1)];
+      if (plan[i].rev && i > 0 && i + 1 < plan.length) { if (!plan[i + 1].rev) b = plan[i]; else if (!plan[i - 1].rev) a = plan[i]; }   // cusp: one-sided
+      else if (!plan[i].rev && i > 0 && plan[i - 1].rev) a = plan[i];
       plan[i].h = headOf(a, b);
+      if (plan[i].rev) plan[i].h = mod2pi(plan[i].h + Math.PI);   // reversing: the heading is where the vehicle faces (nose)
     }
     out.plan = plan; return out;
   }
@@ -1154,11 +1225,20 @@ function planField(boundary, o) {
       var pa4 = mach[di - 1], pb4 = mach[di], nn = Math.max(1, Math.ceil(dist(pa4, pb4) / 0.25));
       for (var dk = 1; dk <= nn; dk++) {
         var tt = dk / nn, last = dk === nn;
-        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step });
+        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step, rev: !!pb4.rev });
       }
     }
     var nD = dense.length, hd = new Array(nD);
-    for (di = 0; di < nD; di++) hd[di] = headOf(dense[Math.max(0, di - 8)], dense[Math.min(nD - 1, di + 8)]);
+    var headD = function () {   // heading the machine faces: along the motion, the opposite way while reversing (one-sided at cusps)
+      for (var q = 0; q < nD; q++) {
+        var lo = q, hi = q;
+        while (lo > 0 && q - lo < 8 && !!dense[lo - 1].rev === !!dense[q].rev) lo--;
+        while (hi < nD - 1 && hi - q < 8 && !!dense[hi + 1].rev === !!dense[q].rev) hi++;
+        if (lo === hi) { lo = Math.max(0, q - 1); hi = Math.min(nD - 1, q + 1); }
+        hd[q] = headOf(dense[lo], dense[hi]); if (dense[q].rev) hd[q] = mod2pi(hd[q] + Math.PI);
+      }
+    };
+    headD();
     // short extra passes: whatever the machine path leaves bare in the work zone gets one short straight pass along the nearest pass
     (function () {
       var cs = 0.25, nx = Math.ceil((maxE - minE) / cs) + 2, ny = Math.ceil((maxN - minN) / cs) + 2, cov = new Uint8Array(nx * ny), hw = W / 2;
@@ -1223,12 +1303,12 @@ function planField(boundary, o) {
         for (var k = 0; k <= nn2; k++) dense.push({ e: best.from.e + (best.to.e - best.from.e) * k / nn2, n: best.from.n + (best.to.n - best.from.n) * k / nn2, work: true, step: steps.length });
         res.extraPasses++;
       });
-      if (res.extraPasses) { nD = dense.length; hd = new Array(nD); for (var di2 = 0; di2 < nD; di2++) hd[di2] = headOf(dense[Math.max(0, di2 - 8)], dense[Math.min(nD - 1, di2 + 8)]); }
+      if (res.extraPasses) { nD = dense.length; hd = new Array(nD); headD(); }
     })();
     var plan4 = new Array(nD), thv = hd[nD - 1];
     for (di = nD - 1; di >= 0; di--) {
-      if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }
-      plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n };
+      if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = dense[di].rev || dense[di + 1].rev ? hd[di] : thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }   // reversing: the tractor faces as the machine
+      plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, rev: dense[di].rev, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n };
     }
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
@@ -1418,8 +1498,9 @@ if (typeof document !== "undefined") (function () {
       ctx.lineWidth = 1.5 * dpr;
       var i = 0;
       while (i < plan.length - 1) {
-        var j = i, w = plan[i].work; while (j < plan.length - 1 && plan[j + 1].work === w) j++;
-        ctx.strokeStyle = w ? "#4caf50" : "#ffb300"; poly(plan.slice(i, j + 2)); ctx.stroke(); i = j + 1;
+        var j = i, w = plan[i].work, rv = !!plan[i + 1].rev; while (j < plan.length - 1 && plan[j + 1].work === w && !!plan[j + 1].rev === rv) j++;
+        ctx.strokeStyle = rv ? "#e0e0e0" : w ? "#4caf50" : "#ffb300"; if (rv) ctx.setLineDash([6 * dpr, 4 * dpr]);   // reversing: dashed light grey
+        poly(plan.slice(i, j + 2)); ctx.stroke(); ctx.setLineDash([]); i = j + 1;
       }
       if (step === 4 && plan[0].me !== undefined) { ctx.strokeStyle = "#29b6f6"; ctx.lineWidth = 1 * dpr; ctx.beginPath(); plan.forEach(function (p, i) { var q = { e: p.me, n: p.mn }; i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)); }); ctx.stroke(); }
       // pass order numbers
@@ -1508,12 +1589,12 @@ if (typeof document !== "undefined") (function () {
   function dl(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
   function exportPlan() {   // about 1 m between points (step 4 is sampled finer)
     var plan = activePlan(), out = [plan[0]];
-    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1) out.push(plan[i]);
+    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1 || !!plan[i].rev !== !!plan[i - 1].rev) out.push(plan[i]);   // keep the cusps
     return out;
   }
   $("exRec").onclick = function () {
     if (!res) return; var plan = exportPlan();
-    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.work ? "2.5" : "2.0") + ",False"; }).join("\r\n") + "\r\n");
+    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : p.work ? "2.5" : "2.0") + ",False"; }).join("\r\n") + "\r\n");
   };
   $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (p.work ? 1 : 0); }).join("\n")); };
   $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: p.work }; }) })); };
