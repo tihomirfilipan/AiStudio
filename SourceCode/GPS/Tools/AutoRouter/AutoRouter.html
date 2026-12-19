@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v73</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v75</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -51,7 +51,9 @@ legend{color:var(--mut)}
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
      <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
    <label>Broj zbijenih prolaza<input id="edgeN" list="edgeNList" value="14" style="width:110px"><datalist id="edgeNList"><option value="sve"><option value="5"><option value="10"><option value="14"><option value="20"></datalist></label>
-   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="ručno">ručno (Z1, Z2)</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
+   <label>Z1 – gornja uvratina U1 (%)<input id="edgeZ1" type="number" value="2" step="0.1" min="0" max="20"></label>
+   <label>Z2 – donja uvratina U2 (%)<input id="edgeZ2" type="number" value="2" step="0.1" min="0" max="20"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
    <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
@@ -457,7 +459,7 @@ function planField(boundary, o) {
     // closer, by up to edgeSq of W per lane, so both families move away from the seam where they overlap.
     // The amount is chosen along the field: only where the seam overlaps (never where it would open a bare strip),
     // the lanes in the middle stay exactly W apart. Used only if it gives the same passes (no new short ones).
-    if (o.edgeAuto && o.edgeSq > 0 && o.edgeN > 0 && second.length) (function () {
+    if (o.edgeAuto && (o.edgeManual ? o.edgeZ1 + o.edgeZ2 > 0 : o.edgeSq > 0) && o.edgeN > 0 && second.length) (function () {
       var maxSh = o.edgeN * o.edgeSq * W;
       var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
       // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
@@ -487,10 +489,17 @@ function planField(boundary, o) {
         var xAuto = Math.min(o.edgeSq, smMax / (2 * o.edgeN * W));
         // local amount (so the upper end U1 and the lower end are each treated by their own wedge width), capped by edgeSq
         // strongest compression of this profile at each half of the edge (for the report); the half with the larger northing is U1
-        var xs = sm.map(function (v) { return Math.min(o.edgeSq, v / (o.edgeN * W)); }), hf = E.length >> 1, mx0 = 0, mx1 = 0, n0 = 0, n1 = 0;
-        for (var qi = 0; qi < xs.length; qi++) { if (qi < hf) { mx0 = Math.max(mx0, xs[qi]); n0 += E[qi].n; } else { mx1 = Math.max(mx1, xs[qi]); n1 += E[qi].n; } }
+        var hf = E.length >> 1, mx0 = 0, mx1 = 0, n0 = 0, n1 = 0, qi;
+        for (qi = 0; qi < E.length; qi++) { if (qi < hf) n0 += E[qi].n; else n1 += E[qi].n; }
+        var first = n0 / Math.max(1, hf) >= n1 / Math.max(1, E.length - hf);   // is the first half of the edge the upper end (U1)?
+        var smH = [0, 0]; sm.forEach(function (v, i) { var h = i < hf ? 0 : 1; smH[h] = Math.max(smH[h], v); });   // widest overlap at each end
+        var xs = sm.map(function (v, i) {
+          if (o.edgeManual) { var z = ((i < hf) === first) ? o.edgeZ1 : o.edgeZ2; return Math.min(0.2, z) * v / Math.max(1e-9, i < hf ? smH[0] : smH[1]); }   // manual: wedge shaped, peak = Z1 / Z2
+          return Math.min(o.edgeSq, v / (o.edgeN * W));
+        });
+        for (qi = 0; qi < xs.length; qi++) { if (qi < hf) mx0 = Math.max(mx0, xs[qi]); else mx1 = Math.max(mx1, xs[qi]); }
         var fnc = function (p) { var ix = nearIx(E, p); return xs[ix] * G[ix < E.length / 2 ? 0 : 1]; };
-        fnc.maxX = [mx0, mx1]; fnc.firstIsU1 = n0 / Math.max(1, hf) >= n1 / Math.max(1, E.length - hf);
+        fnc.usedU = function () { return first ? [mx0 * G[0], mx1 * G[1]] : [mx1 * G[1], mx0 * G[0]]; };   // [U1, U2] compression actually used
         return fnc;
       };
       var seamL = lane(passes[passes.length - 1].lane), seamD = second.fullLast;
@@ -514,7 +523,7 @@ function planField(boundary, o) {
         fg = fg0;
         return { passC: passC, secC: secC, laneC: laneC };
       };
-      var best = null, bestSum = -1, gl = [1, 0.75, 0.5, 0.25, 0];
+      var best = null, bestSum = -1, gl = o.edgeManual ? [1] : [1, 0.75, 0.5, 0.25, 0];
       gl.forEach(function (g0) { gl.forEach(function (g1) {
         if (g0 + g1 <= bestSum) return;
         var r = tryG(g0, g1); if (r) { best = r; bestSum = g0 + g1; best.g = [g0, g1]; }
@@ -523,8 +532,8 @@ function planField(boundary, o) {
         G[0] = best.g[0]; G[1] = best.g[1];
         passes = best.passC; second = best.secC; lane = best.laneC; res.edgeComp = best.g;
         // report: compression actually used at the upper (U1) and lower (U2) headland, in % of the width
-        var u0 = Math.max(pL.maxX[0], pD.maxX[0]) * best.g[0] * 100, u1 = Math.max(pL.maxX[1], pD.maxX[1]) * best.g[1] * 100;
-        res.edgeU = pL.firstIsU1 ? { U1: u0, U2: u1 } : { U1: u1, U2: u0 };
+        var uL = pL.usedU(), uD = pD.usedU();
+        res.edgeU = { U1: Math.max(uL[0], uD[0]) * 100, U2: Math.max(uL[1], uD[1]) * 100 };
         fg = pointGrid(passes);
       }
     })();
@@ -1284,7 +1293,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: /^\s*sve\s*$/i.test($("edgeN").value) ? 99 : (parseInt($("edgeN").value, 10) || 0), edgeAuto: $("edgeMode").value === "auto", vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: /^\s*sve\s*$/i.test($("edgeN").value) ? 99 : (parseInt($("edgeN").value, 10) || 0), edgeAuto: $("edgeMode").value !== "ravno", edgeManual: $("edgeMode").value === "ručno", edgeZ1: (+$("edgeZ1").value || 0) / 100, edgeZ2: (+$("edgeZ2").value || 0) / 100, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
