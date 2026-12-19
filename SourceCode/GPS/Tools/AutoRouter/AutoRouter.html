@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v76</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v77</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -490,7 +490,8 @@ function planField(boundary, o) {
         // local amount (so the upper end U1 and the lower end are each treated by their own wedge width), capped by edgeSq
         // strongest compression of this profile at each half of the edge (for the report); the half with the larger northing is U1
         var hf = E.length >> 1, mx0 = 0, mx1 = 0, n0 = 0, n1 = 0, qi;
-        for (qi = 0; qi < E.length; qi++) { if (qi < hf) n0 += E[qi].n; else n1 += E[qi].n; }
+        var vr = o.viewRot || 0, vc = Math.cos(vr), vs = Math.sin(vr);   // U1 = the end that is higher up on the screen (view rotation included)
+        for (qi = 0; qi < E.length; qi++) { var upv = E[qi].n * vc - E[qi].e * vs; if (qi < hf) n0 += upv; else n1 += upv; }
         var first = n0 / Math.max(1, hf) >= n1 / Math.max(1, E.length - hf);   // is the first half of the edge the upper end (U1)?
         var smH = [0, 0]; sm.forEach(function (v, i) { var h = i < hf ? 0 : 1; smH[h] = Math.max(smH[h], v); });   // widest overlap at each end
         var xs = sm.map(function (v, i) {
@@ -1294,7 +1295,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: /^\s*sve\s*$/i.test($("edgeN").value) ? 99 : (parseInt($("edgeN").value, 10) || 0), edgeAuto: $("edgeMode").value !== "ravno", edgeManual: $("edgeMode").value === "ručno", edgeZ1: (+$("edgeZ1").value || 0) / 100, edgeZ2: (+$("edgeZ2").value || 0) / 100, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: /^\s*sve\s*$/i.test($("edgeN").value) ? 99 : (parseInt($("edgeN").value, 10) || 0), edgeAuto: $("edgeMode").value !== "ravno", edgeManual: $("edgeMode").value === "ručno", viewRot: view.rot, edgeZ1: (+$("edgeZ1").value || 0) / 100, edgeZ2: (+$("edgeZ2").value || 0) / 100, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
