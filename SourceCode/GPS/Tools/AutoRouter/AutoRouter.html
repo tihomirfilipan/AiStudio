@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v87</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v88</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -548,6 +548,7 @@ function planField(boundary, o) {
       // seam quality per end: overlap area of the two seam lanes plus 3x the area of bare strip (spacing above W), in m2
       var seamScore = function (r) {
         var a = r.laneC(r.passC[r.passC.length - 1].lane), b = r.secC.fullLast, sc = [0, 0];
+        sc.ov = [0, 0];   // overlap alone
         if (!a || !b) return [1e9, 1e9];
         for (var q = 1; q < a.length; q++) {
           var p = a[q]; if (!workOk(p)) continue;
@@ -558,7 +559,7 @@ function planField(boundary, o) {
             var dq = Math.hypot(p.e - ax - bx * tq, p.n - ay - by * tq); if (dq < bd) bd = dq;
           }
           var ds = Math.hypot(p.e - a[q - 1].e, p.n - a[q - 1].n), v = bd < W ? W - bd : bd < 2 * W ? 3 * (bd - W) : 0;
-          sc[pL.isU1(p) ? 0 : 1] += v * ds;
+          var ei = pL.isU1(p) ? 0 : 1; sc[ei] += v * ds; if (bd < W) sc.ov[ei] += (W - bd) * ds;
         }
         return sc;
       };
@@ -566,15 +567,17 @@ function planField(boundary, o) {
       if (o.edgeManual) { var r0 = tryG(1, 1); if (r0) { best = r0; bestSum = 2; best.g = [1, 1]; } }
       else {
         // auto: search Z (up to edgeSq) and L at each end separately, keep the one with the least overlap + bare strip at that end
-        // coarse pass (Z in 1 % steps, L in 5-10 m steps), then fine pass around the best (+-0.5 %, +-5 m)
-        var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [15, 20, 25, 30, 35, 40, 50];
+        // coarse pass (Z in 1 % steps, L 20/35/50 m), then fine pass around the best (+-0.5 %, +-5 m); an end without
+        // seam overlap is not searched, and the whole search stops after 5 s (big fields)
+        var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [20, 35, 50], tEnd = Date.now() + 5000;
         for (var zz = 0.01; zz <= zMax + 1e-9; zz += 0.01) zs.push(zz);
         RP.z1 = RP.z2 = 0;
         var cur = tryG(1, 1), curS = cur ? seamScore(cur) : null;
         if (cur) [0, 1].forEach(function (end) {
           var bz = 0, bl = end ? RP.l2 : RP.l1;
+          if (curS.ov[end] < 1) return;   // no overlap at this end: nothing to compress
           var test = function (z, l) {
-            if (z < 0 || z > zMax + 1e-9 || l < 10) return;
+            if (z < 0 || z > zMax + 1e-9 || l < 10 || Date.now() > tEnd) return;
             if (end) { RP.z2 = z; RP.l2 = l; } else { RP.z1 = z; RP.l1 = l; }
             var r = tryG(1, 1); if (!r) return;
             var s2 = seamScore(r);
@@ -584,7 +587,7 @@ function planField(boundary, o) {
           if (bz > 0) { var z0 = bz, l0 = bl; [-0.005, 0, 0.005].forEach(function (dz) { [-5, 0, 5].forEach(function (dl) { if (dz || dl) test(z0 + dz, l0 + dl); }); }); }
           if (end) { RP.z2 = bz; RP.l2 = bl; } else { RP.z1 = bz; RP.l1 = bl; }
         });
-        if (cur) { cur = tryG(1, 1); if (cur) { best = cur; bestSum = 2; best.g = [1, 1]; } }
+        if (cur) { best = cur; bestSum = 2; best.g = [1, 1]; }   // cur is the plan of the best Z/L found
         res.edgeL = { L1: RP.l1, L2: RP.l2 };
       }
       if (best && (RP.z1 + RP.z2 > 0 || o.edgeGap > 0)) {
@@ -870,7 +873,12 @@ function planField(boundary, o) {
     [1, 2].forEach(function (variant) {
       var reach = variant === 1 ? 2 * Rt * Math.sin(Math.acos(-Lt / (2 * Rt))) : 2 * Rt * Math.sin(Math.acos(Lt / (2 * Rt)));
       var eMin = Math.max(trL > 0 ? -6 : 0, along - reach);
-      for (var e = eMin + 40; e >= eMin - 1e-9; e -= 0.5) { var k = make(variant, e); if (k) { if (!best || k.sc < best.sc) best = k; break; } }   // as close to the fence as it fits
+      // as close to the fence as it fits: the deepest start e that fits, found by halving (0.5 m resolution)
+      var k = make(variant, eMin); if (!k) return;
+      var lo = eMin, hi = eMin + 40, kHi = make(variant, hi);
+      if (kHi) k = kHi;
+      else while (hi - lo > 0.5) { var mid = (lo + hi) / 2, km = make(variant, mid); if (km) { lo = mid; k = km; } else hi = mid; }
+      if (!best || k.sc < best.sc) best = k;
     });
     return best;
   }
