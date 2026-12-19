@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v82</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v83</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -673,6 +673,34 @@ function planField(boundary, o) {
       for (var rm = 1; rm <= needRoom; rm++) { var q2 = { e: q.e + dr.e * rm, n: q.n + dr.n * rm }; if (!inField(q2) || fenceGrid.minDist(q2, W) < halfClear) return false; }
       return true;
     };
+    // a pass that stops at the fence before the headland (the fence bends into the lane) follows the fence, at the same
+    // distance from it, until it reaches the headland edge; it stops where it would run onto another pass
+    var fD = function (q) { return fenceGrid.minDist(q, 3 * W); };
+    passes.forEach(function (p, pi) {
+      var others = []; passes.forEach(function (p2, j) { if (j !== pi) p2.pts.forEach(function (q) { others.push([q, q]); }); });
+      var oGrid = new SegGrid(others, 5);
+      [0, 1].forEach(function (endIx) {
+        var pts = p.pts, L2 = pts.length; if (L2 < 4) return;
+        var tip = endIx ? pts[L2 - 1] : pts[0], ref = endIx ? pts[L2 - 4] : pts[3], dr = dirOf(ref, tip);
+        var d0 = fD(tip);
+        if (edgeD(tip) < headWidth + 2 || d0 >= W) return;   // ends at the headland, or not at the fence
+        d0 = Math.max(d0, halfClear);
+        var add = [], cur = tip, h = 0.2;
+        for (var k = 0; k < Math.ceil(60 / s); k++) {
+          var nx = { e: cur.e + dr.e * s, n: cur.n + dr.n * s };
+          for (var it = 0; it < 4; it++) {   // push back to distance d0 from the fence (along the distance gradient)
+            var gx = (fD({ e: nx.e + h, n: nx.n }) - fD({ e: nx.e - h, n: nx.n })) / (2 * h), gy = (fD({ e: nx.e, n: nx.n + h }) - fD({ e: nx.e, n: nx.n - h })) / (2 * h), gl = Math.hypot(gx, gy);
+            var dd = d0 - fD(nx); if (Math.abs(dd) < 0.02 || gl < 1e-6) break;
+            if (dd < 0 && add.length === 0) break;   // only push inwards
+            nx = { e: nx.e + gx / gl * dd, n: nx.n + gy / gl * dd };
+          }
+          if (!inField(nx) || fD(nx) < halfClear - 0.05 || oGrid.minDist(nx, W) < 0.4 * W) break;
+          dr = dirOf(cur, nx); add.push(nx); cur = nx;
+          if (edgeD(nx) < headWidth + 0.5) break;   // reached the headland edge: the run-on below finishes it
+        }
+        if (add.length && edgeD(cur) < headWidth + 2) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+      });
+    });
     passes.forEach(function (p, pi) {
       [0, 1].forEach(function (endIx) {
         var pts = p.pts, L2 = pts.length; if (L2 < 4) return;
