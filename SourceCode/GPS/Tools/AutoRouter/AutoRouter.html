@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v127</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v128</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -78,7 +78,7 @@ legend{color:var(--mut)}
   <label>Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="width:110px"><span id="rotVal">0</span></label>
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
   <fieldset><legend>Izvoz</legend>
-   <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button><button id="exTrk">Uvratine → TrackLines.txt</button></div>
    <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="exDir">Odaberi mapu</button><span id="exDirName" style="color:#9aa3ad;font-size:12px">mapa nije odabrana (preuzimanje)</span></div>
   </fieldset>
   <div id="info"></div>
@@ -2117,19 +2117,36 @@ function planField(boundary, o) {
     }).length; };
     // the way from pose (p, h) to the start of a line: a Dubins path, or first backing up on an arc of radius R
     // (0..180 deg, either side; this is how the line ends at the fence are left) and then a Dubins path
+    // the way from pose (p, h) to the start of a line (a small Reeds-Shepp search): optionally backing up on an arc of
+    // radius R first (how a line end at the fence is left), a forward Dubins path, and optionally backing up on an arc
+    // into the line start at the end (how a line start at the fence is reached: the implement starts right at the fence)
+    var PHS = [0, 30, 60, 90, 120, 150, 180];
+    var revArc = function (p, h, ph, dr) {   // backing up from (p, h): points facing the vehicle heading, rev = true
+      var rv = [], st = { e: p.e, n: p.n, th: toTheta(h) + Math.PI }, n2 = Math.ceil(ph * Math.PI / 180 * R);
+      for (var i2 = 1; i2 <= n2; i2++) { advance(st, dr, ph * Math.PI / 180 / n2, R); rv.push({ e: st.e, n: st.n, h: mod2pi(Math.PI / 2 - st.th + Math.PI), rev: true }); }
+      return rv;
+    };
     var connect = function (p, h, tg) {
-      var best2 = null;
-      for (var ph = 0; ph <= 180; ph += 30) [1, -1].forEach(function (dr) {
+      var best2 = null, ends = [];
+      PHS.forEach(function (ph) { [1, -1].forEach(function (dr) {
         if (ph === 0 && dr < 0) return;
-        var rv = [], st = { e: p.e, n: p.n, th: toTheta(h) + Math.PI }, n2 = Math.ceil(ph * Math.PI / 180 * R);
-        for (var i2 = 1; i2 <= n2; i2++) { advance(st, dr, ph * Math.PI / 180 / n2, R); rv.push({ e: st.e, n: st.n, h: mod2pi(Math.PI / 2 - st.th + Math.PI), rev: true }); }
-        var p1 = rv.length ? rv[rv.length - 1] : p, h1 = rv.length ? p1.h : h;
-        dubinsAll(p1, h1, tg, tg.h, R).forEach(function (sl) {
-          var fw = dubinsPoints(p1, h1, sl, R, 1.0), all = rv.concat(fw);
-          var c = sl.len + (rv.length ? 25 + rv.length : 0) + 200 * outCnt(all);
-          if (!best2 || c < best2.c) best2 = { c: c, rv: rv, fw: fw };
+        // the pose before backing up into tg: tg run forwards along the arc, the reverse arc is that run backwards
+        var fwd = [], st = { e: tg.e, n: tg.n, th: toTheta(tg.h) }, n2 = Math.ceil(ph * Math.PI / 180 * R);
+        for (var i2 = 1; i2 <= n2; i2++) { advance(st, dr, ph * Math.PI / 180 / n2, R); fwd.push({ e: st.e, n: st.n, h: mod2pi(Math.PI / 2 - st.th), rev: true }); }
+        var q = fwd.length ? fwd[fwd.length - 1] : tg;
+        ends.push({ q: q, h: fwd.length ? q.h : tg.h, rv: fwd.slice(0, -1).reverse().concat([{ e: tg.e, n: tg.n, h: tg.h, rev: true }]), n: fwd.length });
+      }); });
+      PHS.forEach(function (ph) { [1, -1].forEach(function (dr) {
+        if (ph === 0 && dr < 0) return;
+        var rv = revArc(p, h, ph, dr), p1 = rv.length ? rv[rv.length - 1] : p, h1 = rv.length ? p1.h : h;
+        ends.forEach(function (E) {
+          dubinsAll(p1, h1, E.q, E.h, R).forEach(function (sl) {
+            var fw = dubinsPoints(p1, h1, sl, R, 1.0), tail = E.n ? E.rv : [], all = rv.concat(fw, tail);
+            var c = sl.len + (rv.length ? 25 + rv.length : 0) + (E.n ? 25 + E.n : 0) + 200 * outCnt(all);
+            if (!best2 || c < best2.c) best2 = { c: c, rv: rv, fw: fw, tail: tail };
+          });
         });
-      });
+      }); });
       return best2;
     };
     var lp = plan[plan.length - 1], lh = lp.h, lastMid = null, near = (laps + 0.5) * W + 2;
@@ -2143,13 +2160,14 @@ function planField(boundary, o) {
         var li = left.indexOf(pool[pi]);
         var tl = trac(rv ? left[li].slice().reverse() : left[li]); if (tl.length < 3) return;
         var cn = connect(lp, lh, tl[0]);
-        if (cn && (!best || cn.c < best.c)) best = { c: cn.c, li: li, tl: tl, rv: cn.rv, tp: cn.fw };
+        if (cn && (!best || cn.c < best.c)) best = { c: cn.c, li: li, tl: tl, rv: cn.rv, tp: cn.fw, tail: cn.tail };
       });
       if (!best) break;
       lastMid = midOf(left[best.li]); left.splice(best.li, 1);
       best.rv.forEach(function (q) { out.push({ e: q.e, n: q.n, h: q.h, work: false, rev: true, head: true }); });
       var pf = best.rv.length ? best.rv[best.rv.length - 1] : lp;
-      best.tp.forEach(function (q, i) { var nx = best.tp[i + 1] || best.tl[0]; out.push({ e: q.e, n: q.n, h: headOf(i ? best.tp[i - 1] : pf, nx), work: false, head: true }); });
+      best.tp.forEach(function (q, i) { var nx = best.tp[i + 1] || (best.tail.length ? null : best.tl[0]); out.push({ e: q.e, n: q.n, h: nx ? headOf(i ? best.tp[i - 1] : pf, nx) : headOf(best.tp[Math.max(0, i - 1)], q), work: false, head: true }); });
+      best.tail.forEach(function (q) { out.push({ e: q.e, n: q.n, h: q.h, work: false, rev: true, head: true }); });
       best.tl.forEach(function (q) { out.push({ e: q.e, n: q.n, h: q.h, work: true, head: true }); });
       lp = best.tl[best.tl.length - 1]; lh = lp.h;
     }
@@ -2466,8 +2484,36 @@ if (typeof document !== "undefined") (function () {
   // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early)
   $("exRec").onclick = function () {
     if (!res) return; var plan = exportPlan(4);
-    plan = plan.concat(res.headRun ? res.headRun(res.plan4) : []);   // then the headland laps (speed 8 = headland in AgOpenGPS)
     dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
+  };
+  // headland lines as AgOpenGPS curve tracks (TrackLines.txt, mode 4 = Curve), driven by hand on guidance. In a chosen
+  // folder the tracks already there are kept (earlier "AR Uvratina" tracks are replaced)
+  function trackBlocks() {
+    return (res.headLines || []).map(function (l, i) {
+      var pts = resample(l, 1.0, false); if (pts.length < 3) return "";
+      var hs = pts.map(function (p, k) { return headOf(pts[Math.max(0, k - 1)], pts[Math.min(pts.length - 1, k + 1)]); });
+      var a = pts[0], b = pts[pts.length - 1], hAB = headOf(a, b);
+      return ["AR Uvratina " + (i + 1) + " (krug " + ((l.lap || 0) + 1) + ")", hAB.toFixed(5), a.e.toFixed(3) + "," + a.n.toFixed(3), b.e.toFixed(3) + "," + b.n.toFixed(3), "0", "4", "True", String(pts.length)]
+        .concat(pts.map(function (p, k) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + hs[k].toFixed(5); })).join("\r\n") + "\r\n";
+    }).join("");
+  }
+  function keepOtherTracks(text) {   // the blocks of an existing TrackLines.txt that are not ours
+    var L = text.split(/\r?\n/), out = "", i = 1, twol = (L[0] || "").trim() === "$TwolTracks";
+    while (i < L.length) {
+      if (!L[i].trim()) { i++; continue; }
+      var n = parseInt(L[i + 7], 10); if (isNaN(n)) break;
+      var len = 8 + n + (twol ? 2 : 0), blk = L.slice(i, i + len);
+      if (!/^AR Uvratina/.test(L[i].trim())) out += blk.slice(0, 8 + n).join("\r\n") + "\r\n";
+      i += len;
+    }
+    return out;
+  }
+  $("exTrk").onclick = function () {
+    if (!res) return; var ours = trackBlocks();
+    if (!ours) { alert("Nema linija uvratine."); return; }
+    var save = function (old) { dl("TrackLines.txt", "$TrackLines\r\n" + (old ? keepOtherTracks(old) : "") + ours); };
+    if (window.showDirectoryPicker && exDir) exDir.getFileHandle("TrackLines.txt").then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(save, function () { save(""); });
+    else save("");
   };
   $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (wk(p, plan.st) ? 1 : 0); }).join("\n")); };
   $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: wk(p, plan.st) }; }) })); };
