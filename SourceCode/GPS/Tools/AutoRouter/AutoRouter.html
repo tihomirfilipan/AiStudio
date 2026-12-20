@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v100</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v101</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -919,10 +919,10 @@ function planField(boundary, o) {
         for (var x2 = s; x2 <= 2 * W + 1e-6; x2 += s) {
           var c2 = { e: tip.e + drx.e * x2, n: tip.n + drx.n * x2 };
           if (!inField(c2) || fenceGrid.minDist(c2, W) < halfClear) break;
-          // the tractor runs on past the end: keep the room it needs to leave the corner
-          var rm = 0;
-          while (rm < needRoom) { var c3 = { e: c2.e + drx.e * (rm + 1), n: c2.n + drx.n * (rm + 1) }; if (!inField(c3) || fenceGrid.minDist(c3, W) < halfClear) break; rm++; }
-          if (rm < needRoom) break;
+          // only as far as the bar still reaches work area (a corner left between the fence pass and the passes)
+          var hasW = false;
+          for (var kb = -2; kb <= 2 && !hasW; kb++) if (workOk({ e: c2.e - drx.n * kb * W / 4, n: c2.n + drx.e * kb * W / 4 })) hasW = true;
+          if (!hasW) break;
           add.push(c2);
         }
         if (endI) r = r.concat(add); else r = add.reverse().concat(r);
@@ -1783,6 +1783,18 @@ function planField(boundary, o) {
       if (plan[q].work || !isW0[q] || !plan[q - 1].work) continue;
       var e2 = q; while (e2 < n4 && !plan[e2].work && isW0[e2]) e2++;
       if (e2 < n4 && plan[e2].work) for (k = q; k < e2; k++) { plan[k].work = true; if (plan[k].mwork !== undefined) plan[k].mwork = true; }
+    }
+    // no flicker: a short off gap (<= 1.5 m, driving straight on) is worked through, a short on blip (< 1 m) is dropped
+    var setW = function (k2, v) { plan[k2].work = v; if (plan[k2].mwork !== undefined) plan[k2].mwork = v; };
+    for (q = 1; q < n4; q++) {
+      if (plan[q].work || !plan[q - 1].work) continue;
+      var e3 = q, gl = 0; while (e3 < n4 && !plan[e3].work && gl <= 1.5) { gl += dist(pos(plan[e3]), pos(plan[e3 - 1])); e3++; }
+      if (e3 < n4 && plan[e3].work && gl <= 1.5 && !plan.slice(q, e3).some(function (p) { return p.rev; }) && Math.abs(angDiff(plan[q - 1].h, plan[e3].h)) < 10 * Math.PI / 180) for (k = q; k < e3; k++) setW(k, true);
+    }
+    for (q = 0; q < n4; q++) {
+      if (!plan[q].work || (q > 0 && plan[q - 1].work)) continue;
+      var e4 = q, ol = 0; while (e4 + 1 < n4 && plan[e4 + 1].work) { ol += dist(pos(plan[e4 + 1]), pos(plan[e4])); e4++; }
+      if (ol < 1) for (k = q; k <= e4; k++) setW(k, false);
     }
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
