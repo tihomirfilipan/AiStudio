@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v140</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v141</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1610,21 +1610,44 @@ function planField(boundary, o) {
   }
   // ---------- order ----------
   var np = passes.length, Rm = o.behind > 0.05 ? Math.sqrt(R * R + o.behind * o.behind) : 0;
-  var costCache = new Float64Array(np * 2 * np).fill(-1);
+  var costCache = new Float64Array(np * 2 * np).fill(-1), turnObj = new Array(np * 2 * np);
+  // the passes whose strip each ring point lies on: a transit along the ring there drives over worked ground once
+  // that pass is done (depends on the order, so it is counted per sequence)
+  var ringCov = null;
+  function ringCoverage() {
+    if (ringCov) return ringCov;
+    ringCov = ring.map(function () { return null; });
+    passes.forEach(function (P, pi) {
+      var g = new SegGrid(segsOf(P.pts, false), 5);
+      ring.forEach(function (rp, q) { if (g.minDist(rp, W) < W * 0.5) (ringCov[q] = ringCov[q] || []).push(pi); });
+    });
+    return ringCov;
+  }
+  function ringWorked(t, done) {   // metres of a ring turn's transit over passes already done
+    var cov = ringCoverage(), N = ring.length, q = t.x1.j, m = 0;
+    for (var k = 0; k < t.steps; k++) { q = (q + t.d + N) % N; var c = cov[q]; if (c) for (var z = 0; z < c.length; z++) if (done[c[z]]) { m++; break; } }
+    return m;
+  }
   function turnCost(i, aB, j) {   // cheap turn cost: length + penalties for loops / leaving the field
     var key = (i * 2 + (aB ? 1 : 0)) * np + j, v = costCache[key];
     if (v >= 0) return v;
     // the real turn (as built later): a rough one misjudges U-turns near the fence and favours three point turns
     var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, true);
     v = t ? t.cost : 1e5;   // driving across worked passes costs 20 per metre
+    turnObj[key] = t && t.ring && t.x1 ? t : null;
     if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
     return costCache[key] = v;
   }
+  var doneBuf = new Uint8Array(np);
   function seqCost(seq, fb) {
     var enterAtB = fb, sc = 0;
+    doneBuf.fill(0); if (seq.length) doneBuf[seq[0]] = 1;
     for (var i = 0; i + 1 < seq.length; i++) {
       var leaveAtB = !enterAtB, A = passes[seq[i]], B = passes[seq[i + 1]];
       sc += turnCost(seq[i], leaveAtB, seq[i + 1]); enterAtB = nearEnd(A, leaveAtB, B);
+      var tob = turnObj[(seq[i] * 2 + (leaveAtB ? 1 : 0)) * np + seq[i + 1]];
+      if (tob) sc += 5 * ringWorked(tob, doneBuf);
+      doneBuf[seq[i + 1]] = 1;
     }
     // vehicle position set: the plan must start at the pass end nearest to it (strong penalty for a start far from it)
     if (o.vehicle && seq.length) { var P0 = passes[seq[0]]; sc += 20 * dist(fb ? P0.b : P0.a, o.vehicle); }
@@ -1720,6 +1743,7 @@ function planField(boundary, o) {
   regionCands(0, "po dijelovima, susjedni");
   // shortest turns inside each region, the regions one after the other (the next region starts at its end nearest to
   // where the previous one finished)
+  var nFenceAll = passes.filter(function (P) { return P.boundary; }).length;
   if (regions.length > 1 && !res.wedge && om !== 1) {
     var grRegion = function (set, first, fb, wgt) {
       var used = {}, seq = [first], enterAtB = fb, cur = first; used[first] = 1;
@@ -1730,7 +1754,16 @@ function planField(boundary, o) {
       }
       return { seq: seq, exitB: !enterAtB };
     };
-    [regions, regions.slice().reverse()].forEach(function (rgs) {
+    // the regions in every order (a few regions: the one whose last pass ends far from the rest is worked last,
+    // no transit back over worked ground); fence passes go first anyway
+    var rgOrders = [regions, regions.slice().reverse()];
+    var rgMain = regions.filter(function (rg) { return !rg.every(function (x) { return passes[x].boundary; }); });
+    var rgFence = regions.filter(function (rg) { return rg.every(function (x) { return passes[x].boundary; }); });
+    if (nFenceAll && rgMain.length > 2 && rgMain.length <= 6) {
+      var permR = function (arr) { if (arr.length <= 1) return [arr]; var out = []; arr.forEach(function (x, k) { permR(arr.slice(0, k).concat(arr.slice(k + 1))).forEach(function (pp) { out.push([x].concat(pp)); }); }); return out; };
+      rgOrders = permR(rgMain).map(function (pp) { return rgFence.concat(pp); });
+    }
+    rgOrders.forEach(function (rgs) {
       [0, 0.25, 0.5, 1].forEach(function (wgt) {
         [0, 1].forEach(function (firstEnd) { [false, true].forEach(function (fb) {
           var all = [], st = null;
