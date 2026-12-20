@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v113</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v114</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1980,7 +1980,30 @@ function planStats(plan, speedKmh) {
   for (var i = 1; i < plan.length; i++) { var d = dist(plan[i - 1], plan[i]); if (plan[i].work) work += d; else turn += d; }
   return { work: work, turn: turn, total: work + turn, min: (work + turn) / (speedKmh / 3.6) / 60 };
 }
-if (typeof module !== "undefined") module.exports = { planField: planField, planStats: planStats };
+// Driving over worked ground: metres the tractor drives with the machine off over ground that is already worked
+// (chronological coverage on a 0.25 m grid; machine = true for step 4, where the bar is at me/mn and works on mwork).
+function driveOnWorked(plan, W, machine) {
+  var C = 0.25, cells = new Map(), pos = 0, sum = 0, GAP = 15;   // GAP: travel before a fresh strip counts as worked (own pass end)
+  var key = function (e, n) { return Math.floor(e / C) * 1e6 + Math.floor(n / C); };
+  for (var i = 1; i < plan.length; i++) {
+    var a = plan[i - 1], b = plan[i], d = Math.hypot(b.e - a.e, b.n - a.n), ns = Math.max(1, Math.ceil(d / C));
+    var wk = machine ? b.mwork : b.work;
+    for (var s = 1; s <= ns; s++) {
+      var f = s / ns, cur = pos + d * f;
+      if (wk) {   // paint the bar
+        var be = machine ? a.me + (b.me - a.me) * f : a.e + (b.e - a.e) * f, bn = machine ? a.mn + (b.mn - a.mn) * f : a.n + (b.n - a.n) * f;
+        var ux = Math.cos(b.h), uy = -Math.sin(b.h), nb = Math.ceil(W / C);
+        for (var k = 0; k <= nb; k++) { var o = -W / 2 + W * k / nb, kk = key(be + ux * o, bn + uy * o); if (!cells.has(kk)) cells.set(kk, cur); }
+      } else {   // tractor point over ground worked earlier
+        var te = a.e + (b.e - a.e) * f, tn = a.n + (b.n - a.n) * f, c = cells.get(key(te, tn));
+        if (c !== undefined && c < cur - GAP) sum += d / ns;
+      }
+    }
+    pos += d;
+  }
+  return sum;
+}
+if (typeof module !== "undefined") module.exports = { planField: planField, planStats: planStats, driveOnWorked: driveOnWorked };
 </script>
 
 <script id="ui">
@@ -2180,7 +2203,8 @@ if (typeof document !== "undefined") (function () {
         (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
-        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m" : "") + "\nRačunato " + ((performance.now() - t0) / 1000).toFixed(1) + " s" +
+        "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
+        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((performance.now() - t0) / 1000).toFixed(1) + " s" +
         "\nKlikni na kartu u koraku 1–2 za položaj vozila (početak).";
       draw();
     }, 20);
