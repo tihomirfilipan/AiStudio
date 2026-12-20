@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v94</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v95</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -133,6 +133,40 @@ function pointInPoly(poly, p) {
 }
 // grid of segments for fast nearest distance
 function gridKey(x, y) { return (x + 32768) * 65536 + (y + 32768); }   // numeric key: much faster than a string
+// Douglas-Peucker for a closed line
+function simplifyOpenDP(p, tol) {
+  if (p.length < 3) return p.slice();
+  var a = p[0], b = p[p.length - 1], bi = -1, bd = -1;
+  for (var i = 1; i < p.length - 1; i++) {
+    var ae = b.e - a.e, an = b.n - a.n, l = Math.hypot(ae, an), d = l > 1e-9 ? Math.abs(ae * (p[i].n - a.n) - an * (p[i].e - a.e)) / l : dist(p[i], a);
+    if (d > bd) { bd = d; bi = i; }
+  }
+  if (bd <= tol) return [a, b];
+  var l1 = simplifyOpenDP(p.slice(0, bi + 1), tol), l2 = simplifyOpenDP(p.slice(bi), tol);
+  return l1.slice(0, -1).concat(l2);
+}
+function simplifyClosed(p, tol) {
+  var far = 0, fd = -1; for (var i = 1; i < p.length; i++) { var d = dist(p[0], p[i]); if (d > fd) { fd = d; far = i; } }
+  var a = simplifyOpenDP(p.slice(0, far + 1), tol), b = simplifyOpenDP(p.slice(far).concat([p[0]]), tol);
+  return a.slice(0, -1).concat(b.slice(0, -1));
+}
+// rounds every corner of a closed polyline with an arc of radius Rf (smaller where the sides are too short)
+function filletClosed(V, Rf) {
+  var n = V.length, out = [];
+  for (var i = 0; i < n; i++) {
+    var P0 = V[(i - 1 + n) % n], P1 = V[i], P2 = V[(i + 1) % n], d1 = dirOf(P1, P0), d2 = dirOf(P1, P2);
+    var cosA = Math.max(-1, Math.min(1, d1.e * d2.e + d1.n * d2.n)), ang = Math.acos(cosA);   // angle between the sides
+    var turn = Math.PI - ang; if (turn < 0.05) { out.push(P1); continue; }
+    var tl = Math.min(Rf / Math.tan(ang / 2), 0.5 * dist(P1, P0), 0.5 * dist(P1, P2)), r = tl * Math.tan(ang / 2);
+    var A = { e: P1.e + d1.e * tl, n: P1.n + d1.n * tl }, B = { e: P1.e + d2.e * tl, n: P1.n + d2.n * tl };
+    var bis = dirOf({ e: 0, n: 0 }, { e: d1.e + d2.e, n: d1.n + d2.n }), cd = r / Math.sin(ang / 2), C = { e: P1.e + bis.e * cd, n: P1.n + bis.n * cd };
+    var a0 = Math.atan2(A.n - C.n, A.e - C.e), a1 = Math.atan2(B.n - C.n, B.e - C.e), da = a1 - a0;
+    while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    var k = Math.max(2, Math.ceil(Math.abs(da) * r / 0.5));
+    for (var j = 0; j <= k; j++) { var aa = a0 + da * j / k; out.push({ e: C.e + r * Math.cos(aa), n: C.n + r * Math.sin(aa) }); }
+  }
+  return out;
+}
 function SegGrid(segs, cell) {
   this.cell = cell; this.segs = segs; this.map = new Map();
   for (var i = 0; i < segs.length; i++) {
@@ -1155,7 +1189,9 @@ function planField(boundary, o) {
       if (!inField(hp)) hp = { e: src[q].e + dr.n * D, n: src[q].n - dr.e * D };
       if (inField(hp) && fenceGrid.minDist(hp, D + 1) >= D * 0.95) rr.push(hp);
     }
-    return rr.length > 10 ? resample(rr, 1.0, true) : null;
+    if (rr.length <= 10) return null;
+    // drivable: the corners of the line (field corners) are rounded with the turning radius
+    return resample(filletClosed(simplifyClosed(resample(rr, 1.0, true), 0.25), R), 1.0, true);
   })();
   var ringGrid = ring ? new SegGrid(segsOf(ring, true), 5) : null;
   var legCache = {}, ringCS = null;
@@ -1393,6 +1429,12 @@ function planField(boundary, o) {
         if (b1 === a1) continue;
         var sq2 = cs.slice(); var x = sq2.splice(a1, 1)[0]; sq2.splice(b1, 0, x);
         if (tryIt(sq2)) improved = true;
+      }
+      // move a block of 2-3 neighbours in the sequence (as is or reversed) somewhere else
+      for (var bl = 2; bl <= 3; bl++) for (a1 = nFirst; a1 + bl <= np; a1++) for (b1 = nFirst; b1 <= np - bl; b1++) {
+        if (b1 === a1) continue;
+        var rest3 = cs.slice(), blk = rest3.splice(a1, bl);
+        [blk, blk.slice().reverse()].forEach(function (bk) { var sq3 = rest3.slice(); Array.prototype.splice.apply(sq3, [b1, 0].concat(bk)); if (tryIt(sq3)) improved = true; });
       }
     }
     if (cur < c0.score - 0.5) cands.unshift({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
