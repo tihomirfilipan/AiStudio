@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v124</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v125</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2379,17 +2379,23 @@ if (typeof document !== "undefined") (function () {
 
   // export
   function dl(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
-  function exportPlan() {   // about 1 m between points (step 4 is sampled finer)
-    var plan = activePlan(), out = [plan[0]];
-    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1 || !!plan[i].rev !== !!plan[i - 1].rev) out.push(plan[i]);   // keep the cusps
-    return out;
+  // the work flag of a point: in step 4 the implement's (mwork), else the plan's
+  function wk(p, st) { return st === 4 && p.mwork !== undefined ? p.mwork : p.work; }
+  function exportPlan(st) {   // about 1 m between points (step 4 is sampled finer); cusps and on/off points are kept
+    var plan = st === 4 ? res.plan4 : st === 3 ? res.plan3 : activePlan(), out = [plan[0]];
+    if (!st) st = step;
+    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1 || !!plan[i].rev !== !!plan[i - 1].rev || wk(plan[i], st) !== wk(plan[i - 1], st) || (i + 1 < plan.length && wk(plan[i + 1], st) !== wk(plan[i], st))) out.push(plan[i]);
+    out.st = st; return out;
   }
+  // AgOpenGPS RecPath.txt (as its own auto field plan writes it): tractor pivot axle easting, northing, heading (rad),
+  // speed (km/h: work 10, turn 6, reverse -4) and the section master Auto button state (True = work: AgOpenGPS then
+  // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early)
   $("exRec").onclick = function () {
-    if (!res) return; var plan = exportPlan();
-    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : p.work ? "2.5" : "2.0") + ",False"; }).join("\r\n") + "\r\n");
+    if (!res) return; var plan = exportPlan(4);
+    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? "10.0" : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
   };
-  $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (p.work ? 1 : 0); }).join("\n")); };
-  $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: p.work }; }) })); };
+  $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (wk(p, plan.st) ? 1 : 0); }).join("\n")); };
+  $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: wk(p, plan.st) }; }) })); };
   setTimeout(function () { $("btnDemo").click(); }, 50);
 })();
 </script>
