@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v93</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v94</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -994,7 +994,7 @@ function planField(boundary, o) {
     });
     return best;
   }
-  var KTURN_PEN = 15;   // a turn with reversing (gear changes) counts as this many metres longer
+  var KTURN_PEN = 40;   // a turn with reversing (gear changes, slow) counts as this many metres longer: only where nothing else fits
   // the turn actually used: the plain one, unless it drives over the worked passes or loops; then a three point turn
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
   function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK ? 300 : 0) + 20 * (t.out || 0); }
