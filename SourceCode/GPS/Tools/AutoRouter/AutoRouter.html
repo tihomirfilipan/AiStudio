@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v97</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v98</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1693,21 +1693,39 @@ function planField(boundary, o) {
     return pre.concat(plan);
   }
   res.plan3 = runIn(res.plan3); if (res.plan4 !== res.plan3) res.plan4 = runIn(res.plan4); else res.plan4 = res.plan3;
-  // the implement is switched on half a metre before every pass start (sections open in time)
-  function earlyOn(plan, dOn) {
-    for (var i = 1; i < plan.length; i++) {
-      var isW = plan[i].mwork !== undefined ? plan[i].mwork : plan[i].work, wasW = plan[i - 1].mwork !== undefined ? plan[i - 1].mwork : plan[i - 1].work;
-      if (!isW || wasW) continue;
-      var acc = 0;
-      for (var j = i - 1; j >= 0; j--) {
-        var a = plan[j + 1], b = plan[j];
-        acc += Math.hypot((a.me !== undefined ? a.me : a.e) - (b.me !== undefined ? b.me : b.e), (a.mn !== undefined ? a.mn : a.n) - (b.mn !== undefined ? b.mn : b.n));
-        if (acc > dOn + 1e-6 || b.rev) break;
-        b.work = true; if (b.mwork !== undefined) b.mwork = true;
+  // implement on/off from the headland edge (as section control does): on while any part of the bar is over the work
+  // area, off once the whole bar is in the headland. Only on a pass and on the straight bits leading into / out of it.
+  function sectionsByHeadland(plan) {
+    var n4 = plan.length, pos = function (p) { return p.me !== undefined ? { e: p.me, n: p.mn } : p; }, isW0 = plan.map(function (p) { return p.mwork !== undefined ? p.mwork : p.work; });
+    var cand = isW0.slice(), q, k;
+    for (q = 0; q < n4; q++) {   // straight run before a pass start / after a pass end (same heading, up to 8 m)
+      if (isW0[q] || plan[q].rev) continue;
+      [-1, 1].forEach(function (dirS) {
+        if (cand[q]) return;
+        var acc = 0;
+        for (k = q + dirS; k >= 0 && k < n4; k += dirS) {
+          acc += dist(pos(plan[k]), pos(plan[k - dirS]));
+          if (acc > 8 || plan[k].rev) return;
+          if (isW0[k]) { if (Math.abs(angDiff(plan[q].h, plan[k].h)) < 10 * Math.PI / 180) cand[q] = true; return; }
+        }
+      });
+    }
+    for (q = 0; q < n4; q++) {
+      var on = false;
+      if (cand[q]) {
+        var c = pos(plan[q]), h = plan[q].h, ux = Math.cos(h), uy = -Math.sin(h);   // across the bar
+        for (k = -2; k <= 2 && !on; k++) { var x = { e: c.e + ux * k * W / 4, n: c.n + uy * k * W / 4 }; if (workOk(x)) on = true; }
       }
+      plan[q].work = on; if (plan[q].mwork !== undefined) plan[q].mwork = on;
+    }
+    // never off in the middle of a pass (a short gap across a headland pocket is worked through)
+    for (q = 1; q < n4; q++) {
+      if (plan[q].work || !isW0[q] || !plan[q - 1].work) continue;
+      var e2 = q; while (e2 < n4 && !plan[e2].work && isW0[e2]) e2++;
+      if (e2 < n4 && plan[e2].work) for (k = q; k < e2; k++) { plan[k].work = true; if (plan[k].mwork !== undefined) plan[k].mwork = true; }
     }
   }
-  earlyOn(res.plan3, 0.5); if (res.plan4 !== res.plan3) earlyOn(res.plan4, 0.5);
+  sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
   return res;
 }
 function planStats(plan, speedKmh) {
