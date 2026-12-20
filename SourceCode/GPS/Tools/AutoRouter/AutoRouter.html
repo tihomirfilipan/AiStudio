@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v123</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v124</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -454,6 +454,12 @@ function planField(boundary, o) {
   function workOk(p) {
     if (!inField(p)) return false;
     if (fenceGrid.minDist(p, headWidth + W) < halfClear) return false;
+    var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
+    return d >= headWidth - 0.01;
+  }
+  // the work area up to the fence (the strip along the fence counts too: the section control of the fence pass uses it)
+  function workIn(p) {
+    if (!inField(p)) return false;
     var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
     return d >= headWidth - 0.01;
   }
@@ -2034,9 +2040,9 @@ function planField(boundary, o) {
       if (cand[q]) {
         var c = pos(plan[q]), h = plan[q].h, ux = Math.cos(h), uy = -Math.sin(h);   // across the bar
         var onFp = fpGrid && fpGrid.minDist(c, 1) < 0.5, anyW = false;   // driving the fence pass itself
-        for (k = -2; k <= 2 && !on; k++) {
-          var x = { e: c.e + ux * k * W / 4, n: c.n + uy * k * W / 4 };
-          if (!workOk(x)) continue;
+        for (k = -4; k <= 4 && !on; k++) {
+          var x = { e: c.e + ux * k * W / 8.2, n: c.n + uy * k * W / 8.2 };
+          if (!workIn(x)) continue;
           anyW = true;
           if (fpGrid && !onFp && fpGrid.minDist(x, W) < W * 0.5 - 0.15) continue;   // already worked by the fence pass
           on = true;
