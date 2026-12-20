@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v95</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v96</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -149,6 +149,25 @@ function simplifyClosed(p, tol) {
   var far = 0, fd = -1; for (var i = 1; i < p.length; i++) { var d = dist(p[0], p[i]); if (d > fd) { fd = d; far = i; } }
   var a = simplifyOpenDP(p.slice(0, far + 1), tol), b = simplifyOpenDP(p.slice(far).concat([p[0]]), tol);
   return a.slice(0, -1).concat(b.slice(0, -1));
+}
+// a corner cut into several short sides (bends the same way) -> one corner at the meeting point of the long sides,
+// so the fillet gets the full radius
+function mergeShortCorners(V, Rf) {
+  var changed = true, guard = 0;
+  function cross(a, b, c) { return (b.e - a.e) * (c.n - b.n) - (b.n - a.n) * (c.e - b.e); }
+  while (changed && guard++ < 200 && V.length > 4) {
+    changed = false;
+    for (var i = 0; i < V.length && V.length > 4; i++) {
+      var n = V.length, a = V[(i - 1 + n) % n], b = V[i], c = V[(i + 1) % n], d = V[(i + 2) % n];
+      if (dist(b, c) >= 2 * Rf) continue;
+      var s1 = cross(a, b, c), s2 = cross(b, c, d); if (s1 * s2 <= 0) continue;   // not the same bend
+      var d1 = dirOf(a, b), d2 = dirOf(d, c), cr = d1.e * d2.n - d1.n * d2.e; if (Math.abs(cr) < 1e-6) continue;
+      var sP = ((c.e - b.e) * d2.n - (c.n - b.n) * d2.e) / cr, X = { e: b.e + d1.e * sP, n: b.n + d1.n * sP };
+      if (sP < -1e-6 || dist(X, b) > 3 * Rf || dist(X, c) > 3 * Rf) continue;
+      V = V.slice(); V.splice(i, 1, X); V.splice((i + 1) % V.length, 1); changed = true; break;
+    }
+  }
+  return V;
 }
 // rounds every corner of a closed polyline with an arc of radius Rf (smaller where the sides are too short)
 function filletClosed(V, Rf) {
@@ -1191,7 +1210,7 @@ function planField(boundary, o) {
     }
     if (rr.length <= 10) return null;
     // drivable: the corners of the line (field corners) are rounded with the turning radius
-    return resample(filletClosed(simplifyClosed(resample(rr, 1.0, true), 0.25), R), 1.0, true);
+    return resample(filletClosed(mergeShortCorners(simplifyClosed(resample(rr, 1.0, true), 0.25), R), R), 1.0, true);
   })();
   var ringGrid = ring ? new SegGrid(segsOf(ring, true), 5) : null;
   var legCache = {}, ringCS = null;
