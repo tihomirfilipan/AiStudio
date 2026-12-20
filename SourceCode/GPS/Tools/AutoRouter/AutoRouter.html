@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v122</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v123</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2071,6 +2071,22 @@ function planField(boundary, o) {
       if (!plan[q].work) continue;
       var c6 = pos(plan[q]), bx = Math.cos(plan[q].h) * W / 2, by = -Math.sin(plan[q].h) * W / 2;
       if (overF({ e: c6.e + bx, n: c6.n + by }) || overF({ e: c6.e - bx, n: c6.n - by })) setW(q, false);
+    }
+    // no on-off-on at a pass end: a short bit (< 3 m) after / before a short gap (< 5 m) on the same straight joins the pass
+    // where the bar stays inside the fence there, else it is dropped
+    var barOk = function (k2) { var c7 = pos(plan[k2]), bx7 = Math.cos(plan[k2].h) * W / 2, by7 = -Math.sin(plan[k2].h) * W / 2; return !overF({ e: c7.e + bx7, n: c7.n + by7 }) && !overF({ e: c7.e - bx7, n: c7.n - by7 }); };
+    var segs = [];
+    for (q = 0; q < n4; q++) { if (!plan[q].work || (q > 0 && plan[q - 1].work)) continue; var e5 = q; while (e5 + 1 < n4 && plan[e5 + 1].work) e5++; segs.push([q, e5]); }
+    var lenOf = function (a5, b5) { var s5 = 0; for (var k5 = a5 + 1; k5 <= b5; k5++) s5 += dist(pos(plan[k5]), pos(plan[k5 - 1])); return s5; };
+    for (var si = 0; si + 1 < segs.length; si++) {
+      var A = segs[si], B = segs[si + 1], gap = lenOf(A[1], B[0]);
+      if (gap >= 5 || plan.slice(A[1], B[0] + 1).some(function (p) { return p.rev; }) || Math.abs(angDiff(plan[A[1]].h, plan[B[0]].h)) > 10 * Math.PI / 180) continue;
+      var shortA = lenOf(A[0], A[1]) < 3, shortB = lenOf(B[0], B[1]) < 3;
+      if (!shortA && !shortB) continue;
+      var fillOk = true; for (k = A[1] + 1; k < B[0]; k++) if (!barOk(k)) { fillOk = false; break; }
+      if (fillOk) { for (k = A[1] + 1; k < B[0]; k++) setW(k, true); B[0] = A[0]; }
+      else if (shortB) { for (k = B[0]; k <= B[1]; k++) setW(k, false); B[0] = A[0]; B[1] = A[1]; }
+      else for (k = A[0]; k <= A[1]; k++) setW(k, false);
     }
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
