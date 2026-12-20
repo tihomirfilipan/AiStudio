@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v96</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v97</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1693,6 +1693,21 @@ function planField(boundary, o) {
     return pre.concat(plan);
   }
   res.plan3 = runIn(res.plan3); if (res.plan4 !== res.plan3) res.plan4 = runIn(res.plan4); else res.plan4 = res.plan3;
+  // the implement is switched on half a metre before every pass start (sections open in time)
+  function earlyOn(plan, dOn) {
+    for (var i = 1; i < plan.length; i++) {
+      var isW = plan[i].mwork !== undefined ? plan[i].mwork : plan[i].work, wasW = plan[i - 1].mwork !== undefined ? plan[i - 1].mwork : plan[i - 1].work;
+      if (!isW || wasW) continue;
+      var acc = 0;
+      for (var j = i - 1; j >= 0; j--) {
+        var a = plan[j + 1], b = plan[j];
+        acc += Math.hypot((a.me !== undefined ? a.me : a.e) - (b.me !== undefined ? b.me : b.e), (a.mn !== undefined ? a.mn : a.n) - (b.mn !== undefined ? b.mn : b.n));
+        if (acc > dOn + 1e-6 || b.rev) break;
+        b.work = true; if (b.mwork !== undefined) b.mwork = true;
+      }
+    }
+  }
+  earlyOn(res.plan3, 0.5); if (res.plan4 !== res.plan3) earlyOn(res.plan4, 0.5);
   return res;
 }
 function planStats(plan, speedKmh) {
