@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v142</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v143</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1636,11 +1636,11 @@ function planField(boundary, o) {
     v = t ? t.cost : 1e5;   // driving across worked passes costs 20 per metre
     turnObj[key] = t && t.ring && t.x1 ? t : null;
     // a turn that runs along the lanes through the work area (back through the field instead of on along the fence)
-    if (t && !t.ring) { var tp = turnPoints(t), al = 0; for (var q = 0; q + 1 < tp.length; q++) if (workOkC(tp[q]) && !acrossPasses(tp[q], tp[q + 1])) al += dist(tp[q], tp[q + 1]); v += ALONG_PEN * al; }
+    if (t && !t.ring) { var tp = turnPoints(t), al = 0; for (var q = 0; q + 1 < tp.length; q++) if (workOkC(tp[q]) && !acrossPasses(tp[q], tp[q + 1])) al += dist(tp[q], tp[q + 1]); v += ALONG_PEN * Math.max(0, al - ALONG_FREE); }
     if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
     return costCache[key] = v;
   }
-  var doneBuf = new Uint8Array(np), ALONG_PEN = 3;
+  var doneBuf = new Uint8Array(np), ALONG_PEN = 20, ALONG_FREE = 15;   // a short run along the lanes is part of a normal turn
   function seqCost(seq, fb) {
     var enterAtB = fb, sc = 0;
     doneBuf.fill(0); if (seq.length) doneBuf[seq[0]] = 1;
