@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v104</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v105</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -923,6 +923,10 @@ function planField(boundary, o) {
           var hasW = false;
           for (var kb = -2; kb <= 2 && !hasW; kb++) if (workOk({ e: c2.e - drx.n * kb * W / 4, n: c2.n + drx.e * kb * W / 4 })) hasW = true;
           if (!hasW) break;
+          // the tractor runs on past the end: keep the room it needs ahead of the bar (it must not cross the fence)
+          var rm = 0;
+          while (rm < needRoom) { var c3 = { e: c2.e + drx.e * (rm + 1), n: c2.n + drx.n * (rm + 1) }; if (!inField(c3) || fenceGrid.minDist(c3, W) < halfClear) break; rm++; }
+          if (rm < needRoom) break;
           add.push(c2);
         }
         if (endI) r = r.concat(add); else r = add.reverse().concat(r);
@@ -967,14 +971,32 @@ function planField(boundary, o) {
       if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
     });
   });
+  // a pass ending close to a side fence (no headland there): cut back until the tractor ahead of the bar has room
+  // (the strip along the fence is the fence pass's)
+  if (needRoom > 0) passes.forEach(function (p) {
+    if (p.boundary) return;
+    [0, 1].forEach(function (endIx) {
+      var guard = 0;
+      while (p.pts.length > 6 && guard++ < 400) {
+        var L2 = p.pts.length, tip = endIx ? p.pts[L2 - 1] : p.pts[0], ref = endIx ? p.pts[L2 - 4] : p.pts[3], dr = dirOf(ref, tip), ok = true;
+        for (var rr = 1; rr <= needRoom && ok; rr++) { var c4 = { e: tip.e + dr.e * rr, n: tip.n + dr.n * rr }; ok = inField(c4) && fenceGrid.minDist(c4, 2) >= (+o.clear || 0); }
+        if (ok) break;
+        if (endIx) p.pts.pop(); else p.pts.shift();
+      }
+    });
+  });
   passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
   res.passes = passes;
 
   // ---------- turn helpers ----------
   var clr = Math.max(0, W * 0.5 - 0.3), inCache = {}, clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
+  // beside a fence pass the turns keep off the fence at least as far as that pass does (its line is the outer limit)
+  var fpD = W * 0.5 + (+o.clear || 0), fpSegs0 = []; passes.forEach(function (P) { if (P.boundary) fpSegs0 = fpSegs0.concat(segsOf(P.pts, false)); });
+  var fpLim = fpSegs0.length ? new SegGrid(fpSegs0, 5) : null;
   function clearOk(p) {   // point is inside the field and at least clr away from the fence
     var nd = clearGrid.nearest(p, clr + 1);
     if (nd.d < clr) return false;
+    if (fpLim && nd.d < fpD - 0.15 && fpLim.minDist(p, fpD + 1) < fpD + 0.5) return false;
     if (nd.side !== 0 && nd.d < clearGrid.cell) return nd.side > 0;   // side of the nearest segment decides
     var key = Math.round(p.e * 2) + "," + Math.round(p.n * 2), v = inCache[key];   // far from the fence: cached test
     if (v === undefined) v = inCache[key] = inField(p);
@@ -1091,7 +1113,8 @@ function planField(boundary, o) {
   var KTURN_PEN = 40;   // a turn with reversing (gear changes, slow) counts as this many metres longer: only where nothing else fits
   // the turn actually used: the plain one, unless it drives over the worked passes or loops; then a three point turn
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
-  function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK ? 300 : 0) + 20 * (t.out || 0); }
+  var OUT_PEN = 100;   // per metre over the fence clearance: worse than crossing worked ground
+  function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK ? 300 : 0) + OUT_PEN * (t.out || 0); }
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
     var b0 = solveTurn1(A, aB, B, bB, Rt, fine, shift, minA, minB);
     if (!b0) return b0;
@@ -1272,7 +1295,7 @@ function planField(boundary, o) {
       var sols = dubinsAll(q0, g0, q1, g1, Rt), bb = null;
       for (var k = 0; k < sols.length; k++) {
         var s = sols[k]; if (arcRot(s) > ROT_OK) continue;
-        var pts = dubinsPoints(q0, g0, s, Rt, 1.0), out = countOutside(pts), cx = crossLen(pts), sc = s.len + out * 20 + cx * 20;
+        var pts = dubinsPoints(q0, g0, s, Rt, 1.0), out = countOutside(pts), cx = crossLen(pts), sc = s.len + out * OUT_PEN + cx * 20;
         if (!bb || sc < bb.sc) bb = { sc: sc, len: s.len, pts: pts, cross: cx, out: out };
       }
       return bb;
@@ -1310,7 +1333,7 @@ function planField(boundary, o) {
       var sols = dubinsAll(p0, h0, p1, h1, Rt), bb = null;
       for (var k = 0; k < sols.length; k++) {
         var s = sols[k], rot = arcRot(s); if (rot > ROT_OK) continue;
-        var pts = dubinsPoints(p0, h0, s, Rt, 1.0), out = countOutside(pts), cx = crossLen(pts), sc = s.len + out * 20 + cx * 5;
+        var pts = dubinsPoints(p0, h0, s, Rt, 1.0), out = countOutside(pts), cx = crossLen(pts), sc = s.len + out * OUT_PEN + cx * 5;
         if (!bb || sc < bb.sc) bb = { sc: sc, len: s.len, rot: rot, out: out, pts: pts, cross: cx };
       }
       return bb;
@@ -1796,6 +1819,9 @@ function planField(boundary, o) {
       if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = dense[di].rev || dense[di + 1].rev ? hd[di] : thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }   // reversing: the tractor faces as the machine
       plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, rev: dense[di].rev, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n, edgeFill: !!dense[di].edgeFill };
     }
+    // the plan ends where the tractor still stays inside the fence (the last pass may end close to a side)
+    var trIn = function (p) { return inField(p) && fenceGrid.minDist(p, 2) >= (+o.clear || 0); };
+    while (plan4.length > 2 && !trIn(plan4[plan4.length - 1])) plan4.pop();
     res.plan4 = plan4; res.turns4 = m.turns;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
   // straight run-in before the first working pass (not working), as long as the fence clearance allows (max 25 m)
