@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v121</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v122</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -555,10 +555,21 @@ function planField(boundary, o) {
   if (endsOnly && lap0) {
     var fin0 = res.headLines.filter(function (l) { return l.lap === 0; }), more = [];
     var cutF = function (pIn, pOut) { var a3 = pIn, b3 = pOut; for (var it = 0; it < 30; it++) { var m3 = { e: (a3.e + b3.e) / 2, n: (a3.n + b3.n) / 2 }; if (inField(m3)) a3 = m3; else b3 = m3; } return a3; };
+    var extF = function (o, atStart) {
+      var p1 = atStart ? o[0] : o[o.length - 1], p0 = atStart ? o[1] : o[o.length - 2];
+      var dx = p1.e - p0.e, dy = p1.n - p0.n, dl = Math.hypot(dx, dy); if (dl < 1e-6 || !inField(p1)) return o;
+      dx /= dl; dy /= dl; var add = [];
+      for (var t5 = 0.25; t5 <= (hk2 + 2) * W; t5 += 0.25) { var q5 = { e: p1.e + dx * t5, n: p1.n + dy * t5 }; add.push(q5); if (!inField(q5)) break; }
+      if (!add.length || inField(add[add.length - 1])) return o;
+      return atStart ? add.reverse().concat(o) : o.concat(add);
+    };
     for (var hk2 = 1; hk2 < laps; hk2++) fin0.forEach(function (pc) {
       var mid = pc[Math.floor(pc.length / 2)], plus = offsetOpen(pc, W, s), sg0 = 1;
       if (plus.length) { var mp = plus[Math.floor(plus.length / 2)]; sg0 = fenceGrid.minDist(mp, (hk2 + 1) * W) > fenceGrid.minDist(mid, (hk2 + 1) * W) ? 1 : -1; }
       var ofs = offsetOpen(pc, sg0 * hk2 * W, s), cur3 = null, prevIn = null;
+      // where the first lap ends on the fence the moved end falls short of it: run straight on to the fence
+      if (ofs.length > 1 && fenceGrid.minDist(pc[0], 0.5) < 0.1) ofs = extF(ofs, true);
+      if (ofs.length > 1 && fenceGrid.minDist(pc[pc.length - 1], 0.5) < 0.1) ofs = extF(ofs, false);
       for (var oi = 0; oi < ofs.length; oi++) {
         var q = ofs[oi], inF = inField(q);
         if (!inF) { if (cur3 && prevIn) cur3.push(cutF(prevIn, q)); cur3 = null; prevIn = null; continue; }
@@ -570,6 +581,10 @@ function planField(boundary, o) {
     var inStrip2 = function (q) { return !workOk(q); };
     more = more.map(function (l) {
       var a4 = 0, b4 = l.length - 1; while (a4 < b4 && !inStrip2(l[a4])) a4++; while (b4 > a4 && !inStrip2(l[b4])) b4--;
+      // a short end over the work area that reaches the fence stays (the line ends on the fence like the first one)
+      var onF = function (q) { return fenceGrid.minDist(q, 0.5) < 0.1; }, shortL = 2 * W + 1;
+      if (a4 > 0 && onF(l[0]) && openLength(l.slice(0, a4 + 1)) <= shortL) a4 = 0;
+      if (b4 < l.length - 1 && onF(l[l.length - 1]) && openLength(l.slice(b4)) <= shortL) b4 = l.length - 1;
       var r4 = l.slice(a4, b4 + 1); r4.lap = l.lap; return r4;
     });
     res.headLines = fin0.concat(more.filter(function (l) { return openLength(l) >= Math.max(2 * W, 5); }));
