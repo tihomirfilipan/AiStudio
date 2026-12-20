@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v133</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v134</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2480,7 +2480,9 @@ if (typeof document !== "undefined") (function () {
         return step();
       });
     };
-    return step().then(function () { return idb("readonly", function (s) { return s.get("field"); }); }).then(function (last) { if (last && names.indexOf(last) >= 0) sel.value = last; }, function () {});
+    return step().then(function () { return idb("readonly", function (s) { return s.get("field"); }); }).then(function (last) {
+      if (last && names.indexOf(last) >= 0) { sel.value = last; sel.onchange(); }   // the last field again (also after a page refresh)
+    }, function () {});
   }
   function useRoot(h, ask) {   // permission is asked only on a click (browser rule)
     fRoot = h; if (!h) return;
@@ -2488,7 +2490,10 @@ if (typeof document !== "undefined") (function () {
     perm.then(function (st) {
       if (st === "granted") return listFields();
       if (ask) return h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") return listFields(); });
-      $("fRootName").textContent = "Fields: " + h.name + " (klikni Mapa Fields za pristup)";
+      // the browser asks again after a refresh: the first click anywhere on the page gives the access
+      $("fRootName").textContent = "Fields: " + h.name + " – klikni bilo gdje za pristup (odaberi \"Dopusti pri svakom posjetu\")";
+      var once = function () { document.removeEventListener("click", once, true); if (!$("fSel").options[1]) useRoot(h, true); };
+      document.addEventListener("click", once, true);
     });
   }
   $("fRoot").onclick = function () {
