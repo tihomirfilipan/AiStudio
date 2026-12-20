@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v110</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v111</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1814,6 +1814,7 @@ function planField(boundary, o) {
         if (cl.length >= 16) clusters.push(cl);   // only real gaps (>= 1 m2); small crumbs are left to the manual headland
       });
       res.extraPasses = 0;
+      clusters = [];   // no fix-up passes: the trip to a crumb is never worth it (the turns over it fill what they can)
       clusters.forEach(function (cl) {
         var cen = { e: 0, n: 0 }; cl.forEach(function (q) { cen.e += q.e / cl.length; cen.n += q.n / cl.length; });
         var bd = 1e9, dir = null;   // direction of the nearest pass
@@ -1853,8 +1854,10 @@ function planField(boundary, o) {
       if (res.extraPasses) { nD = dense.length; hd = new Array(nD); headD(); }
       // the strip right along the fence (closer than the work area) that no pass reached (e.g. the corner of a notch the
       // fence pass has to round): a turn driving over it anyway switches the implement on there
+      // ... and so is any bare spot of the work area a turn or transit drives over anyway (no extra trips to patch)
       var edgeNeed = function (p) {
         if (!inField(p)) return false;
+        if (workOk(p)) return true;
         var fd = fenceGrid.minDist(p, W); if (fd < (+o.clear || 0) || fd >= halfClear + 0.01) return false;
         return !endsOnly || endGrid.minDistStrip(p, headWidth + 1) >= headWidth - 0.01;   // not in the headland
       };
