@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v102</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v103</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1263,6 +1263,39 @@ function planField(boundary, o) {
   }
   function pid(P) { if (P._id === undefined) P._id = passes.indexOf(P); return P._id; }
   function ringNear(p) { var bi = 0, bd = 1e18; for (var q = 0; q < ring.length; q++) { var d = dist(p, ring[q]); if (d < bd) { bd = d; bi = q; } } return bi; }
+  // free transit from a pose to a pose along the ring (no driving across worked ground): points + length + cross, or null
+  function ringPath(p0, h0, p1, h1, Rt) {
+    if (!ring) return null;
+    var N = ring.length, ia = ringNear(p0), ib = ringNear(p1), best = null;
+    function hAt(i, d) { return headOf(ring[(i + N) % N], ring[(i + d + N) % N]); }
+    function leg(q0, g0, q1, g1) {
+      var sols = dubinsAll(q0, g0, q1, g1, Rt), bb = null;
+      for (var k = 0; k < sols.length; k++) {
+        var s = sols[k]; if (arcRot(s) > ROT_OK) continue;
+        var pts = dubinsPoints(q0, g0, s, Rt, 1.0), out = countOutside(pts), cx = crossLen(pts), sc = s.len + out * 20 + cx * 20;
+        if (!bb || sc < bb.sc) bb = { sc: sc, len: s.len, pts: pts, cross: cx, out: out };
+      }
+      return bb;
+    }
+    [1, -1].forEach(function (d) {
+      var span = d > 0 ? (ib - ia + N) % N : (ia - ib + N) % N, L1 = [], L2 = [], k;
+      for (k = 2; k <= 3 * Rt + 2; k += 3) {
+        var ja = (ia + d * k + N) % N, jb = (ib - d * k + N) % N;
+        L1.push({ k: k, j: ja, l: leg(p0, h0, ring[ja], hAt(ja, d)) });
+        L2.push({ k: k, j: jb, l: leg(ring[jb], hAt(jb, d), p1, h1) });
+      }
+      L1.forEach(function (x1) { L2.forEach(function (x2) {
+        if (!x1.l || !x2.l || x1.k + x2.k > span) return;
+        var steps = span - x1.k - x2.k, sc = x1.l.sc + x2.l.sc + steps;
+        if (!best || sc < best.sc) best = { d: d, x1: x1, x2: x2, steps: steps, sc: sc, len: x1.l.len + x2.l.len + steps, cross: x1.l.cross + x2.l.cross };
+      }); });
+    });
+    if (!best) return null;
+    var mid = [], q = best.x1.j; for (var m = 1; m < best.steps; m++) { q = (q + best.d + N) % N; mid.push(ring[q]); }
+    best.pts = best.x1.l.pts.concat(mid, [ring[best.x2.j]], best.x2.l.pts.slice(1));
+    best.out = countOutside(best.pts);
+    return best;
+  }
   // transit along the ring: arc out of the pass onto the ring, follow it, arc into the next pass
   function ringTurn(A, aB, B, bB, Rt, fine) {
     if (!ring) return null;
@@ -1716,13 +1749,20 @@ function planField(boundary, o) {
             for (var rr = 0; rr <= run && okRun; rr += 1) okRun = clearOk({ e: o2[0].e - du.e * rr, n: o2[0].n - du.n * rr });
             if (!okRun) return false;
             var sc2 = dubinsAll(lastP, lastH, Ar, o2[2], Rm).filter(function (s) { return s.type < 4 && s.len < 400 && countOutside(dubinsPoints(lastP, lastH, s, Rm, 1.0)) === 0; })[0];   // plain arc-line-arc only, no loops
-            if (!sc2) return false;
-            if (!best || sc2.len + run < best.sol.len + best.run) best = { sol: sc2, from: o2[0], to: o2[1], h: o2[2], Ar: Ar, run: run };
+            var pts2 = sc2 ? dubinsPoints(lastP, lastH, sc2, Rm, 0.25) : null, cx2 = pts2 ? crossLen(pts2) : 1e9, cost2 = sc2 ? sc2.len + 20 * cx2 : 1e18;
+            if (cx2 > CROSS_MAX) {   // straight across worked ground: go round along the headland instead
+              var rp = ringPath(lastP, lastH, Ar, o2[2], Rm);
+              if (rp && rp.out === 0 && rp.len + 20 * rp.cross < cost2) { pts2 = rp.pts; cost2 = rp.len + 20 * rp.cross; }
+            }
+            if (!pts2) return false;
+            if (!best || cost2 + run < best.cost + best.run) best = { pts: pts2, cost: cost2, from: o2[0], to: o2[1], h: o2[2], Ar: Ar, run: run };
             return true;
           });
         });
         if (!best) return;
-        dubinsPoints(lastP, lastH, best.sol, Rm, 0.25).forEach(function (q) { dense.push({ e: q.e, n: q.n, work: false, step: steps.length }); });
+        // worth the trip only for a real gap: up to 20 m of driving per m2 left bare (a crumb is not worth a crossing)
+        if (best.cost + best.run > 20 * cl.length * 0.0625) return;
+        resample(best.pts, 0.25, false).forEach(function (q) { dense.push({ e: q.e, n: q.n, work: false, step: steps.length }); });
         if (best.run > 0) { var nr = Math.ceil(best.run / 0.25); for (var kr = 1; kr < nr; kr++) dense.push({ e: best.Ar.e + (best.from.e - best.Ar.e) * kr / nr, n: best.Ar.n + (best.from.n - best.Ar.n) * kr / nr, work: false, step: steps.length }); }
         var ln = dist(best.from, best.to), nn2 = Math.max(1, Math.ceil(ln / 0.25));
         for (var k = 0; k <= nn2; k++) dense.push({ e: best.from.e + (best.to.e - best.from.e) * k / nn2, n: best.from.n + (best.to.n - best.from.n) * k / nn2, work: true, step: steps.length });
