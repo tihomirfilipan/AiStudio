@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v136</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v137</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2474,6 +2474,12 @@ if (typeof document !== "undefined") (function () {
     sel.innerHTML = '<option value="">– polje –</option>';
     if (!fRoot) return Promise.resolve();
     $("fRootName").textContent = "Fields: " + fRoot.name;
+    // a field folder itself was chosen (it holds Boundary.txt): that field is loaded and is the export folder
+    var asField = fRoot.getFileHandle("Boundary.txt").then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(function (txt) {
+      $("fRootName").textContent = "polje: " + fRoot.name;
+      exDir = fRoot; $("exDirName").textContent = "mapa: " + fRoot.name; idb("readwrite", function (s) { return s.put(fRoot, "exDir"); }).catch(function () {});
+      $("csv").value = txt; $("btnParse").click(); return true;
+    }, function () { return false; });
     var it = fRoot.values(), step = function () {
       return it.next().then(function (r) {
         if (r.done) { names.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (nm) { var o = document.createElement("option"); o.value = nm; o.textContent = nm; sel.appendChild(o); }); return; }
@@ -2481,7 +2487,7 @@ if (typeof document !== "undefined") (function () {
         return step();
       });
     };
-    return step().then(function () { return idb("readonly", function (s) { return s.get("field"); }); }).then(function (last) {
+    return asField.then(function (isF) { if (isF) return null; return step().then(function () { return idb("readonly", function (s) { return s.get("field"); }); }); }).then(function (last) {
       if (last && names.indexOf(last) >= 0) { sel.value = last; sel.onchange(); }   // the last field again (also after a page refresh)
     }, function () {});
   }
