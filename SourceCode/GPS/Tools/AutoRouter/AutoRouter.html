@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v107</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v108</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -491,7 +491,7 @@ function planField(boundary, o) {
     // ... but not across the worked area (at a concave corner the straight run-on would cross the whole field)
     // ... and not out of its own lap: it stops where it would come closer to the fence than its lap (across the other
     // laps) or where it reaches the work area (no stubs sticking out over the passes)
-    var hdL = fenceGrid.minDist(l[Math.floor(l.length / 2)], headWidth + W), stopAt = function (q) { return !inField(q) || (workOk(q) && fenceGrid.minDist(q, 2 * W + 1) > 2 * W) || fenceGrid.minDist(q, W) < W * 0.5 + (+o.clear || 0) || (endsOnly && endGrid.minDist(q, hdL + 1) < hdL - 0.4 * W); };
+    var hdL = fenceGrid.minDist(l[Math.floor(l.length / 2)], headWidth + W), stopAt = function (q) { return !inField(q) || (workOk(q) && fenceGrid.minDist(q, 2 * W + 1) > 2 * W) || fenceGrid.minDist(q, W) < Math.max(0.1, +o.clear || 0) || (endsOnly && endGrid.minDist(q, hdL + 1) < hdL - 0.4 * W); };
     for (c = l[0], i = 0; i < 80; i++) { c = { e: c.e + d0.e * s, n: c.n + d0.n * s }; if (stopAt(c)) break; head.unshift(c); }
     for (c = l[l.length - 1], i = 0; i < 80; i++) { c = { e: c.e + d1.e * s, n: c.n + d1.n * s }; if (stopAt(c)) break; tail.push(c); }
     var r2 = head.concat(l, tail);
