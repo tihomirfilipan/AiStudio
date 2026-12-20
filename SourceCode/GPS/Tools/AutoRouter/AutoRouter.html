@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v138</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v139</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2598,7 +2598,7 @@ if (typeof document !== "undefined") (function () {
   // export
   function dlFile(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
   // export into a chosen folder (e.g. the AgOpenGPS field folder; Chrome / Edge), else a normal download
-  var exDir = null;
+  var exDir = null, fieldLoaded = false;
   function pickDir() {
     if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može pisati u mapu (koristi Chrome ili Edge). Datoteka ide u Preuzimanja."); return Promise.resolve(null); }
     return window.showDirectoryPicker({ id: "agopen-field", mode: "readwrite", startIn: exDir || "documents" }).then(function (h) { loadField(h); return h; }, function () { return null; });
@@ -2609,7 +2609,7 @@ if (typeof document !== "undefined") (function () {
     idb("readwrite", function (s) { return s.put(h, "exDir"); }).catch(function () {});
     var sel = $("fSel"); for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === h.name) sel.value = h.name;
     return h.getFileHandle("Boundary.txt").then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(function (txt) {
-      $("csv").value = txt; $("btnParse").click();
+      fieldLoaded = true; $("csv").value = txt; $("btnParse").click();
     }, function () { $("fRootName").textContent = "u mapi " + h.name + " nema Boundary.txt"; });
   }
   $("exDir").onclick = function () { pickDir(); };
@@ -2669,7 +2669,11 @@ if (typeof document !== "undefined") (function () {
   };
   $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (wk(p, plan.st) ? 1 : 0); }).join("\n")); };
   $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: wk(p, plan.st) }; }) })); };
-  setTimeout(function () { $("btnDemo").click(); }, 50);
+  // the example field only when no field folder is remembered (else it would cover the field loaded from the folder)
+  setTimeout(function () {
+    var demo = function () { if (!fieldLoaded) $("btnDemo").click(); };
+    if (window.indexedDB && window.showDirectoryPicker) idb("readonly", function (s) { return s.get("exDir"); }).then(function (h) { if (!h) demo(); }, demo); else demo();
+  }, 50);
 })();
 </script>
 </body>
