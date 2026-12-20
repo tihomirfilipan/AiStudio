@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v118</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v119</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -964,6 +964,13 @@ function planField(boundary, o) {
       if (!r2) continue;
       var ds = r2.map(function (q) { return fenceGrid.minDist(q, W); }).sort(function (a, b) { return a - b; });
       if (ds[ds.length >> 1] < W * 0.5 - 0.05) continue;
+      // where the fence comes closer than a fence pass (half the width + the clearance) the pass follows the fence
+      var Dx = W * 0.5 + (+o.clear || 0);
+      r2 = r2.map(function (q, i5) {
+        var dr5 = dirOf(r2[Math.max(0, i5 - 1)], r2[Math.min(r2.length - 1, i5 + 1)]), nin = { e: dr5.n * side, n: -dr5.e * side }, q2 = q;   // inwards (away from the far side)
+        for (var it5 = 0; it5 < 4; it5++) { var d5 = fenceGrid.minDist(q2, Dx + 1); if (d5 >= Dx - 0.02) break; q2 = { e: q2.e + nin.e * (Dx - d5), n: q2.n + nin.n * (Dx - d5) }; }
+        return q2;
+      });
       passes.push({ lane: last.lane + 1, pts: resample(r2, s, false), extra: true, label: String(passes.length + 1) });
       break;
     }
