@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v126</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v127</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2097,6 +2097,64 @@ function planField(boundary, o) {
     }
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
+  // headland laps for the export (driven after the field): from the end of the plan, always the nearest pink line next
+  // (either way round), joined by a Dubins path of radius R that stays inside the fence where it can. The points are
+  // the tractor (L ahead of the implement on the line), work = true along the lines (head: true)
+  res.headRun = function (plan) {
+    var Lt = o.behind > 0.05 ? o.behind : 0, out = [], left = (res.headLines || []).map(function (l) { return resample(l, 1.0, false); }).filter(function (l) { return l.length > 2; });
+    if (!plan || plan.length < 2 || !left.length) return out;
+    var trac = function (line) {   // tractor points and headings along a machine line
+      var tl = line.map(function (p, i) { var h = headOf(line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]); return { e: p.e + Math.sin(h) * Lt, n: p.n + Math.cos(h) * Lt, h: h }; });
+      // driving forwards the tractor (and its nose, 4 m ahead) stays inside: the line ends that much before the fence
+      var a = 0, b = tl.length - 1, nose = function (q) { return inField(q) && inField({ e: q.e + Math.sin(q.h) * 4, n: q.n + Math.cos(q.h) * 4 }); };
+      while (a < b && !nose(tl[a])) a++; while (b > a && !nose(tl[b])) b--;
+      return tl.slice(a, b + 1);
+    };
+    // points of the tractor that leave the fence: its rear axle and its nose ahead (forwards) or the implement behind (reversing)
+    var outCnt = function (pts) { return pts.filter(function (q, i) {
+      var a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], mv = dist(a, b) > 1e-6 ? dirOf(a, b) : { e: 0, n: 0 }, ln = q.rev ? Lt + 1 : 4;
+      return !inField(q) || !inField({ e: q.e + mv.e * ln, n: q.n + mv.n * ln });
+    }).length; };
+    // the way from pose (p, h) to the start of a line: a Dubins path, or first backing up on an arc of radius R
+    // (0..180 deg, either side; this is how the line ends at the fence are left) and then a Dubins path
+    var connect = function (p, h, tg) {
+      var best2 = null;
+      for (var ph = 0; ph <= 180; ph += 30) [1, -1].forEach(function (dr) {
+        if (ph === 0 && dr < 0) return;
+        var rv = [], st = { e: p.e, n: p.n, th: toTheta(h) + Math.PI }, n2 = Math.ceil(ph * Math.PI / 180 * R);
+        for (var i2 = 1; i2 <= n2; i2++) { advance(st, dr, ph * Math.PI / 180 / n2, R); rv.push({ e: st.e, n: st.n, h: mod2pi(Math.PI / 2 - st.th + Math.PI), rev: true }); }
+        var p1 = rv.length ? rv[rv.length - 1] : p, h1 = rv.length ? p1.h : h;
+        dubinsAll(p1, h1, tg, tg.h, R).forEach(function (sl) {
+          var fw = dubinsPoints(p1, h1, sl, R, 1.0), all = rv.concat(fw);
+          var c = sl.len + (rv.length ? 25 + rv.length : 0) + 200 * outCnt(all);
+          if (!best2 || c < best2.c) best2 = { c: c, rv: rv, fw: fw };
+        });
+      });
+      return best2;
+    };
+    var lp = plan[plan.length - 1], lh = lp.h, lastMid = null, near = (laps + 0.5) * W + 2;
+    var midOf = function (l) { return l[l.length >> 1]; };
+    while (left.length) {
+      var best = null;
+      // the laps of one field end are finished before going on to the next end
+      var pool = lastMid ? left.filter(function (l) { return dist(midOf(l), lastMid) <= near; }) : [];
+      if (!pool.length) pool = left;
+      for (var pi = 0; pi < pool.length; pi++) [false, true].forEach(function (rv) {
+        var li = left.indexOf(pool[pi]);
+        var tl = trac(rv ? left[li].slice().reverse() : left[li]); if (tl.length < 3) return;
+        var cn = connect(lp, lh, tl[0]);
+        if (cn && (!best || cn.c < best.c)) best = { c: cn.c, li: li, tl: tl, rv: cn.rv, tp: cn.fw };
+      });
+      if (!best) break;
+      lastMid = midOf(left[best.li]); left.splice(best.li, 1);
+      best.rv.forEach(function (q) { out.push({ e: q.e, n: q.n, h: q.h, work: false, rev: true, head: true }); });
+      var pf = best.rv.length ? best.rv[best.rv.length - 1] : lp;
+      best.tp.forEach(function (q, i) { var nx = best.tp[i + 1] || best.tl[0]; out.push({ e: q.e, n: q.n, h: headOf(i ? best.tp[i - 1] : pf, nx), work: false, head: true }); });
+      best.tl.forEach(function (q) { out.push({ e: q.e, n: q.n, h: q.h, work: true, head: true }); });
+      lp = best.tl[best.tl.length - 1]; lh = lp.h;
+    }
+    return out;
+  };
   return res;
 }
 function planStats(plan, speedKmh) {
@@ -2408,7 +2466,8 @@ if (typeof document !== "undefined") (function () {
   // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early)
   $("exRec").onclick = function () {
     if (!res) return; var plan = exportPlan(4);
-    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? "10.0" : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
+    plan = plan.concat(res.headRun ? res.headRun(res.plan4) : []);   // then the headland laps (speed 8 = headland in AgOpenGPS)
+    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
   };
   $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (wk(p, plan.st) ? 1 : 0); }).join("\n")); };
   $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: wk(p, plan.st) }; }) })); };
