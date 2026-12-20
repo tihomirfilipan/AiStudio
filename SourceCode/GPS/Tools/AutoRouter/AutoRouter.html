@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v143</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v144</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1635,10 +1635,20 @@ function planField(boundary, o) {
     var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, true);
     v = t ? t.cost : 1e5;   // driving across worked passes costs 20 per metre
     turnObj[key] = t && t.ring && t.x1 ? t : null;
+    // a turn from / to a pass end inside the field (wedge meeting line) runs through the field: that pass goes last
+    if (midEnd(i, aB) || midEnd(j, bB)) v += 400;
     // a turn that runs along the lanes through the work area (back through the field instead of on along the fence)
     if (t && !t.ring) { var tp = turnPoints(t), al = 0; for (var q = 0; q + 1 < tp.length; q++) if (workOkC(tp[q]) && !acrossPasses(tp[q], tp[q + 1])) al += dist(tp[q], tp[q + 1]); v += ALONG_PEN * Math.max(0, al - ALONG_FREE); }
     if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
     return costCache[key] = v;
+  }
+  var midEndC = {};
+  function midEnd(i, atB) {   // the pass end lies inside the work area (the ground just beyond it is work area too)
+    var k = i * 2 + (atB ? 1 : 0); if (k in midEndC) return midEndC[k];
+    var pts = passes[i].pts, n2 = pts.length, tip = atB ? pts[n2 - 1] : pts[0], ref = atB ? pts[Math.max(0, n2 - 4)] : pts[Math.min(n2 - 1, 3)];
+    var dr = dirOf(ref, tip), c = 0;
+    for (var d = 2; d <= 10; d += 2) if (workOk({ e: tip.e + dr.e * d, n: tip.n + dr.n * d })) c++;
+    return midEndC[k] = c >= 4;
   }
   var doneBuf = new Uint8Array(np), ALONG_PEN = 20, ALONG_FREE = 15;   // a short run along the lanes is part of a normal turn
   function seqCost(seq, fb) {
@@ -1651,6 +1661,9 @@ function planField(boundary, o) {
       if (tob) sc += 5 * ringWorked(tob, doneBuf);
       doneBuf[seq[i + 1]] = 1;
     }
+    // the first pass must not start at an end inside the field (the meeting line of a wedge): the way in would run
+    // straight through the field
+    if (seq.length && midEnd(seq[0], fb)) sc += 400;
     // vehicle position set: the plan must start at the pass end nearest to it (strong penalty for a start far from it)
     if (o.vehicle && seq.length) { var P0 = passes[seq[0]]; sc += 20 * dist(fb ? P0.b : P0.a, o.vehicle); }
     return sc;
