@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v139</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v140</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -670,6 +670,16 @@ function planField(boundary, o) {
           cur.push(line[q]); gap = [];
         } else if (cur) gap.push(line[q]);
       }
+      // a lane cut by a headland band only (the corner of a notch) goes on through it when both parts are long:
+      // the work stops in the band and starts again behind it, no separate pass beside a fence pass
+      if (endsOnly) for (var q2 = rs.length - 1; q2 > 0; q2--) {
+        var ra = rs[q2 - 1], rb = rs[q2], ia = line.indexOf(ra[ra.length - 1]), ib = line.indexOf(rb[0]);
+        if (ia < 0 || ib <= ia || openLength(ra) < 25 || openLength(rb) < 25) continue;
+        var gp = line.slice(ia + 1, ib);
+        if (openLength(line.slice(ia, ib + 1)) > 2 * headWidth + 2 * W) continue;
+        if (!gp.every(function (g) { return inField(g) && fenceGrid.minDist(g, W) >= halfClear; })) continue;
+        rs.splice(q2 - 1, 2, ra.concat(gp, rb));
+      }
       return rs.filter(function (r) { return openLength(r) >= ml; });
     };
     for (var L = 0; L < 400; L++) {
@@ -1070,7 +1080,22 @@ function planField(boundary, o) {
     // short passes lying (almost) all inside the new fence pass are dropped
     var bg = new SegGrid([].concat.apply([], added.map(function (bp) { return segsOf(bp.pts, false); })), 5);
     passes.forEach(function (P, i2) { P._hl = [hlDone[i2 + "_0"], hlDone[i2 + "_1"]]; });   // keep the exact-end flags with their pass
-    passes = passes.filter(function (P) { var c = 0; P.pts.forEach(function (x) { if (bg.minDist(x, W) < W * 0.6) c++; }); return c < 0.7 * P.pts.length; });
+    // ... but only when the fence pass and the other passes cover its strip: a lane beside a slanted fence pass
+    // leaves a wedge of bare ground if dropped, so it stays
+    passes = passes.filter(function (P, i2) {
+      var c = 0; P.pts.forEach(function (x) { if (bg.minDist(x, W) < W * 0.6) c++; });
+      if (c < 0.7 * P.pts.length) return true;
+      var og = new SegGrid([].concat.apply([], passes.filter(function (Q, j) { return j !== i2; }).map(function (Q) { return segsOf(Q.pts, false); })), 5);
+      var bare = 0;
+      for (var i3 = 1; i3 < P.pts.length; i3++) {
+        var dd = dirOf(P.pts[i3 - 1], P.pts[i3]), ds = dist(P.pts[i3 - 1], P.pts[i3]);
+        for (var o3 = -2; o3 <= 2; o3++) {
+          var x = { e: P.pts[i3].e - dd.n * o3 * W / 5, n: P.pts[i3].n + dd.e * o3 * W / 5 };
+          if (workOk(x) && bg.minDist(x, W) > W * 0.5 && og.minDist(x, W) > W * 0.5) bare += ds * W / 5;
+        }
+      }
+      return bare >= 10;
+    });
     passes = passes.concat(added);
     // in lane order (the order patterns walk the passes by index): a fence pass goes beside the lanes it borders
     passes = passes.map(function (P, i3) { return [P, i3]; }).sort(function (x, y) { return x[0].lane - y[0].lane || x[1] - y[1]; }).map(function (x) { return x[0]; });
