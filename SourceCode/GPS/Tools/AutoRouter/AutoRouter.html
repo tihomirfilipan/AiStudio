@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v125</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v126</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -79,6 +79,7 @@ legend{color:var(--mut)}
   <button id="btnPlan" style="width:100%">Izračunaj plan</button>
   <fieldset><legend>Izvoz</legend>
    <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+   <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="exDir">Odaberi mapu</button><span id="exDirName" style="color:#9aa3ad;font-size:12px">mapa nije odabrana (preuzimanje)</span></div>
   </fieldset>
   <div id="info"></div>
  </div>
@@ -2378,7 +2379,22 @@ if (typeof document !== "undefined") (function () {
   window.addEventListener("resize", function () { resize(); draw(); });
 
   // export
-  function dl(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
+  function dlFile(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); }
+  // export into a chosen folder (e.g. the AgOpenGPS field folder; Chrome / Edge), else a normal download
+  var exDir = null;
+  function pickDir() {
+    if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može pisati u mapu (koristi Chrome ili Edge). Datoteka ide u Preuzimanja."); return Promise.resolve(null); }
+    return window.showDirectoryPicker({ id: "agopen-field", mode: "readwrite" }).then(function (h) { exDir = h; $("exDirName").textContent = "mapa: " + h.name; return h; }, function () { return null; });
+  }
+  $("exDir").onclick = function () { pickDir(); };
+  function dl(name, text) {
+    if (!window.showDirectoryPicker) { dlFile(name, text); return; }
+    (exDir ? Promise.resolve(exDir) : pickDir()).then(function (h) {
+      if (!h) { dlFile(name, text); return; }
+      return h.getFileHandle(name, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(text).then(function () { return w.close(); }); })
+        .then(function () { $("exDirName").textContent = "spremljeno: " + h.name + "/" + name; }, function (e) { alert("Spremanje nije uspjelo: " + e.message); dlFile(name, text); });
+    });
+  }
   // the work flag of a point: in step 4 the implement's (mwork), else the plan's
   function wk(p, st) { return st === 4 && p.mwork !== undefined ? p.mwork : p.work; }
   function exportPlan(st) {   // about 1 m between points (step 4 is sampled finer); cusps and on/off points are kept
