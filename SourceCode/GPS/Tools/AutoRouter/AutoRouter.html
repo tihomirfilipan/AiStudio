@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v111</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v112</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1174,11 +1174,21 @@ function planField(boundary, o) {
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
   var OUT_PEN = 100;   // per metre over the fence clearance: worse than crossing worked ground
   function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK ? 300 : 0) + OUT_PEN * (t.out || 0); }
+  var turnKind = null;   // step 4: the kind of each turn is taken over from step 3 (plain / kturn / ring)
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
     var b0 = solveTurn1(A, aB, B, bB, Rt, fine, shift, minA, minB);
     if (!b0) return b0;
     if (b0.cross === undefined) b0.cross = crossLen(turnPoints(b0));
     var best = b0, cost = turnScore(b0);
+    if (turnKind === "ring" && ring) {   // step 4: the same kind of turn as in step 3 (round along the ring)
+      var rtk = ringTurn(A, aB, B, bB, Rt, fine);
+      if (rtk) { if (rtk.pts) rtk.cross = crossLen(rtk.pts); rtk.cost = turnScore(rtk); return rtk; }
+    }
+    if (turnKind === "kturn" && !b0.kturn) {   // step 4: three point turn as in step 3
+      var exk = endPose(A, aB), enk = endPose(B, bB), kk = kTurn(exk.p, exk.h, enk.p, mod2pi(enk.h + Math.PI), Rt);
+      if (kk) { kk.cross = crossLen(kk.pts); kk.cost = turnScore(kk); return kk; }
+    }
+    if (turnKind === "plain" || turnKind === "kturn") { best.cost = cost; return best; }   // step 4: no other kind than in step 3
     if (b0.cross > 3 && !b0.kturn) {
       var ex = endPose(A, aB), enO = endPose(B, bB), k = kTurn(ex.p, ex.h, enO.p, mod2pi(enO.h + Math.PI), Rt);
       if (k) { k.cross = crossLen(k.pts); var ck = turnScore(k); if (ck < cost) { best = k; cost = ck; } }
@@ -1695,13 +1705,16 @@ function planField(boundary, o) {
     }
     return t;
   }
-  function buildPlan(Rt, shift, run) {
-    var plan = [], out = { turns: [] };
+  function buildPlan(Rt, shift, run, kinds) {
+    var plan = [], out = { turns: [], kinds: [] };
     steps.forEach(function (s) { s.skip = 0; });
     for (var si = 0; si < steps.length; si++) {
       steps[si].pts.forEach(function (p, pi) { if (pi >= (steps[si].skip || 0)) plan.push({ e: p.e, n: p.n, work: true, step: si }); });
       if (si + 1 < steps.length) {
+        turnKind = kinds ? kinds[si] : null;
         var t = solveTurnRun(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, shift, run);
+        turnKind = null;
+        out.kinds.push(!t ? null : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
           var endP = plan[plan.length - 1];
           while (plan.length > 2 && plan[plan.length - 1].work && dist(plan[plan.length - 1], endP) < -t.xa) plan.pop();
@@ -1748,7 +1761,7 @@ function planField(boundary, o) {
     out.plan = plan; return out;
   }
   var p3 = buildPlan(R);
-  res.plan3 = p3.plan; res.turns3 = p3.turns;
+  res.plan3 = p3.plan; res.turns3 = p3.turns; res.kinds3 = p3.kinds;
 
   // ---------- step 4: the MACHINE follows the ideal path, the optimiser computes the TRACTOR path from it ----------
   var L = o.behind;
@@ -1758,7 +1771,7 @@ function planField(boundary, o) {
     // radius R and the tractor path is found by integrating the drawbar backwards (stable in that direction).
     var Rm = R;   // machine arc radius = turning radius R (the tractor rear axle follows with a slightly tighter arc and never slips sideways)
     trL = L + 3.8;   // tractor point plus its nose must stay inside the fence (mounted and trailed)
-    var m = buildPlan(Rm, L + (o.mounted ? 0.5 : 0));
+    var m = buildPlan(Rm, L + (o.mounted ? 0.5 : 0), null, p3.kinds);   // same turns as step 3, only adapted to the machine
     trL = 0;   // push reduced: the tractor is L ahead of the machine (plus a margin for its nose)
     var mach = m.plan, dense = [mach[0]];
     for (var di = 1; di < mach.length; di++) {   // fine sampling (0.25 m)
@@ -1884,7 +1897,7 @@ function planField(boundary, o) {
     // the plan ends where the tractor still stays inside the fence (the last pass may end close to a side)
     var trIn = function (p) { return inField(p) && fenceGrid.minDist(p, 2) >= (+o.clear || 0); };
     while (plan4.length > 2 && !trIn(plan4[plan4.length - 1])) plan4.pop();
-    res.plan4 = plan4; res.turns4 = m.turns;
+    res.plan4 = plan4; res.turns4 = m.turns; res.kinds4 = m.kinds;
   } else { res.plan4 = res.plan3; res.turns4 = res.turns3; }
   // straight run-in before the first working pass (not working), as long as the fence clearance allows (max 25 m)
   function runIn(plan, step) {
