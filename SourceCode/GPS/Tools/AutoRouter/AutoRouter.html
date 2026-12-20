@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v92</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v93</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1360,6 +1360,21 @@ function planField(boundary, o) {
   }
   var weights = om === 1 ? [1e6] : om === 2 ? [0.25, 0.5, 1] : [0, 0.25, 0.5, 1, 1e6];
   weights.forEach(function (w) { greedy(w, w >= 1e6 ? "susjedni prolazi" : "najkraći okreti"); });
+  // passes along the fence are worked first (they open the field edge), the rest follows in the candidate's order
+  var fenceIx = []; passes.forEach(function (P, i3) { if (P.boundary) fenceIx.push(i3); });
+  var nFirst = fenceIx.length;
+  if (nFirst && nFirst < np) {
+    var perms = [[]];
+    fenceIx.forEach(function () { var nx = []; perms.forEach(function (pm) { fenceIx.forEach(function (x) { if (pm.indexOf(x) < 0) nx.push(pm.concat([x])); }); }); perms = nx; });
+    cands = cands.map(function (c) {
+      var rest = c.seq.filter(function (x) { return !passes[x].boundary; }), best2 = null;
+      perms.forEach(function (pm) { [false, true].forEach(function (fb) {
+        var sq = pm.concat(rest), sc = seqCost(sq, fb); if (!best2 || sc < best2.score) best2 = { seq: sq, firstB: fb, score: sc, name: c.name };
+        var sq2 = pm.concat(rest.slice().reverse()), sc2 = seqCost(sq2, fb); if (sc2 < best2.score) best2 = { seq: sq2, firstB: fb, score: sc2, name: c.name };
+      }); });
+      return best2;
+    });
+  } else nFirst = 0;
   cands.sort(function (a, b) { return a.score - b.score; });
   // local improvement (segment reversal + moving one pass) on the best candidate
   if (om === 0 && np > 3) {
@@ -1370,11 +1385,11 @@ function planField(boundary, o) {
     };
     while (improved && rounds++ < 25) {   // a fixed number of rounds: the same result on every computer
       improved = false;
-      for (var a1 = 0; a1 < np - 1; a1++) for (var b1 = a1 + 1; b1 < np; b1++) {
+      for (var a1 = nFirst; a1 < np - 1; a1++) for (var b1 = a1 + 1; b1 < np; b1++) {   // the fence passes stay first
         var sq = cs.slice(0, a1).concat(cs.slice(a1, b1 + 1).reverse(), cs.slice(b1 + 1));
         if (tryIt(sq)) improved = true;
       }
-      for (a1 = 0; a1 < np; a1++) for (b1 = 0; b1 < np; b1++) {
+      for (a1 = nFirst; a1 < np; a1++) for (b1 = nFirst; b1 < np; b1++) {
         if (b1 === a1) continue;
         var sq2 = cs.slice(); var x = sq2.splice(a1, 1)[0]; sq2.splice(b1, 0, x);
         if (tryIt(sq2)) improved = true;
