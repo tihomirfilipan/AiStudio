@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v99</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v100</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -919,6 +919,10 @@ function planField(boundary, o) {
         for (var x2 = s; x2 <= 2 * W + 1e-6; x2 += s) {
           var c2 = { e: tip.e + drx.e * x2, n: tip.n + drx.n * x2 };
           if (!inField(c2) || fenceGrid.minDist(c2, W) < halfClear) break;
+          // the tractor runs on past the end: keep the room it needs to leave the corner
+          var rm = 0;
+          while (rm < needRoom) { var c3 = { e: c2.e + drx.e * (rm + 1), n: c2.n + drx.n * (rm + 1) }; if (!inField(c3) || fenceGrid.minDist(c3, W) < halfClear) break; rm++; }
+          if (rm < needRoom) break;
           add.push(c2);
         }
         if (endI) r = r.concat(add); else r = add.reverse().concat(r);
@@ -1466,6 +1470,25 @@ function planField(boundary, o) {
       }); });
       return best2;
     });
+    // and the rest built from where the last fence pass ends (shortest turns, with a pull to neighbouring lanes)
+    perms.forEach(function (pm) { [false, true].forEach(function (fb) {
+      var enterAtB = fb, k2;
+      for (k2 = 0; k2 + 1 < pm.length; k2++) enterAtB = nearEnd(passes[pm[k2]], !enterAtB, passes[pm[k2 + 1]]);
+      [0, 0.25, 0.5, 1, 1e6].forEach(function (wgt) {
+        var used = {}, seq = pm.slice(), eB = enterAtB, cur = pm[pm.length - 1];
+        pm.forEach(function (x) { used[x] = 1; });
+        while (seq.length < np) {
+          var leaveAtB = !eB, best = -1, bestSc = 1e18;
+          for (var j = 0; j < np; j++) {
+            if (used[j]) continue;
+            var sc = turnCost(cur, leaveAtB, j) + wgt * W * Math.abs(passes[j].lane - passes[cur].lane);
+            if (sc < bestSc) { bestSc = sc; best = j; }
+          }
+          eB = nearEnd(passes[cur], leaveAtB, passes[best]); seq.push(best); used[best] = 1; cur = best;
+        }
+        cands.push({ seq: seq, firstB: fb, score: seqCost(seq, fb), name: "uz među pa najkraći okreti" });
+      });
+    }); });
   } else nFirst = 0;
   cands.sort(function (a, b) { return a.score - b.score; });
   // local improvement (segment reversal + moving one pass) on the best candidate
