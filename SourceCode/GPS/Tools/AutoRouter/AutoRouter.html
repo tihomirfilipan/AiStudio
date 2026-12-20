@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v134</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v135</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -82,6 +82,7 @@ legend{color:var(--mut)}
   <fieldset><legend>Izvoz</legend>
    <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button><button id="exTrk">Uvratine → TrackLines.txt</button></div>
    <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="exDir">Odaberi mapu</button><span id="exDirName" style="color:#9aa3ad;font-size:12px">mapa nije odabrana (preuzimanje)</span></div>
+   <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="cfgDir" title="Mapa za postavke, npr. C:\Users\...\Documents\AgOpenGPS">Mapa postavki</button><span id="cfgName" style="color:#9aa3ad;font-size:12px">postavke samo u pregledniku</span></div>
    <div style="color:#ffb300;font-size:12px;margin-top:4px">Prije exporta zatvori polje u AgOpenGPS-u, inače ono pri zatvaranju prepiše RecPath.txt i TrackLines.txt.</div>
   </fieldset>
   <div id="info"></div>
@@ -2515,6 +2516,42 @@ if (typeof document !== "undefined") (function () {
     });
   };
   if (window.indexedDB && window.showDirectoryPicker) idb("readonly", function (s) { return s.get("root"); }).then(function (h) { if (h) useRoot(h, false); }, function () {});
+  // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
+  var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeN", "edgeMode", "edgeGap", "edgeZ1", "edgeZ2", "edgeL1", "edgeL2", "laps", "longSides", "showHead", "R", "order", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
+  var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
+  function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
+  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else el.value = c[id]; }); }
+  function cfgSave() {
+    var txt = JSON.stringify(cfgGet(), null, 1);
+    try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
+    if (cfgH) cfgH.getFileHandle(CFG_FILE, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(txt).then(function () { return w.close(); }); })
+      .then(function () { $("cfgName").textContent = "postavke: " + cfgH.name + "\\" + CFG_FILE; }, function () {});
+  }
+  function cfgLoadFile() {
+    return cfgH.getFileHandle(CFG_FILE).then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(function (txt) {
+      cfgSet(JSON.parse(txt)); $("cfgName").textContent = "postavke: " + cfgH.name + "\\" + CFG_FILE;
+    }, function () { cfgSave(); });   // no file yet: write the current settings
+  }
+  function useCfg(h, ask) {
+    cfgH = null; if (!h) return;
+    (h.queryPermission ? h.queryPermission({ mode: "readwrite" }) : Promise.resolve("granted")).then(function (st) {
+      if (st === "granted") { cfgH = h; return cfgLoadFile(); }
+      if (ask) return h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") { cfgH = h; return cfgLoadFile(); } });
+      $("cfgName").textContent = "postavke: " + h.name + " – klikni bilo gdje za pristup";
+      var once = function () { document.removeEventListener("click", once, true); if (!cfgH) useCfg(h, true); };
+      document.addEventListener("click", once, true);
+    });
+  }
+  try { cfgSet(JSON.parse(localStorage.getItem("autorouterCfg") || "null")); } catch (e) {}
+  CFG_IDS.forEach(function (id) { var el = $(id); if (el) el.addEventListener("change", function () { clearTimeout(cfgTimer); cfgTimer = setTimeout(cfgSave, 300); }); });
+  $("cfgDir").onclick = function () {
+    if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može pisati u mapu (koristi Chrome ili Edge)."); return; }
+    window.showDirectoryPicker({ id: "agopen-settings", mode: "readwrite", startIn: cfgH || "documents" }).then(function (h) {
+      idb("readwrite", function (s) { return s.put(h, "cfg"); }).catch(function () {});
+      useCfg(h, true);
+    }, function () {});
+  };
+  if (window.indexedDB && window.showDirectoryPicker) idb("readonly", function (s) { return s.get("cfg"); }).then(function (h) { if (h) useCfg(h, false); }, function () {});
   $("btnLoad").onclick = function () { $("file").click(); };
   $("file").onchange = function () { var f = this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { $("csv").value = r.result; setBoundary(parseText(r.result)); }; r.readAsText(f); };
   $("btnDemo").onclick = function () {
