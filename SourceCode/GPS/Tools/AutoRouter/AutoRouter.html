@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v130</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v131</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1144,6 +1144,36 @@ function planField(boundary, o) {
         l.lap = lap3;
       });
       return l;
+    });
+    // an end on the fence that bends round the field corner (the line follows the next side for a bit) runs straight
+    // on in the line's own direction to the fence instead (no needless bend at the ends)
+    var Lb = headWidth + 2 * W;
+    res.headLines = res.headLines.map(function (l) {
+      var lap5 = l.lap;
+      [0, 1].forEach(function (endI) {
+        var P = endI ? l.slice() : l.slice().reverse(), n5 = P.length, tip = P[n5 - 1];
+        if (n5 < 4 || fenceGrid.minDist(tip, 0.5) > 0.3) return;
+        var acc = 0, iA = -1, iB = -1;
+        var iC = -1;
+        for (var k5 = n5 - 1; k5 > 0; k5--) { acc += dist(P[k5], P[k5 - 1]); if (iA < 0 && acc >= Lb) iA = k5 - 1; if (iB < 0 && acc >= Lb + 10) iB = k5 - 1; if (acc >= Lb + 25) { iC = k5 - 1; break; } }
+        if (iA < 0 || iB < 0 || iC < 0) return;
+        var dm = dirOf(P[iB], P[iA]), hm = headOf(P[iB], P[iA]), j5 = -1;
+        if (Math.abs(angDiff(headOf(P[iC], P[iB]), hm)) > 8 * Math.PI / 180) return;   // the line is not straight before the end
+        for (k5 = iA; k5 < n5 - 1; k5++) if (dist(P[k5], P[k5 + 1]) > 1e-6 && Math.abs(angDiff(headOf(P[k5], P[k5 + 1]), hm)) > 8 * Math.PI / 180) { j5 = k5; break; }
+        if (j5 < 0) return;
+        var add = [], st5 = P[j5], last = st5, hitF = null;
+        for (var x5 = s; x5 <= 1.5 * (headWidth + W); x5 += s) {
+          var q5 = { e: st5.e + dm.e * x5, n: st5.n + dm.n * x5 };
+          if (!inField(q5)) { var a5 = last, b5 = q5; for (var it5 = 0; it5 < 30; it5++) { var m5 = { e: (a5.e + b5.e) / 2, n: (a5.n + b5.n) / 2 }; if (inField(m5)) a5 = m5; else b5 = m5; } hitF = a5; break; }
+          if (workOk(q5)) return;   // straight on would leave the headland strip (over the passes): the bend stays
+          add.push(q5); last = q5;
+        }
+        if (!hitF) return;
+        add.push(hitF);
+        P = P.slice(0, j5 + 1).concat(add);
+        l = endI ? P : P.reverse();
+      });
+      l.lap = lap5; return l;
     });
   })();
 
