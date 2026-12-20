@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v114</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v115</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -494,9 +494,34 @@ function planField(boundary, o) {
     var hdL = fenceGrid.minDist(l[Math.floor(l.length / 2)], headWidth + W), stopAt = function (q) { return !inField(q) || (workOk(q) && fenceGrid.minDist(q, 2 * W + 1) > 2 * W) || (endsOnly && endGrid.minDist(q, hdL + 1) < hdL - 0.4 * W); };
     // where the run-on leaves the field: the exact meeting point with the fence (the line ends on the fence)
     var toFence = function (pIn, pOut) { var a3 = pIn, b3 = pOut; for (var it = 0; it < 30; it++) { var m3 = { e: (a3.e + b3.e) / 2, n: (a3.n + b3.n) / 2 }; if (inField(m3)) a3 = m3; else b3 = m3; } return a3; };
-    var prev;
-    for (c = l[0], i = 0; i < 80; i++) { prev = c; c = { e: c.e + d0.e * s, n: c.n + d0.n * s }; if (stopAt(c)) { if (!inField(c)) head.unshift(toFence(prev, c)); break; } head.unshift(c); }
-    for (c = l[l.length - 1], i = 0; i < 80; i++) { prev = c; c = { e: c.e + d1.e * s, n: c.n + d1.n * s }; if (stopAt(c)) { if (!inField(c)) tail.push(toFence(prev, c)); break; } tail.push(c); }
+    // where the run-on comes too close to the end edge (an end edge bending in towards a corner) it turns along it,
+    // keeping its lap distance (at most 45 deg off its direction), so it still reaches the fence like the outer laps
+    var lapOk = function (q) { return !endsOnly || endGrid.minDist(q, hdL + 1) >= hdL - 0.15; };   // follow at the lap distance (parallel to the outer laps)
+    var runOn = function (start, d, put, near) {
+      var c = start, prev, h0 = Math.atan2(d.e, d.n), h = h0, got = [], lim = near ? Math.ceil(1.5 * (headWidth + W) / s) : 160;
+      for (var i = 0; i < lim; i++) {
+        prev = c; c = { e: prev.e + Math.sin(h) * s, n: prev.n + Math.cos(h) * s };
+        if (near && inField(c) && !lapOk(c)) {
+          var fd = null;
+          for (var da = 0.05; da <= 0.8 && !fd; da += 0.05) [1, -1].forEach(function (sg) {
+            if (fd) return; var h2 = h + sg * da; if (Math.abs(angDiff(h2, h0)) > Math.PI / 4) return;
+            var q = { e: prev.e + Math.sin(h2) * s, n: prev.n + Math.cos(h2) * s }; if (!inField(q) || lapOk(q)) fd = { h: h2, q: q };
+          });
+          if (fd) { h = fd.h; c = fd.q; }
+        }
+        if (near ? !inField(c) || (workOk(c) && fenceGrid.minDist(c, 2 * W + 1) > 2 * W) : stopAt(c)) {
+          if (!inField(c)) { got.push(toFence(prev, c)); got.forEach(put); return true; }
+          break;
+        }
+        got.push(c);
+      }
+      if (near) return false;   // the fence was not reached close by: the plain run-on instead
+      got.forEach(put); return true;
+    };
+    // first try turning along the end edge to the fence just ahead (a field corner), else the plain run-on
+    // (never along the edge into the field at a jog)
+    if (!runOn(l[0], d0, function (q) { head.unshift(q); }, true)) runOn(l[0], d0, function (q) { head.unshift(q); }, false);
+    if (!runOn(l[l.length - 1], d1, function (q) { tail.push(q); }, true)) runOn(l[l.length - 1], d1, function (q) { tail.push(q); }, false);
     var r2 = head.concat(l, tail);
     // the ends stay in the headland strip (the field end): nothing past an inner corner over the passes
     if (endsOnly) {
