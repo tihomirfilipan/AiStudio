@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v101</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v102</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1770,18 +1770,30 @@ function planField(boundary, o) {
         }
       });
     }
+    // the strips of the fence passes are worked first: the other passes switch off where they run over them
+    var fpSegs = []; res.passes.forEach(function (P) { if (P.boundary) fpSegs = fpSegs.concat(segsOf(P.pts, false)); });
+    var fpGrid = fpSegs.length ? new SegGrid(fpSegs, 5) : null, done = new Array(n4);
     for (q = 0; q < n4; q++) {
       var on = false;
       if (cand[q]) {
         var c = pos(plan[q]), h = plan[q].h, ux = Math.cos(h), uy = -Math.sin(h);   // across the bar
-        for (k = -2; k <= 2 && !on; k++) { var x = { e: c.e + ux * k * W / 4, n: c.n + uy * k * W / 4 }; if (workOk(x)) on = true; }
+        var onFp = fpGrid && fpGrid.minDist(c, 1) < 0.5, anyW = false;   // driving the fence pass itself
+        for (k = -2; k <= 2 && !on; k++) {
+          var x = { e: c.e + ux * k * W / 4, n: c.n + uy * k * W / 4 };
+          if (!workOk(x)) continue;
+          anyW = true;
+          if (fpGrid && !onFp && fpGrid.minDist(x, W) < W * 0.5 - 0.15) continue;   // already worked by the fence pass
+          on = true;
+        }
+        if (anyW && !on) done[q] = true;
       }
       plan[q].work = on; if (plan[q].mwork !== undefined) plan[q].mwork = on;
     }
-    // never off in the middle of a pass (a short gap across a headland pocket is worked through)
+    // never off in the middle of a pass (a short gap across a headland pocket is worked through; not over the fence pass strip)
     for (q = 1; q < n4; q++) {
       if (plan[q].work || !isW0[q] || !plan[q - 1].work) continue;
       var e2 = q; while (e2 < n4 && !plan[e2].work && isW0[e2]) e2++;
+      if (plan.slice(q, e2).some(function (p, i5) { return done[q + i5]; })) continue;
       if (e2 < n4 && plan[e2].work) for (k = q; k < e2; k++) { plan[k].work = true; if (plan[k].mwork !== undefined) plan[k].mwork = true; }
     }
     // no flicker: a short off gap (<= 1.5 m, driving straight on) is worked through, a short on blip (< 1 m) is dropped
@@ -1789,7 +1801,7 @@ function planField(boundary, o) {
     for (q = 1; q < n4; q++) {
       if (plan[q].work || !plan[q - 1].work) continue;
       var e3 = q, gl = 0; while (e3 < n4 && !plan[e3].work && gl <= 1.5) { gl += dist(pos(plan[e3]), pos(plan[e3 - 1])); e3++; }
-      if (e3 < n4 && plan[e3].work && gl <= 1.5 && !plan.slice(q, e3).some(function (p) { return p.rev; }) && Math.abs(angDiff(plan[q - 1].h, plan[e3].h)) < 10 * Math.PI / 180) for (k = q; k < e3; k++) setW(k, true);
+      if (e3 < n4 && plan[e3].work && gl <= 1.5 && !done.slice(q, e3).some(Boolean) && !plan.slice(q, e3).some(function (p) { return p.rev; }) && Math.abs(angDiff(plan[q - 1].h, plan[e3].h)) < 10 * Math.PI / 180) for (k = q; k < e3; k++) setW(k, true);
     }
     for (q = 0; q < n4; q++) {
       if (!plan[q].work || (q > 0 && plan[q - 1].work)) continue;
