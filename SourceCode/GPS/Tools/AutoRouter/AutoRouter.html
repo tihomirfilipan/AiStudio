@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v105</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v106</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -461,26 +461,48 @@ function planField(boundary, o) {
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
   for (var hk = 0; hk < laps; hk++) {
-    var hd = W * (hk + 0.5), cur = null, lastIx = -99, grid = endsOnly ? endGrid : fenceGrid;
-    for (i = 0; i < n; i++) {
-      if (endsOnly && !isEnd[i]) { cur = null; continue; }
-      var dr = dirOf(fence[(i - 1 + n) % n], fence[(i + 1) % n]);
-      var hp = { e: fence[i].e - dr.n * hd, n: fence[i].n + dr.e * hd };
-      if (!pointInPoly(fence, hp) || grid.minDist(hp, hd + 1) < hd * 0.97) { cur = null; continue; }
-      if (!cur) { cur = []; res.headLines.push(cur); }
-      cur.push(hp);
+    // exact offset of the fence (steady distance, also round the bends), kept where it lies along an end part
+    var hd = W * (hk + 0.5), cur = null, offL = resample(offsetClosedExact(simplifyClosed(fence, 0.02), hd), s, true), nO = offL.length, keep = new Array(nO), st0 = -1;
+    for (i = 0; i < nO; i++) {
+      var hp = offL[i];
+      keep[i] = pointInPoly(fence, hp) && fenceGrid.minDist(hp, hd + 1) >= hd * 0.97 && (!endsOnly || endGrid.minDist(hp, hd + 1) <= hd + 0.15);
+      if (!keep[i] && st0 < 0) st0 = i;
     }
+    // a short side between two end parts (a jog in the fence): the line follows it instead of breaking there
+    if (endsOnly && st0 >= 0) {
+      var okP = function (q) { return pointInPoly(fence, q) && fenceGrid.minDist(q, hd + 1) >= hd * 0.97; };
+      for (var g0 = 0; g0 < nO; g0++) {
+        var ia0 = (st0 + g0) % nO; if (keep[ia0] || !keep[(ia0 - 1 + nO) % nO]) continue;
+        var g1 = 0, gl0 = 0; while (g1 < nO && !keep[(ia0 + g1) % nO]) { gl0 += s; g1++; }
+        if (g1 < nO && gl0 <= Math.max(2 * headWidth, 15)) {
+          var allOk = true; for (var g2 = 0; g2 < g1 && allOk; g2++) allOk = okP(offL[(ia0 + g2) % nO]);
+          if (allOk) for (g2 = 0; g2 < g1; g2++) keep[(ia0 + g2) % nO] = true;
+        }
+      }
+      st0 = -1; for (i = 0; i < nO; i++) if (!keep[i]) { st0 = i; break; }
+    }
+    if (st0 < 0) { res.headLines.push(offL.slice()); continue; }
+    for (var k6 = 1; k6 <= nO; k6++) { var i6 = (st0 + k6) % nO; if (!keep[i6]) { cur = null; continue; } if (!cur) { cur = []; res.headLines.push(cur); } cur.push(offL[i6]); }
   }
   // keep the lap lines R+ away from the corners, so the vehicle can turn round at their ends without leaving the field
   res.headLines = res.headLines.filter(function (l) { return l.length > 2; }).map(function (l) {
     // run the line straight on at both ends, to the boundary
     var k = Math.min(l.length - 1, Math.max(1, Math.floor(4 / s))), d0 = dirOf(l[k], l[0]), d1 = dirOf(l[l.length - 1 - k], l[l.length - 1]), head = [], tail = [], c;
     // ... but not across the worked area (at a concave corner the straight run-on would cross the whole field)
-    var inWork = function (q, w) { return w + (workOk(q) ? s : 0); }, wk;
-    for (c = l[0], i = 0, wk = 0; i < 80; i++) { c = { e: c.e + d0.e * s, n: c.n + d0.n * s }; if (!inField(c) || (wk = inWork(c, wk)) > W) break; head.unshift(c); }
-    for (c = l[l.length - 1], i = 0, wk = 0; i < 80; i++) { c = { e: c.e + d1.e * s, n: c.n + d1.n * s }; if (!inField(c) || (wk = inWork(c, wk)) > W) break; tail.push(c); }
-    return head.concat(l, tail);
-  });
+    // ... and not out of its own lap: it stops where it would come closer to the fence than its lap (across the other
+    // laps) or where it reaches the work area (no stubs sticking out over the passes)
+    var hdL = fenceGrid.minDist(l[Math.floor(l.length / 2)], headWidth + W), stopAt = function (q) { return !inField(q) || workOk(q) || fenceGrid.minDist(q, W) < W * 0.5 + (+o.clear || 0) || (endsOnly && endGrid.minDist(q, hdL + 1) < hdL - 0.4 * W); };
+    for (c = l[0], i = 0; i < 80; i++) { c = { e: c.e + d0.e * s, n: c.n + d0.n * s }; if (stopAt(c)) break; head.unshift(c); }
+    for (c = l[l.length - 1], i = 0; i < 80; i++) { c = { e: c.e + d1.e * s, n: c.n + d1.n * s }; if (stopAt(c)) break; tail.push(c); }
+    var r2 = head.concat(l, tail);
+    // the ends stay in the headland strip (the field end): nothing past an inner corner over the passes
+    if (endsOnly) {
+      var inStrip = function (q) { return endGrid.minDistStrip(q, headWidth + 1) < headWidth + 0.01 || fenceGrid.minDist(q, W) < W; };
+      while (r2.length > 1 && !inStrip(r2[0])) r2.shift();
+      while (r2.length > 1 && !inStrip(r2[r2.length - 1])) r2.pop();
+    }
+    return r2;
+  }).filter(function (l) { return openLength(l) >= Math.max(2 * W, 5); });   // crumbs of a line at a bend are no guide
 
   // lanes (every lane is the previous one offset by W)
   // edge compression: the gaps of the first edgeN lanes are narrower by edgeSq of W, the lanes beyond them stay exactly W apart.
