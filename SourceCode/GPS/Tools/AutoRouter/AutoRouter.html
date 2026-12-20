@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v98</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v99</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -168,6 +168,29 @@ function mergeShortCorners(V, Rf) {
     }
   }
   return V;
+}
+// exact inward offset of a closed polygon by D: sides moved in, meeting at mitre points where the side pairs bend
+// inward, joined by an arc of radius D round the vertex where they bend outward (the line keeps D from the fence)
+function offsetClosedExact(V, D, inPoly) {
+  var n = V.length, out = [], area = 0, i;
+  for (i = 0; i < n; i++) { var a0 = V[i], b0 = V[(i + 1) % n]; area += a0.e * b0.n - b0.e * a0.n; }
+  var sg = area > 0 ? 1 : -1;   // ccw: the inside is on the left
+  function nrm(a, b) { var d = dirOf(a, b); return { e: -d.n * sg, n: d.e * sg }; }
+  for (i = 0; i < n; i++) {
+    var P0 = V[(i - 1 + n) % n], P1 = V[i], P2 = V[(i + 1) % n], n1 = nrm(P0, P1), n2 = nrm(P1, P2);
+    var d1 = dirOf(P0, P1), d2 = dirOf(P1, P2), cr = (d1.e * d2.n - d1.n * d2.e) * sg;
+    if (cr > 1e-4) {   // convex corner of the field: the moved sides meet at a mitre
+      var A = { e: P0.e + n1.e * D, n: P0.n + n1.n * D }, B = { e: P1.e + n2.e * D, n: P1.n + n2.n * D };
+      var den = d1.e * d2.n - d1.n * d2.e, t2 = ((B.e - A.e) * d2.n - (B.n - A.n) * d2.e) / den;
+      out.push({ e: A.e + d1.e * t2, n: A.n + d1.n * t2 });
+    } else if (cr < -1e-4) {   // concave corner: arc round the fence vertex
+      var a1 = Math.atan2(n1.n, n1.e), a2 = Math.atan2(n2.n, n2.e), da = a2 - a1;
+      while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      var k = Math.max(1, Math.ceil(Math.abs(da) * D / 0.5));
+      for (var j = 0; j <= k; j++) { var aa = a1 + da * j / k; out.push({ e: P1.e + D * Math.cos(aa), n: P1.n + D * Math.sin(aa) }); }
+    } else out.push({ e: P1.e + n2.e * D, n: P1.n + n2.n * D });
+  }
+  return out;
 }
 // rounds every corner of a closed polyline with an arc of radius Rf (smaller where the sides are too short)
 function filletClosed(V, Rf) {
@@ -408,7 +431,8 @@ function planField(boundary, o) {
       if (v) { if (runStart < 0) runStart = c; }
       if ((!v || c === n) && runStart >= 0) {
         var len = c - runStart + (v ? 1 : 0);
-        if (len < minRun) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        // a short end (a small notch, shorter than the headland is wide) needs no headland of its own: it is a side
+        if (len < (pass === 1 ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
         runStart = -1;
       }
     }
@@ -854,13 +878,15 @@ function planField(boundary, o) {
   // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
   // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
   if (endsOnly && o.extra && !res.wedge) (function () {
-    var D = W * 0.5 + (+o.clear || 0), src = resample(fence, s, true), N = src.length, line = new Array(N), q, k;
+    var D = W * 0.5 + (+o.clear || 0), q, k;
+    // the line at a steady D from the fence (exact offset; only the corners too sharp to drive are rounded)
+    var exact = offsetClosedExact(simplifyClosed(fence, 0.1), D);
+    var src = resample(filletClosed(mergeShortCorners(simplifyClosed(resample(exact, 0.5, true), 0.1), R), R), s, true), N = src.length, line = new Array(N);
     var psegs = []; passes.forEach(function (P) { for (var i2 = 1; i2 < P.pts.length; i2++) psegs.push([P.pts[i2 - 1], P.pts[i2]]); });
     var pg = new SegGrid(psegs, 5);
     for (q = 0; q < N; q++) {
-      var dr = dirOf(src[(q - 2 + N) % N], src[(q + 2) % N]), hp = { e: src[q].e - dr.n * D, n: src[q].n + dr.e * D };
-      if (!inField(hp)) hp = { e: src[q].e + dr.n * D, n: src[q].n - dr.e * D };
-      line[q] = inField(hp) && fenceGrid.minDist(hp, D + 1) >= D * 0.95 && endGrid.minDistStrip(hp, headWidth + 1) >= headWidth - 0.01 ? hp : null;
+      var hp = src[q];
+      line[q] = inField(hp) && fenceGrid.minDist(hp, D + 1) >= D * 0.9 && endGrid.minDistStrip(hp, headWidth + 1) >= headWidth - 0.01 ? hp : null;
     }
     var st = -1; for (q = 0; q < N; q++) if (!line[q]) { st = q; break; }
     if (st < 0) return;
@@ -886,7 +912,18 @@ function planField(boundary, o) {
         }
       }
       if (bare < 15 || bare < 0.4 * openLength(r)) return;   // the passes already reach the fence here (m2; a few small gaps are not worth a pass)
-      var pts = smoothOpen(resample(r, s, false), 5, 2);
+      // run on along the fence into the headland at both ends (the bar reaches the corner between it and the passes;
+      // the section switching stops the work at the headland edge)
+      [0, 1].forEach(function (endI) {
+        var j0 = endI ? r.length - 1 : 0, j1 = endI ? Math.max(0, r.length - 4) : Math.min(r.length - 1, 3), drx = dirOf(r[j1], r[j0]), tip = r[j0], add = [];
+        for (var x2 = s; x2 <= 2 * W + 1e-6; x2 += s) {
+          var c2 = { e: tip.e + drx.e * x2, n: tip.n + drx.n * x2 };
+          if (!inField(c2) || fenceGrid.minDist(c2, W) < halfClear) break;
+          add.push(c2);
+        }
+        if (endI) r = r.concat(add); else r = add.reverse().concat(r);
+      });
+      var pts = resample(r, s, false);
       // lane: outside the outermost lane that comes close to it (the passes it borders)
       var lanes = passes.map(function (P) { return P.lane; }).sort(function (x, y) { return x - y; }), med = lanes[lanes.length >> 1];
       var near = passes.filter(function (P) { for (var i3 = 0; i3 < P.pts.length; i3 += 3) if (pg.minDist(P.pts[i3], 1) < 1e17 && bpNear(P.pts[i3])) return true; return false; });
