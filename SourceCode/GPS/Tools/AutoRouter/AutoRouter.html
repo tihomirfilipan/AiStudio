@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v90</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v91</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -132,19 +132,20 @@ function pointInPoly(poly, p) {
   return inside;
 }
 // grid of segments for fast nearest distance
+function gridKey(x, y) { return (x + 32768) * 65536 + (y + 32768); }   // numeric key: much faster than a string
 function SegGrid(segs, cell) {
-  this.cell = cell; this.segs = segs; this.map = {};
+  this.cell = cell; this.segs = segs; this.map = new Map();
   for (var i = 0; i < segs.length; i++) {
     var a = segs[i][0], b = segs[i][1];
     var x0 = Math.floor(Math.min(a.e, b.e) / cell), x1 = Math.floor(Math.max(a.e, b.e) / cell);
     var y0 = Math.floor(Math.min(a.n, b.n) / cell), y1 = Math.floor(Math.max(a.n, b.n) / cell);
-    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) { var k = x + "," + y; (this.map[k] || (this.map[k] = [])).push(i); }
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) { var k = gridKey(x, y), l0 = this.map.get(k); if (!l0) this.map.set(k, l0 = []); l0.push(i); }
   }
 }
 SegGrid.prototype.minDist = function (p, radius) {
   var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
   for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map[x + "," + y]; if (!l) continue;
+    var l = this.map.get(gridKey(x, y)); if (!l) continue;
     for (var q = 0; q < l.length; q++) {
       var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
       var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -158,7 +159,7 @@ SegGrid.prototype.minDist = function (p, radius) {
 SegGrid.prototype.minDistStrip = function (p, radius) {
   var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
   for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map[x + "," + y]; if (!l) continue;
+    var l = this.map.get(gridKey(x, y)); if (!l) continue;
     for (var q = 0; q < l.length; q++) {
       var sg = this.segs[l[q]], a = sg[0], b = sg[1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
       var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0;
@@ -175,7 +176,7 @@ SegGrid.prototype.minDistStrip = function (p, radius) {
 SegGrid.prototype.nearest = function (p, radius) {   // distance + side (1 left/inside, -1 right, 0 unknown)
   var best = 1e18, side = 0, r = Math.max(1, Math.ceil(radius / this.cell)), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
   for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map[x + "," + y]; if (!l) continue;
+    var l = this.map.get(gridKey(x, y)); if (!l) continue;
     for (var q = 0; q < l.length; q++) {
       var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
       var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -821,11 +822,11 @@ function planField(boundary, o) {
   res.passes = passes;
 
   // ---------- turn helpers ----------
-  var clr = Math.max(0, W * 0.5 - 0.3), inCache = {};
+  var clr = Math.max(0, W * 0.5 - 0.3), inCache = {}, clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
   function clearOk(p) {   // point is inside the field and at least clr away from the fence
-    var nd = fenceGrid.nearest(p, clr + 1);
+    var nd = clearGrid.nearest(p, clr + 1);
     if (nd.d < clr) return false;
-    if (nd.side !== 0 && nd.d < fenceGrid.cell) return nd.side > 0;   // side of the nearest segment decides
+    if (nd.side !== 0 && nd.d < clearGrid.cell) return nd.side > 0;   // side of the nearest segment decides
     var key = Math.round(p.e * 2) + "," + Math.round(p.n * 2), v = inCache[key];   // far from the fence: cached test
     if (v === undefined) v = inCache[key] = inField(p);
     return v;
@@ -1172,7 +1173,8 @@ function planField(boundary, o) {
   function turnCost(i, aB, j) {   // cheap turn cost: length + penalties for loops / leaving the field
     var key = (i * 2 + (aB ? 1 : 0)) * np + j, v = costCache[key];
     if (v >= 0) return v;
-    var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, false);
+    // the real turn (as built later): a rough one misjudges U-turns near the fence and favours three point turns
+    var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, true);
     v = t ? t.cost : 1e5;   // driving across worked passes costs 20 per metre
     if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
     return costCache[key] = v;
@@ -1237,7 +1239,9 @@ function planField(boundary, o) {
     for (var a1 = 0; a1 < np; a1++) for (var b1 = 0; b1 < np; b1++) {
       if (passes[b1].lane - passes[a1].lane !== 1 || !!passes[a1].fam2 !== !!passes[b1].fam2) continue;
       var ov = Math.min(iv[a1][1], iv[b1][1]) - Math.max(iv[a1][0], iv[b1][0]);
-      if (ov > Math.min(10, 0.5 * Math.min(iv[a1][1] - iv[a1][0], iv[b1][1] - iv[b1][0]))) { links.push([a1, b1]); up[a1]++; dn[b1]++; }
+      // ... and both their ends lie close together (a short lobe beside a long pass is a part of its own)
+      var PA = passes[a1], PB = passes[b1], endD = Math.min(Math.max(dist(PA.a, PB.a), dist(PA.b, PB.b)), Math.max(dist(PA.a, PB.b), dist(PA.b, PB.a)));
+      if (ov > Math.min(10, 0.5 * Math.min(iv[a1][1] - iv[a1][0], iv[b1][1] - iv[b1][0])) && endD < Math.max(5 * W, 15)) { links.push([a1, b1]); up[a1]++; dn[b1]++; }
     }
     links.forEach(function (l) { if (up[l[0]] === 1 && dn[l[1]] === 1) par[find(l[0])] = find(l[1]); });
     var byRoot = {};
