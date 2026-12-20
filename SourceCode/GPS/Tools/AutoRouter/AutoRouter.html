@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v91</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v92</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -798,6 +798,61 @@ function planField(boundary, o) {
       break;
     }
   }
+  // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
+  // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
+  if (endsOnly && o.extra && !res.wedge) (function () {
+    var D = W * 0.5 + (+o.clear || 0), src = resample(fence, s, true), N = src.length, line = new Array(N), q, k;
+    var psegs = []; passes.forEach(function (P) { for (var i2 = 1; i2 < P.pts.length; i2++) psegs.push([P.pts[i2 - 1], P.pts[i2]]); });
+    var pg = new SegGrid(psegs, 5);
+    for (q = 0; q < N; q++) {
+      var dr = dirOf(src[(q - 2 + N) % N], src[(q + 2) % N]), hp = { e: src[q].e - dr.n * D, n: src[q].n + dr.e * D };
+      if (!inField(hp)) hp = { e: src[q].e + dr.n * D, n: src[q].n - dr.e * D };
+      line[q] = inField(hp) && fenceGrid.minDist(hp, D + 1) >= D * 0.95 && endGrid.minDistStrip(hp, headWidth + 1) >= headWidth - 0.01 ? hp : null;
+    }
+    var st = -1; for (q = 0; q < N; q++) if (!line[q]) { st = q; break; }
+    if (st < 0) return;
+    var runs = [], cur = null;
+    for (k = 1; k <= N; k++) { var p = line[(st + k) % N]; if (p) { if (!cur) { cur = []; runs.push(cur); } cur.push(p); } else cur = null; }
+    // runs split by a short gap (a corner) are one fence pass
+    if (runs.length > 1 && line[st] === null) {
+      var j2 = [runs[0]];
+      for (k = 1; k < runs.length; k++) { var pr = j2[j2.length - 1]; if (dist(pr[pr.length - 1], runs[k][0]) <= 3 * W) j2[j2.length - 1] = pr.concat(runs[k]); else j2.push(runs[k]); }
+      var lr = j2[j2.length - 1]; if (j2.length > 1 && dist(lr[lr.length - 1], j2[0][0]) <= 3 * W) { j2[0] = lr.concat(j2[0]); j2.pop(); }
+      runs = j2;
+    }
+    var added = [];
+    runs.forEach(function (r) {
+      if (openLength(r) < Math.max(4 * W, 20)) return;
+      // bare ground in the strip this pass would cover (across its width, inside the field, not reached by a pass)
+      var bare = 0;
+      for (var i2 = 1; i2 < r.length; i2++) {
+        var dd = dirOf(r[i2 - 1], r[i2]), ds = dist(r[i2 - 1], r[i2]);
+        for (var o2 = -2; o2 <= 2; o2++) {
+          var x = { e: r[i2].e - dd.n * o2 * W / 5, n: r[i2].n + dd.e * o2 * W / 5 };
+          if (inField(x) && pg.minDist(x, W) > W * 0.5) bare += ds * W / 5;
+        }
+      }
+      if (bare < 15 || bare < 0.4 * openLength(r)) return;   // the passes already reach the fence here (m2; a few small gaps are not worth a pass)
+      var pts = smoothOpen(resample(r, s, false), 5, 2);
+      // lane: outside the outermost lane that comes close to it (the passes it borders)
+      var lanes = passes.map(function (P) { return P.lane; }).sort(function (x, y) { return x - y; }), med = lanes[lanes.length >> 1];
+      var near = passes.filter(function (P) { for (var i3 = 0; i3 < P.pts.length; i3 += 3) if (pg.minDist(P.pts[i3], 1) < 1e17 && bpNear(P.pts[i3])) return true; return false; });
+      function bpNear(x) { for (var i3 = 0; i3 < pts.length; i3 += 2) if (dist(x, pts[i3]) < 2 * W) return true; return false; }
+      var nl = near.map(function (P) { return P.lane; }), up = nl.length && Math.max.apply(null, nl) >= med;
+      var bp = { lane: !nl.length ? 0 : up ? Math.max.apply(null, nl) + 1 : Math.min.apply(null, nl) - 1, pts: pts, extra: true, boundary: true };
+      added.push(bp);
+    });
+    if (!added.length) return;
+    // short passes lying (almost) all inside the new fence pass are dropped
+    var bg = new SegGrid([].concat.apply([], added.map(function (bp) { return segsOf(bp.pts, false); })), 5);
+    passes.forEach(function (P, i2) { P._hl = [hlDone[i2 + "_0"], hlDone[i2 + "_1"]]; });   // keep the exact-end flags with their pass
+    passes = passes.filter(function (P) { var c = 0; P.pts.forEach(function (x) { if (bg.minDist(x, W) < W * 0.6) c++; }); return c < 0.7 * P.pts.length; });
+    passes = passes.concat(added);
+    // in lane order (the order patterns walk the passes by index): a fence pass goes beside the lanes it borders
+    passes = passes.map(function (P, i3) { return [P, i3]; }).sort(function (x, y) { return x[0].lane - y[0].lane || x[1] - y[1]; }).map(function (x) { return x[0]; });
+    Object.keys(hlDone).forEach(function (kk) { delete hlDone[kk]; });
+    passes.forEach(function (P, i2) { P.label = String(i2 + 1); if (P._hl) { if (P._hl[0]) hlDone[i2 + "_0"] = true; if (P._hl[1]) hlDone[i2 + "_1"] = true; delete P._hl; } });
+  })();
   // the work edge of the headland is slanted against the passes: let every pass run on a little (into the headland),
   // so the implement corner covers the triangle that would stay unworked at its end
   var endExt = Math.ceil(endOver / s);
