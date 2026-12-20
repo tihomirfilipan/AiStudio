@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v116</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v117</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -460,7 +460,25 @@ function planField(boundary, o) {
   res.workOk = workOk; res.endsOnly = endsOnly; res.isEnd = isEnd;
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
+  var lap0 = null;   // the pieces of the first lap line (ends only): the further laps are offsets of it
   for (var hk = 0; hk < laps; hk++) {
+    if (endsOnly && hk > 0 && lap0) {
+      // the further laps follow the first line at k widths (not the fence: its other parts would bend them apart)
+      var hdK = W * (hk + 0.5);
+      lap0.forEach(function (pc) {
+        var mid = pc[Math.floor(pc.length / 2)], plus = offsetOpen(pc, W, s), sg0 = 1;
+        if (plus.length) { var mp = plus[Math.floor(plus.length / 2)]; sg0 = fenceGrid.minDist(mp, hdK + W) > fenceGrid.minDist(mid, hdK + W) ? 1 : -1; }
+        var ofs = offsetOpen(pc, sg0 * hk * W, s), cur2 = null;
+        for (var oi = 0; oi < ofs.length; oi++) {
+          var q = ofs[oi], ok2 = pointInPoly(fence, q) && fenceGrid.minDist(q, 1) >= 0.3;
+          if (!ok2) { cur2 = null; continue; }
+          if (!cur2) { cur2 = []; res.headLines.push(cur2); }
+          cur2.push(q);
+        }
+      });
+      continue;
+    }
+    var hl0 = res.headLines.length;
     // exact offset of the fence (steady distance, also round the bends), kept where it lies along an end part
     var hd = W * (hk + 0.5), cur = null, offL = resample(offsetClosedExact(simplifyClosed(fence, 0.02), hd), s, true), nO = offL.length, keep = new Array(nO), st0 = -1;
     for (i = 0; i < nO; i++) {
@@ -483,6 +501,7 @@ function planField(boundary, o) {
     }
     if (st0 < 0) { res.headLines.push(offL.slice()); continue; }
     for (var k6 = 1; k6 <= nO; k6++) { var i6 = (st0 + k6) % nO; if (!keep[i6]) { cur = null; continue; } if (!cur) { cur = []; res.headLines.push(cur); } cur.push(offL[i6]); }
+    if (hk === 0) lap0 = res.headLines.slice(hl0).filter(function (l) { return l.length > 2; });
   }
   // keep the lap lines R+ away from the corners, so the vehicle can turn round at their ends without leaving the field
   res.headLines = res.headLines.filter(function (l) { return l.length > 2; }).map(function (l) {
