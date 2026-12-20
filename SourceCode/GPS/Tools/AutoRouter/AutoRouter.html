@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v109</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v110</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1012,6 +1012,40 @@ function planField(boundary, o) {
   });
   passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
   res.passes = passes;
+  // a headland line ending inside the field (an inner corner) runs on straight to the first pass it meets
+  (function () {
+    var psg = []; passes.forEach(function (P) { for (var i7 = 1; i7 < P.pts.length; i7++) psg.push([P.pts[i7 - 1], P.pts[i7]]); });
+    var pgr = new SegGrid(psg, 5);
+    function hit(p0, p1) {   // first crossing of the segment p0-p1 with a pass
+      var best = null, bt = 2;
+      pgr.segs.forEach(function (sg) {
+        var r1 = { e: p1.e - p0.e, n: p1.n - p0.n }, r2 = { e: sg[1].e - sg[0].e, n: sg[1].n - sg[0].n }, den = r1.e * r2.n - r1.n * r2.e;
+        if (Math.abs(den) < 1e-9) return;
+        var qe = sg[0].e - p0.e, qn = sg[0].n - p0.n, t1 = (qe * r2.n - qn * r2.e) / den, u1 = (qe * r1.n - qn * r1.e) / den;
+        if (t1 >= 0 && t1 <= 1 && u1 >= 0 && u1 <= 1 && t1 < bt) { bt = t1; best = { e: p0.e + r1.e * t1, n: p0.n + r1.n * t1 }; }
+      });
+      return best;
+    }
+    res.headLines = res.headLines.map(function (l) {
+      [0, 1].forEach(function (endI) {
+        var L3 = l.length, tip = endI ? l[L3 - 1] : l[0];
+        if (fenceGrid.minDist(tip, 0.5) < 0.05 || L3 < 3) return;   // already on the fence
+        if (pgr.minDist(tip, 0.3) < 0.2) return;   // already on a pass
+        // a bent end (the line rounding the inner corner) is cut back to where it still runs straight
+        var bend = function () { var L4 = l.length; if (L4 < 12) return false; var a4 = endI ? l[L4 - 1] : l[0], b4 = endI ? l[L4 - 3] : l[2], c4 = endI ? l[L4 - 8] : l[7], d4 = endI ? l[L4 - 11] : l[10]; return Math.abs(angDiff(headOf(b4, a4), headOf(d4, c4))) > 15 * Math.PI / 180; };
+        var g4 = 0; while (bend() && g4++ < 20) { if (endI) l.pop(); else l.shift(); }
+        L3 = l.length; tip = endI ? l[L3 - 1] : l[0];
+        var k3 = Math.min(L3 - 1, Math.max(1, Math.floor(4 / s))), ref = endI ? l[L3 - 1 - k3] : l[k3], dr = dirOf(ref, tip);
+        var far = { e: tip.e + dr.e * 15, n: tip.n + dr.n * 15 }, h = hit(tip, far);
+        if (!h) return;
+        var add = [], d3 = dist(tip, h);
+        for (var x3 = s; x3 < d3; x3 += s) { var q3 = { e: tip.e + dr.e * x3, n: tip.n + dr.n * x3 }; if (!inField(q3)) return; add.push(q3); }
+        add.push(h);
+        if (endI) l = l.concat(add); else l = add.reverse().concat(l);
+      });
+      return l;
+    });
+  })();
 
   // ---------- turn helpers ----------
   var clr = Math.max(0, W * 0.5 - 0.3), inCache = {}, clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
