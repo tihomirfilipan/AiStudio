@@ -1040,8 +1040,8 @@ namespace AgOpenGPS
 
         /// <summary>Adds the first pass line as a new curve track (not activated).</summary>
         /// <summary>
-        /// After the recorded path of a plan is finished: the nearer of the headland tracks
-        /// (uvratina1 / uvratina2) becomes the active guidance line.
+        /// After the recorded path of a plan is finished: the nearest of the headland tracks
+        /// (uvratina1, uvratina2, ... also from the AutoRouter export) becomes the active guidance line.
         /// </summary>
         public void SwitchToNearestHeadlandTrack()
         {
@@ -1050,7 +1050,7 @@ namespace AgOpenGPS
             for (int i = 0; i < trk.gArr.Count; i++)
             {
                 CTrk t = trk.gArr[i];
-                if (t.name != "uvratina1" && t.name != "uvratina2") continue;
+                if (!IsHeadlandTrackName(t.name)) continue;
                 foreach (vec3 p in t.curvePts)
                 {
                     double d = glm.Distance(p.easting, p.northing, pivotAxlePos.easting, pivotAxlePos.northing);
@@ -1078,25 +1078,37 @@ namespace AgOpenGPS
             return best;
         }
 
+        // headland tracks: "uvratina" followed by a number (uvratina1, uvratina2, uvratina3 ...)
+        private static bool IsHeadlandTrackName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || !name.StartsWith("uvratina", StringComparison.Ordinal) || name.Length == 8) return false;
+            for (int i = 8; i < name.Length; i++) if (!char.IsDigit(name[i])) return false;
+            return true;
+        }
+
         /// <summary>
-        /// Guidance on uvratina1 or uvratina2: when the vehicle comes to the other headland (much
-        /// nearer to its track than to the active one), that track becomes the active one.
+        /// Guidance on a headland track (uvratinaN): when the vehicle comes to another headland (much
+        /// nearer to its track than to the active one), the nearest such track becomes the active one.
         /// Checked once a second.
         /// </summary>
         private void AutoSwitchHeadlandTrack()
         {
             if (recPath.isDrivingRecordedPath) return;
             if (trk.idx < 0 || trk.idx >= trk.gArr.Count) return;
-            string cur = trk.gArr[trk.idx].name;
-            if (cur != "uvratina1" && cur != "uvratina2") return;
+            if (!IsHeadlandTrackName(trk.gArr[trk.idx].name)) return;
             if ((DateTime.Now - lastHeadlandSwitchCheck).TotalSeconds < 1.0) return;
             lastHeadlandSwitchCheck = DateTime.Now;
 
-            string otherName = cur == "uvratina1" ? "uvratina2" : "uvratina1";
-            int other = trk.gArr.FindIndex(t => t.name == otherName);
+            int other = -1;
+            double dOther = double.MaxValue;
+            for (int i = 0; i < trk.gArr.Count; i++)
+            {
+                if (i == trk.idx || !IsHeadlandTrackName(trk.gArr[i].name)) continue;
+                double d = DistanceToTrack(trk.gArr[i]);
+                if (d < dOther) { dOther = d; other = i; }
+            }
             if (other < 0) return;
             double dCur = DistanceToTrack(trk.gArr[trk.idx]);
-            double dOther = DistanceToTrack(trk.gArr[other]);
             double w = Math.Max(1.0, tool.width);
             // clearly at the other headland: near its track, well away from the active one
             if (dOther < 3.0 * w && dCur > dOther + 4.0 * w)
@@ -1107,7 +1119,7 @@ namespace AgOpenGPS
                 ABLine.isABValid = false;
                 yt.ResetYouTurn();
                 PanelUpdateRightAndBottom();
-                Log.EventWriter("Auto field plan: headland reached, guidance on " + otherName);
+                Log.EventWriter("Auto field plan: headland reached, guidance on " + trk.gArr[other].name);
             }
         }
 

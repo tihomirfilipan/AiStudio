@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v129</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v130</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2488,13 +2488,15 @@ if (typeof document !== "undefined") (function () {
     dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
   };
   // headland lines as AgOpenGPS curve tracks (TrackLines.txt, mode 4 = Curve), driven by hand on guidance. In a chosen
-  // folder the tracks already there are kept (earlier "AR Uvratina" tracks are replaced)
+  // folder the tracks already there are kept (earlier headland tracks uvratinaN are replaced)
   function trackBlocks() {
-    return (res.headLines || []).map(function (l, i) {
+    // only the first lap line of each field end: AgOpenGPS moves a curve track by the tool width itself (the further
+    // laps), and after the recorded path it switches to the nearest track named uvratina1, uvratina2, ...
+    return (res.headLines || []).filter(function (l) { return !l.lap; }).map(function (l, i) {
       var pts = resample(l, 1.0, false); if (pts.length < 3) return "";
       var hs = pts.map(function (p, k) { return headOf(pts[Math.max(0, k - 1)], pts[Math.min(pts.length - 1, k + 1)]); });
       var a = pts[0], b = pts[pts.length - 1], hAB = headOf(a, b);
-      return ["AR Uvratina " + (i + 1) + " (krug " + ((l.lap || 0) + 1) + ")", hAB.toFixed(5), a.e.toFixed(3) + "," + a.n.toFixed(3), b.e.toFixed(3) + "," + b.n.toFixed(3), "0", "4", "True", String(pts.length)]
+      return ["uvratina" + (i + 1), hAB.toFixed(5), a.e.toFixed(3) + "," + a.n.toFixed(3), b.e.toFixed(3) + "," + b.n.toFixed(3), "0", "4", "True", String(pts.length)]
         .concat(pts.map(function (p, k) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + hs[k].toFixed(5); })).join("\r\n") + "\r\n";
     }).join("");
   }
@@ -2504,7 +2506,7 @@ if (typeof document !== "undefined") (function () {
       if (!L[i].trim()) { i++; continue; }
       var n = parseInt(L[i + 7], 10); if (isNaN(n)) break;
       var len = 8 + n + (twol ? 2 : 0), blk = L.slice(i, i + len);
-      if (!/^AR Uvratina/.test(L[i].trim())) out += blk.slice(0, 8 + n).join("\r\n") + "\r\n";
+      if (!/^(AR Uvratina|uvratina\d+$)/.test(L[i].trim())) out += blk.slice(0, 8 + n).join("\r\n") + "\r\n";
       i += len;
     }
     return out;
