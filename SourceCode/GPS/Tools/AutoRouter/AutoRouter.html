@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v120</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v121</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1952,8 +1952,10 @@ function planField(boundary, o) {
         return !endsOnly || endGrid.minDistStrip(p, headWidth + 1) >= headWidth - 0.01;   // not in the headland
       };
       var cellBare = function (x) { var ix = Math.floor((x.e - minE) / cs), iy = Math.floor((x.n - minN) / cs); return ix >= 0 && iy >= 0 && ix < nx && iy < ny && !cov[iy * nx + ix]; };
+      // the implement is switched on only where the whole bar is inside the fence (it never works over it)
+      var barIn = function (i6) { var ux6 = Math.cos(hd[i6]), uy6 = -Math.sin(hd[i6]), p6 = dense[i6]; return inField({ e: p6.e + ux6 * hw, n: p6.n + uy6 * hw }) && inField({ e: p6.e - ux6 * hw, n: p6.n - uy6 * hw }); };
       for (var i5 = 0; i5 < nD; i5++) {
-        if (dense[i5].work || dense[i5].rev) continue;
+        if (dense[i5].work || dense[i5].rev || !barIn(i5)) continue;
         var ux5 = Math.cos(hd[i5]), uy5 = -Math.sin(hd[i5]), nb = 0;
         for (var w5 = -hw; w5 <= hw + 1e-6; w5 += 0.25) { var x5 = { e: dense[i5].e + ux5 * w5, n: dense[i5].n + uy5 * w5 }; if (cellBare(x5) && edgeNeed(x5)) nb++; }
         if (nb >= 1) dense[i5].edgeFill = true;
@@ -1961,7 +1963,7 @@ function planField(boundary, o) {
       // whole stretches only (>= 2 m), the bar on from the first to the last point over the bare strip
       for (i5 = 0; i5 < nD; i5++) {
         if (!dense[i5].edgeFill) continue;
-        var e5 = i5, l5 = 0; while (e5 + 1 < nD && (dense[e5 + 1].edgeFill || (!dense[e5 + 1].work && !dense[e5 + 1].rev && e5 + 4 < nD && dense[e5 + 4].edgeFill))) { l5 += dist(dense[e5], dense[e5 + 1]); e5++; }
+        var e5 = i5, l5 = 0; while (e5 + 1 < nD && (dense[e5 + 1].edgeFill || (!dense[e5 + 1].work && !dense[e5 + 1].rev && e5 + 4 < nD && dense[e5 + 4].edgeFill && barIn(e5 + 1)))) { l5 += dist(dense[e5], dense[e5 + 1]); e5++; }
         for (var k5 = i5; k5 <= e5; k5++) { if (l5 >= 2) { dense[k5].edgeFill = true; dense[k5].work = true; } else dense[k5].edgeFill = false; }
         i5 = e5;
       }
@@ -2047,6 +2049,13 @@ function planField(boundary, o) {
       if (!plan[q].work || (q > 0 && plan[q - 1].work)) continue;
       var e4 = q, ol = 0; while (e4 + 1 < n4 && plan[e4 + 1].work) { ol += dist(pos(plan[e4 + 1]), pos(plan[e4])); e4++; }
       if (ol < 1) for (k = q; k <= e4; k++) setW(k, false);
+    }
+    // never working with the bar further over the fence than the passes may (0.3 m beside a slanting side)
+    var overF = function (x) { return !inField(x) && fenceGrid.minDist(x, 1) > 0.35; };
+    for (q = 0; q < n4; q++) {
+      if (!plan[q].work) continue;
+      var c6 = pos(plan[q]), bx = Math.cos(plan[q].h) * W / 2, by = -Math.sin(plan[q].h) * W / 2;
+      if (overF({ e: c6.e + bx, n: c6.n + by }) || overF({ e: c6.e - bx, n: c6.n - by })) setW(q, false);
     }
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
