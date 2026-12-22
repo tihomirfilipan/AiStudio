@@ -19,8 +19,10 @@ input[type=number],select,textarea{background:#14171b;color:var(--fg);border:1px
 textarea{width:100%;height:70px;font:11px monospace}
 button{background:#33404d;color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:6px 9px;cursor:pointer}
 button.on{background:var(--acc);color:#000}
-.links{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:6px;border-left:4px solid var(--acc);padding:3px 0 3px 6px}
-.links button{background:none;border:0;border-radius:3px;padding:3px 5px;font:inherit;color:#4fb3dc;text-decoration:underline}
+.links{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:4px;border-left:4px solid var(--acc);padding:3px 0 3px 6px}
+.links .ch{white-space:nowrap;word-spacing:-1px}
+.links [hidden]{display:none}
+.links button{background:none;border:0;border-radius:3px;padding:3px;font:inherit;color:#4fb3dc;text-decoration:underline}
 .links button.off{color:#ef6a5a}
 .links button[aria-pressed=true]{background:var(--acc);color:#000;font-weight:bold;text-decoration:none}
 .links button.off[aria-pressed=true]{background:#ef6a5a}
@@ -35,7 +37,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v156</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v157</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -54,11 +56,10 @@ legend{color:var(--mut)}
   </fieldset>
   <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
-   <div class="links" id="wedgeLinks"><span>Klinasto polje</span><span><button type="button" data-v="da" title="uključeno">uklj</button> · <button type="button" data-v="auto" title="automatski">auto</button> · <button type="button" data-v="ne" class="off" title="isključeno">iskl</button></span></div>
-   <select id="wedge" hidden><option value="auto" selected>automatski</option><option value="da">uključeno</option><option value="ne">isključeno</option></select>
+   <label>Klinasto polje<select id="wedge"><option value="da" title="uključeno">uklj</option><option value="auto" title="automatski" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
      <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
-   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" title="samo gdje se preklapa" selected>auto</option></select></label>
    <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini – najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
@@ -68,14 +69,14 @@ legend{color:var(--mut)}
   </fieldset>
   <fieldset class="stepbox" data-for="3"><legend>Korak 3 – okreti i redoslijed</legend>
    <label>Radijus okreta (m)<input id="R" type="number" value="6" step="0.1" min="1"></label>
-   <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2">preskakanje</option></select></label>
-   <label>Početak<select id="start"><option value="auto" selected>automatski</option><option value="mid">iz sredine polja</option></select></label>
+   <label>Redoslijed<select id="order"><option value="0">auto</option><option value="1">susjedni</option><option value="2" title="preskakanje">preskoči</option></select></label>
+   <label>Početak<select id="start"><option value="auto" title="automatski" selected>auto</option><option value="mid" title="iz sredine polja">iz sredine</option></select></label>
    <label>Okreti na rubu polja<input id="atBoundary" type="checkbox" checked></label>
    <label>Razmak od ruba (m)<input id="clear" type="number" value="0" step="0.1" min="0"></label>
    <label>Brzina (km/h)<input id="speed" type="number" value="10" step="1" min="1"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
-   <label>Vrsta priključka<select id="hitch"><option value="mounted">nošeni (na traktoru)</option><option value="trailed">vučeni (na vuči)</option></select></label>
+   <label>Vrsta priključka<select id="hitch"><option value="mounted" title="na traktoru">nošeni</option><option value="trailed" title="na vuči">vučeni</option></select></label>
    <label>Prikaži neobrađeno (crveno)<input id="showUnc" type="checkbox"></label>
    <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="3" step="0.5" min="0"></label>
   </fieldset>
@@ -3056,12 +3057,27 @@ if (typeof document !== "undefined") (function () {
   // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
   var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
-  // the wedge choice is shown as links; the hidden select #wedge holds the value
-  function wedgeShow() { document.querySelectorAll("#wedgeLinks button").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === $("wedge").value); }); }
-  document.querySelectorAll("#wedgeLinks button").forEach(function (b) { b.onclick = function () { $("wedge").value = b.getAttribute("data-v"); wedgeShow(); $("wedge").dispatchEvent(new Event("change")); }; });
-  wedgeShow();
+  // every choice of the steps (list or check box) is shown as a row of links; the hidden control keeps the value
+  var linkRows = [];
+  function linksShow() { linkRows.forEach(function (r) { var v = r.el.type === "checkbox" ? (r.el.checked ? "1" : "0") : r.el.value; r.bs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === v); }); }); }
+  document.querySelectorAll(".stepbox select, .stepbox input[type=checkbox]").forEach(function (el) {
+    var lab = el.parentNode, box = el.type === "checkbox", name = lab.firstChild.textContent, row = document.createElement("div"), right = document.createElement("span"), left = document.createElement("span"), bs = [];
+    var ch = box ? [["1", "uklj", "uključeno"], ["0", "iskl", "isključeno"]] : Array.prototype.map.call(el.options, function (x) { return [x.value, x.text, x.title]; });
+    row.className = "links"; row.title = lab.title; row.setAttribute("role", "group"); row.setAttribute("aria-label", name); left.textContent = name; right.className = "ch";
+    ch.forEach(function (c, i) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = c[1]; b.title = c[2] || ""; b.setAttribute("data-v", c[0]); if (c[1] === "iskl") b.className = "off";
+      b.onclick = function () {
+        if (box) { if (el.checked === (c[0] === "1")) return; el.checked = c[0] === "1"; } else { if (el.value === c[0]) return; el.value = c[0]; }
+        linksShow(); el.dispatchEvent(new Event("change"));
+      };
+      if (i) right.appendChild(document.createTextNode(" · ")); right.appendChild(b); bs.push(b);
+    });
+    el.hidden = true; row.appendChild(left); row.appendChild(right); lab.parentNode.replaceChild(row, lab); row.appendChild(el); linkRows.push({ el: el, bs: bs });
+  });
+  linksShow();
+  $("showHead").addEventListener("change", draw);
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
-  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); wedgeShow(); }   // a removed option: keep the current one
+  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
   function cfgSave() {
     var txt = JSON.stringify(cfgGet(), null, 1);
     try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
