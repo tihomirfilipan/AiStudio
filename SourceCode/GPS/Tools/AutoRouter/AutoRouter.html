@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v172</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v173</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2495,10 +2495,60 @@ function planFieldOnce(boundary, o) {
   // ---------- build the path ----------
   var seq = best.seq, steps = [], enterAtB = best.firstB;
   for (var si = 0; si < seq.length; si++) {
-    var P = passes[seq[si]], pts = enterAtB ? P.pts.slice().reverse() : P.pts.slice();
-    steps.push({ pass: P, pts: pts, rev: enterAtB });
+    var P = passes[seq[si]]; steps.push({ pass: P, pts: null, rev: enterAtB });
     if (si + 1 < seq.length) enterAtB = nearEnd(P, !enterAtB, passes[seq[si + 1]]);
   }
+  // wedge: ground at the seam reached by two passes is worked by the one driven later; the earlier one ends as soon as
+  // everything beyond its end is worked later (so the later pass also takes the tracks of the turns there)
+  if (firstCount > 0 && edge2) (function () {
+    var cs = 0.2, cells = new Map(), rng = [], arcs = [];   // cell -> [pass, place along it (m), distance from its middle line, ...]
+    var ends = []; passes.forEach(function (p, i) { if (!p.boundary) [0, 1].forEach(function (x) { if (!hlDone[i + "_" + x] && p.pts.length > 3) ends.push({ i: i, x: x, tip: x ? p.pts[p.pts.length - 1] : p.pts[0] }); }); });
+    ends = ends.filter(function (q) { return q.tip && workOk(q.tip); }); if (!ends.length) return;
+    passes.forEach(function (p, i) {
+      var at = 0, ar = [0], seen = new Map();
+      for (var q = 0; q + 1 < p.pts.length; q++) {
+        var a = p.pts[q], b = p.pts[q + 1], l = dist(a, b), d = dirOf(a, b), hw = W / 2 + 0.1;
+        if (l > 1e-6) {
+          var x0 = Math.floor((Math.min(a.e, b.e) - hw) / cs), x1 = Math.ceil((Math.max(a.e, b.e) + hw) / cs), y0 = Math.floor((Math.min(a.n, b.n) - hw) / cs), y1 = Math.ceil((Math.max(a.n, b.n) + hw) / cs);
+          for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+            var ue = x * cs - a.e, un = y * cs - a.n, t = ue * d.e + un * d.n, o1 = Math.abs(ue * d.n - un * d.e);
+            if (t < -0.15 && q > 0 || t < 0 && q === 0 || t > l + (q + 2 < p.pts.length ? 0.15 : 0) || o1 > hw) continue;   // 0.15: the outside of a slight bend
+            var key = x * 1e6 + y, h = seen.get(key); if (h && h[1] <= o1) continue;
+            if (h) { h[0] = at + t; h[1] = o1; } else seen.set(key, [at + t, o1]);
+          }
+        }
+        at += l; ar.push(at);
+      }
+      seen.forEach(function (h, key) { var c = cells.get(key); if (!c) cells.set(key, c = []); c.push(i, h[0], h[1]); });
+      rng.push([0, at]); arcs.push(ar);
+    });
+    var own = passes.map(function () { return []; });
+    cells.forEach(function (c, key) {
+      var x = Math.round(key / 1e6), y = key - x * 1e6; if (!workOk({ e: x * cs, n: y * cs })) return;
+      for (var q = 0; q < c.length; q += 3) if (c[q + 2] <= W / 2 - 0.04) own[c[q]].push(c[q + 1], c);
+    });
+    var trim = function (r, en) {   // how far the end can come back with the other passes as they are now
+      var o1 = own[en.i], lim = en.x ? r[en.i][0] : r[en.i][1], a0 = r[en.i][0], b0 = r[en.i][1];
+      for (var q = 0; q < o1.length; q += 2) {
+        var t = o1[q], c = o1[q + 1]; if (t < a0 || t > b0 || (en.x ? t <= lim : t >= lim)) continue;
+        var cov = false; for (var z = 0; z < c.length && !cov; z += 3) if (c[z] !== en.i && c[z + 2] <= W / 2 + 0.02 && c[z + 1] >= r[c[z]][0] && c[z + 1] <= r[c[z]][1]) cov = true;
+        if (!cov) lim = t;
+      }
+      if (en.x) r[en.i][1] = Math.min(b0, Math.max(lim + 0.2, a0 + minLen)); else r[en.i][0] = Math.max(a0, Math.min(lim - 0.2, b0 - minLen));
+    };
+    var best = rng;
+    seq.forEach(function (i) { ends.forEach(function (en) { if (en.i === i) trim(best, en); }); });   // in the order they are driven
+    res.seamCut = 0;
+    passes.forEach(function (p, i) {
+      var a = best[i][0], b = best[i][1], ar = arcs[i], m = ar.length, pts = []; if (a <= 0 && b >= ar[m - 1]) return;
+      res.seamCut += ar[m - 1] - (b - a);
+      var at = function (t) { for (var q = 0; q + 2 < m && ar[q + 1] < t; q++); var f = (t - ar[q]) / Math.max(1e-9, ar[q + 1] - ar[q]), A = p.pts[q], B = p.pts[q + 1]; return { e: A.e + (B.e - A.e) * f, n: A.n + (B.n - A.n) * f }; };
+      pts.push(at(a)); for (var q = 0; q < m; q++) if (ar[q] > a + 0.05 && ar[q] < b - 0.05) pts.push(p.pts[q]); pts.push(at(b));
+      p.pts = resample(pts, s, false); p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1];
+    });
+    reachCache = {}; midEndC = {};
+  })();
+  steps.forEach(function (q) { q.pts = q.rev ? q.pass.pts.slice().reverse() : q.pass.pts.slice(); });
   res.steps = steps;
   // step 4: the turn must leave the pass straight until the implement has passed the pass end (run-out)
   // and end with a straight run-in long enough for the trailing implement to align before the pass starts
