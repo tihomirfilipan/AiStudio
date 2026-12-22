@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v166</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v167</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -895,7 +895,8 @@ function planFieldOnce(boundary, o) {
     // closer, by up to edgeSq of W per lane, so both families move away from the seam where they overlap.
     // The amount is chosen along the field: only where the seam overlaps (never where it would open a bare strip),
     // the lanes in the middle stay exactly W apart. Used only if it gives the same passes (no new short ones).
-    if (o.edgeAuto && (o.edgeGap > 0 || (o.edgeManual ? o.edgeZ1 + o.edgeZ2 > 0 : o.edgeSq > 0)) && o.edgeN > 0 && second.length) (function () {
+    // Not with a stepped side (outer2): the many long straight lanes would swerve by the sum of all shifts, for nothing gained.
+    if (o.edgeAuto && !outer2 && (o.edgeGap > 0 || (o.edgeManual ? o.edgeZ1 + o.edgeZ2 > 0 : o.edgeSq > 0)) && o.edgeN > 0 && second.length) (function () {
       // 99 = all: the real number of lanes of the larger family (a bigger number would spread the shift over lanes that do
       // not exist and leave the seam open)
       var cntL = {}, nL = 0; passes.forEach(function (P) { if (!P.boundary && !cntL[P.lane]) { cntL[P.lane] = 1; nL++; } });
@@ -1029,6 +1030,7 @@ function planFieldOnce(boundary, o) {
         // seam overlap is not searched, and at most 23 tries per end (same result on every computer)
         var zMax = Math.min(0.05, o.edgeSq), zs = [], ls = [20, 35, 50];
         for (var zz = 0.01; zz <= zMax + 1e-9; zz += 0.01) zs.push(zz);
+        var SLANT = 0.06;   // sideways shift of the innermost lane per metre along it
         RP.z1 = RP.z2 = 0;
         var cur = tryG(1, 1), curS = cur ? seamScore(cur) : null;
         if (cur && o.edgeGap > 0) {   // the widening in the middle only where it does not leave more bare ground (or double ground at the headland)
@@ -1040,6 +1042,7 @@ function planFieldOnce(boundary, o) {
           if (curS.ov[end] < 1) return;   // no overlap at this end: nothing to compress
           var test = function (z, l) {
             if (z < 0 || z > zMax + 1e-9 || l < 10) return;
+            if (edgeN * z * W > SLANT * l) return;   // all lanes together would swerve too sharply (a visible kink in the passes)
             if (end) { RP.z2 = z; RP.l2 = l; } else { RP.z1 = z; RP.l1 = l; }
             var r = tryG(1, 1); if (!r) return;
             var s2 = seamScore(r);
