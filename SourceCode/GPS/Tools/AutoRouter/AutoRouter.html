@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v146</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v147</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1530,6 +1530,88 @@ function planFieldOnce(boundary, o) {
     var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
     var t = shuttleTurn(A, aB, B, bB, Rt); trL = keep; return shuttleC[k] = t;
   }
+  // Wide forward turn (step 4) for a turn that would end the work early on an arc and leave bare triangles: a swing
+  // away from the next pass, deep round through the headland and in line into the next pass on a gentler last arc.
+  // Both passes are worked to their ends. The search weighs the length against how far the tractor nose hangs over
+  // the fence; the machine itself and the tractor axle stay inside.
+  function wideTurn(A, aB, B, bB, Rt) {
+    var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), best = null;
+    if (Math.abs(angDiff(enO.h, ex.h)) > 0.4) return null;
+    var side = (enO.p.e - ex.p.e) * Math.cos(ex.h) - (enO.p.n - ex.p.n) * Math.sin(ex.h) > 0 ? 1 : -1;   // the next pass is on the right / left
+    var arc = function (p, h, st, r, ang, dir) {   // constant arc from a pose, about 0.5 m steps; dir -1: driven backwards (to find where it starts)
+      var n = Math.max(1, Math.ceil(r * ang / 0.5)), P = [{ e: p.e, n: p.n }], q = p;
+      for (var i = 0; i < n; i++) { var dh = st * dir * ang / n, hm = h + dh / 2, l = dir * r * ang / n; q = { e: q.e + Math.sin(hm) * l, n: q.n + Math.cos(hm) * l }; h += dh; P.push(q); }
+      return { pts: P, end: q, h: mod2pi(h), len: r * ang };
+    };
+    // beside a pass end that lies close to the fence the machine may be as close as the pass itself
+    var nearOk = function (p0) { var d0 = Math.min(clr, clearGrid.nearest(p0, clr + 1).d) - 0.4; return function (p) { return clearOk(p) || (inField(p) && clearGrid.nearest(p, clr + 1).d >= d0); }; };
+    var okA = nearOk(ex.p), okB = nearOk(enO.p), ends = [];
+    // the way in: straight on from the pass end, or along the fence beside it down to the bottom of the headland
+    var leads = [];
+    [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6].forEach(function (xb) { if (okB({ e: enO.p.e + Math.sin(enO.h) * xb, n: enO.p.n + Math.cos(enO.h) * xb })) leads.push({ p: { e: enO.p.e + Math.sin(enO.h) * xb, n: enO.p.n + Math.cos(enO.h) * xb }, h: enH, pts: xb ? [enO.p] : [], len: xb }); });
+    var nF = fence.length, i0 = 0, dF = 1e18; for (var i = 0; i < nF; i++) { var di = dist(fence[i], enO.p); if (di < dF) { dF = di; i0 = i; } }
+    if (dF < W) {
+      var off = Math.max(dF, W * 0.5), dirF = Math.cos(angDiff(headOf(fence[i0], fence[(i0 + 3) % nF]), enO.h)) > 0 ? 1 : -1, path = [enO.p], acc = 0;
+      for (var st = 2; st < 40 && acc < headWidth; st++) {
+        var f0 = fence[(i0 + dirF * (st - 1) + 2 * nF) % nF], f1 = fence[(i0 + dirF * (st + 1) + 2 * nF) % nF], fc = fence[(i0 + dirF * st + 2 * nF) % nF], dv = dirOf(f0, f1), hv = headOf(f0, f1);
+        if (Math.abs(angDiff(hv, enO.h)) > 0.45) break;   // the corner: the bottom of the headland
+        var nI = dirF > 0 ? { e: -dv.n, n: dv.e } : { e: dv.n, n: -dv.e }, q = { e: fc.e + nI.e * off, n: fc.n + nI.n * off };
+        acc += dist(q, path[path.length - 1]); path.push(q);
+        if (path.length > 3 && acc >= 3) leads.push({ p: q, h: mod2pi(headOf(path[path.length - 3], q) + Math.PI), pts: path.slice(0, -1).reverse(), len: acc });
+      }
+    }
+    leads.forEach(function (L0) {
+      ends.push({ xb: L0.len, a: { pts: [L0.p], end: L0.p, h: L0.h, len: 0 }, tail: L0.pts });
+      [1, 1.4, 1.8, 2.4].forEach(function (k) { [30, 50, 70, 90].forEach(function (g) {
+        var a = arc(L0.p, L0.h, side, k * Rt, g * Math.PI / 180, -1);
+        if (a.pts.every(okB)) ends.push({ xb: L0.len, a: a, tail: L0.pts });
+      }); });
+    });
+    for (var xa = 0; xa <= Math.min(6, reachOf(A, aB)); xa += 1) for (var al = 0; al <= 60; al += 5) {
+      var a0 = { e: ex.p.e + Math.sin(ex.h) * xa, n: ex.p.n + Math.cos(ex.h) * xa }, sw = arc(a0, ex.h, -side, Rt, al * Math.PI / 180, 1);
+      if (!sw.pts.every(okA)) break;
+      ends.forEach(function (E) {
+        dubinsAll(sw.end, sw.h, E.a.end, E.a.h, Rt).forEach(function (sl) {
+          var len = xa + sw.len + sl.len + E.a.len + E.xb; if (best && len >= best.sc) return;
+          if (arcRot(sl) > 1.45 * Math.PI) return;
+          var mid = dubinsPoints(sw.end, sw.h, sl, Rt, 0.5); if (!mid.every(okB)) return;
+          var pts = (xa ? [ex.p] : []).concat(sw.pts, mid, E.a.pts.slice().reverse(), E.tail);
+          var nose = noseOver(pts); if (nose === null) return;
+          var sc = len + 15 * nose;
+          if (!best || sc < best.sc) best = { sc: sc, len: len, pts: pts, xb: E.xb, nose: nose };
+        });
+      });
+    }
+    if (!best) return null;
+    return { custom: true, wide: true, pts: best.pts, len: best.len, sc: best.sc, cost: best.sc, nose: best.nose, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
+  }
+  // how far the tractor (mounted ahead of the machine) hangs over the fence along a forward path; null: its axle leaves the field
+  function noseOver(pts) {
+    var m = 0, L4 = o.behind;
+    for (var i = 0; i < pts.length; i++) {
+      var h = headOf(pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]), sn = Math.sin(h), cs = Math.cos(h), ax = pts[i].e + sn * L4, an = pts[i].n + cs * L4;
+      if (!inField({ e: ax, n: an })) return null;
+      [1.3, -1.3].forEach(function (c) { var q = { e: ax + sn * 4.0 + cs * c, n: an + cs * 4.0 - sn * c }; if (!inField(q)) m = Math.max(m, fenceGrid.minDist(q, 12)); });
+    }
+    return m;
+  }
+  // work area (m2) of a pass that stays bare when the turn leaves it (or joins it) x metres before its end
+  function bareAtCut(P, atB, x, tp) {
+    if (!(x < -0.9)) return 0;
+    var pts = resample(atB ? P.pts.slice().reverse() : P.pts, 0.25, false), a = 0, c = 0;
+    for (var i = 1; i < pts.length && a <= -x; i++) {
+      a += dist(pts[i], pts[i - 1]); var d = dirOf(pts[i - 1], pts[i]);
+      for (var w = -W / 2 + 0.125; w < W / 2; w += 0.25) {
+        var q = { e: pts[i].e + d.n * w, n: pts[i].n - d.e * w }; if (!workOk(q)) continue;
+        var ok = false; for (var k = 1; k < tp.length && !ok; k++) {
+          var dt = dirOf(tp[k - 1], tp[k]), re = q.e - tp[k].e, rn = q.n - tp[k].n;
+          ok = Math.abs(re * dt.e + rn * dt.n) <= 0.6 && Math.abs(re * dt.n - rn * dt.e) <= W / 2;
+        }
+        if (!ok) c++;
+      }
+    }
+    return c / 16;
+  }
   // how far the points run out over the fence (0 = all inside)
   function overFence(pts) { var m = 0; pts.forEach(function (p) { if (!inField(p)) m = Math.max(m, fenceGrid.minDist(p, 20)); }); return m; }
   var KTURN_PEN = 40;   // a turn with reversing (gear changes, slow) counts as this many metres longer: only where nothing else fits
@@ -2154,6 +2236,12 @@ function planFieldOnce(boundary, o) {
         // the turn runs well out over the fence (a strip narrower than the turn): shuttle inside the field instead
         if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
           var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
+        }
+        // step 4: the turn ends the work early and leaves a bare piece: the wide turn from pass end to pass end instead
+        if (run === null && o.mounted && t && !t.shuttle && !t.kturn && !t.ring && ((t.xa || 0) < -0.9 || (t.xb || 0) < -0.9)) {
+          var tpC = turnPoints(t), bare = bareAtCut(steps[si].pass, !steps[si].rev, t.xa || 0, tpC) + bareAtCut(steps[si + 1].pass, steps[si + 1].rev, t.xb || 0, tpC);
+          var wt = bare >= 1 ? wideTurn(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt) : null;
+          if (wt && wt.len <= t.len + 15 && wt.nose <= (noseOver(tpC) || 0) + 1) t = wt;   // not for a long way round
         }
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
