@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v153</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v154</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2823,15 +2823,26 @@ if (typeof document !== "undefined") (function () {
     if (layers && layers.key === key && layers.res === res) { sh = layerShift(); if (M ? Math.max(Math.abs(sh.x), Math.abs(sh.y)) > M : layers.cx !== view.cx || layers.cy !== view.cy) sh = null; }
     if (!sh) {
       var mk = function (old) { var c = old || document.createElement("canvas"); c.width = cv.width + 2 * M; c.height = cv.height + 2 * M; return c; };
-      layers = { key: key, res: res, cx: view.cx, cy: view.cy, M: M, base: mk(layers && layers.base), work: mk(layers && layers.work), top: mk(layers && layers.top), done: 0 };
+      layers = { key: key, res: res, cx: view.cx, cy: view.cy, M: M, base: mk(layers && layers.base), work: mk(layers && layers.work), cur: mk(layers && layers.cur), run: 0, top: mk(layers && layers.top), done: 0 };
       onLayer(layers.base, drawBase); onLayer(layers.top, function () { drawLines(plan); }); sh = { x: 0, y: 0 };
     }
     var put = function (c) { ctx.drawImage(c, sh.x - M, sh.y - M); };
     put(layers.base);
     if (step === 4) {
-      if (upTo < layers.done) { layers.work.getContext("2d").clearRect(0, 0, layers.work.width, layers.work.height); layers.done = 0; }
-      if (upTo > layers.done) { onLayer(layers.work, function () { fillWorked(plan, layers.done, upTo); }); layers.done = upTo; }
-      ctx.globalAlpha = 0.45; put(layers.work); ctx.globalAlpha = 1;
+      // every pass is a coat of its own (work: the finished ones, cur: the one being driven), so ground worked twice shows brighter
+      var wipe = function (c) { c.getContext("2d").clearRect(0, 0, c.width, c.height); };
+      if (upTo < layers.done) { wipe(layers.work); wipe(layers.cur); layers.done = layers.run = 0; }
+      while (layers.done < upTo) {
+        var a = layers.done + 1, on = function (q) { return plan[q - 1].mwork && plan[q].mwork; };
+        if (!on(a)) {
+          if (layers.run) { var wc = layers.work.getContext("2d"); wc.globalAlpha = 0.45; wc.drawImage(layers.cur, 0, 0); wc.globalAlpha = 1; wipe(layers.cur); layers.run = 0; }
+          layers.done = a; continue;
+        }
+        if (!layers.run) layers.run = a;
+        var z = a; while (z < upTo && on(z + 1)) z++;
+        onLayer(layers.cur, function () { fillWorked(plan, layers.run, a, z); }); layers.done = z;
+      }
+      put(layers.work); ctx.globalAlpha = 0.45; put(layers.cur); ctx.globalAlpha = 1;
     } else if (upTo > 0) { ctx.save(); rotated(0); strokeWorked(plan, upTo); ctx.restore(); }
     put(layers.top);
     ctx.save(); rotated(0); drawTractor(plan); ctx.restore();
@@ -2879,13 +2890,13 @@ if (typeof document !== "undefined") (function () {
   }
   // step 4: the exact swept area of the implement between two plan points: quads between consecutive implement positions,
   // width W across its own heading (opaque; short pieces that overlap a little, a single long path is very slow to fill)
-  function fillWorked(plan, from, to) {
+  function fillWorked(plan, first, from, to) {   // first: the first piece of this pass
     var hw = res.o.W / 2, edgeOf = function (p) { var h = Math.atan2(p.e - p.me, p.n - p.mn), nx = Math.cos(h) * hw, ny = -Math.sin(h) * hw; return [{ e: p.me + nx, n: p.mn + ny }, { e: p.me - nx, n: p.mn - ny }]; };
     ctx.fillStyle = "rgb(255,235,59)";
-    for (var q0 = Math.max(1, from - 1); q0 <= to; q0 += 100) {
+    for (var q0 = from; q0 <= to; q0 += 100) {
       ctx.beginPath();
-      for (var qi = Math.max(1, q0 - 2); qi <= Math.min(to, q0 + 99); qi++) {
-        var pa = plan[qi - 1], pb = plan[qi]; if (!pa.mwork || !pb.mwork) continue;
+      for (var qi = Math.max(first, q0 - 2); qi <= Math.min(to, q0 + 99); qi++) {
+        var pa = plan[qi - 1], pb = plan[qi];
         var ea = edgeOf(pa), eb = edgeOf(pb);
         ctx.moveTo(X(ea[0]), Y(ea[0])); ctx.lineTo(X(eb[0]), Y(eb[0])); ctx.lineTo(X(eb[1]), Y(eb[1])); ctx.lineTo(X(ea[1]), Y(ea[1])); ctx.closePath();
       }
