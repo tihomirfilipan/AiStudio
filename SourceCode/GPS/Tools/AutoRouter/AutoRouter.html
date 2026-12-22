@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v165</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v166</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -72,6 +72,7 @@ legend{color:var(--mut)}
   <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
    <label>Klinasto polje<select id="wedge"><option value="da" title="uključeno">uklj</option><option value="auto" title="automatski" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
+   <label title="spoj dviju grupa prolaza: + prema crvenoj međi (L), - prema drugoj međi (D)">Pomak spoja klina (prolaza)<input id="seamShift" type="number" value="0" step="1" min="-30" max="30"></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
    <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" title="samo gdje se preklapa" selected>auto</option><option value="ne" title="isključeno: svi prolazi točno na radnu širinu, bez zbijanja i bez širenja u sredini">iskl</option></select></label>
    <label>Zbijanje uz rub, najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
@@ -765,7 +766,7 @@ function planFieldOnce(boundary, o) {
     var minTo = function (pts, p) { var b = 1e18; for (var q = 0; q < pts.length; q++) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; } return b; };
     nearFirst = function (p) {
       var d1 = minTo(E1, p), d2 = minTo(E2, p), across = Math.floor((d1 + d2) / W + 0.25);
-      return d1 < W * Math.ceil(across / 2);
+      return d1 < W * (Math.ceil(across / 2) - (+o.seamShift || 0));   // seamShift: seam moved towards edge 1 by so many passes
     };
     res.edge2 = edge2;
   }
@@ -2841,9 +2842,13 @@ if (typeof document !== "undefined") (function () {
     }
     return pts;
   }
+  // the seam shift belongs to the field (not to the common settings): remembered by its boundary
+  function seamKey() { return "autorouterSeam_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
+  function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; }
+  $("seamShift").addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey(), String(+$("seamShift").value || 0)); } catch (e) {} });
   function setBoundary(pts) {
     if (pts.length < 3) { $("info").textContent = "Granica nije učitana (treba najmanje 3 točke)."; return; }
-    clearTimeout(reTimer); stale(false); boundary = pts; res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
+    clearTimeout(reTimer); stale(false); boundary = pts; if (pts.length > 2) seamLoad(); res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
   }
   function fit() {
     var pts = (res && res.fence) || boundary; if (!pts) return;
@@ -3058,7 +3063,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", seamShift: +$("seamShift").value || 0, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
   }
   // an option was changed after the plan was made: the plan is made again by itself; on a field where that takes long
   // only the button says so
@@ -3078,7 +3083,7 @@ if (typeof document !== "undefined") (function () {
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
-        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" + (+$("seamShift").value ? ", spoj pomaknut " + (+$("seamShift").value > 0 ? "+" : "") + (+$("seamShift").value) : "") : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
@@ -3173,7 +3178,7 @@ if (typeof document !== "undefined") (function () {
   });
   linksShow();
   $("showHead").addEventListener("change", draw);
-  ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
+  ["W", "wedge", "seamShift", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
   function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
   function cfgSave() {
