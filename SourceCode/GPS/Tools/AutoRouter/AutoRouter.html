@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v152</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v153</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -84,7 +84,7 @@ legend{color:var(--mut)}
   <div id="info"></div>
  </div>
  <div id="cv"><canvas id="c"></canvas>
-  <div id="bar"><button id="play">▶</button><label style="gap:4px"><input type="checkbox" id="follow" style="width:auto">prati</label><select id="spd" style="width:70px"><option value="1">×1</option><option value="5">×5</option><option value="20" selected>×20</option><option value="60">×60</option></select><input id="pos" type="range" min="0" max="1000" value="0"></div>
+  <div id="bar"><button id="play">▶</button><label style="gap:4px"><input type="checkbox" id="follow" style="width:auto">prati</label><select id="spd" style="width:70px"><option value="1">×1</option><option value="5">×5</option><option value="20" selected>×20</option><option value="60">×60</option><option value="120">×120</option><option value="300">×300</option></select><input id="pos" type="range" min="0" max="1000" value="0"></div>
  </div>
 </main>
 
@@ -2803,18 +2803,48 @@ if (typeof document !== "undefined") (function () {
     return res.unc = { cells: cells, cs: cs, area: cells.length * cs * cs, zone: zone * cs * cs };
   }
   function activePlan() { return step === 4 ? res.plan4 : res.plan3; }
+  // The simulation (step 3-4) is drawn from layers, so a frame costs little: base (field, headland) and top (lines, numbers)
+  // are drawn once, the worked area of step 4 only grows by the new piece, then the tractor. The layers are kept until the
+  // view changes; with the camera on the tractor they are larger than the screen and only shifted.
+  var layers = null;
+  function rotated(M) { ctx.setTransform(1, 0, 0, 1, M, M); ctx.translate(cv.width / 2, cv.height / 2); ctx.rotate(view.rot); ctx.translate(-cv.width / 2, -cv.height / 2); }
+  function onLayer(c, fn) {   // draw into a layer with the view it was made for
+    var ctx0 = ctx, cx0 = view.cx, cy0 = view.cy; ctx = c.getContext("2d"); view.cx = layers.cx; view.cy = layers.cy;
+    try { ctx.save(); rotated(layers.M); fn(); ctx.restore(); } finally { ctx = ctx0; view.cx = cx0; view.cy = cy0; }
+  }
+  function layerShift() {   // screen offset of the layers against the present view
+    var dx = (layers.cx - view.cx) * view.k, dy = -(layers.cy - view.cy) * view.k, c = Math.cos(view.rot), s = Math.sin(view.rot);
+    return { x: Math.round(dx * c - dy * s), y: Math.round(dx * s + dy * c) };
+  }
+  function drawSim() {
+    var plan = activePlan(), follow = $("follow").checked, upTo = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1)));
+    if (follow) { view.cx = plan[upTo].e; view.cy = plan[upTo].n; view.k = 14 * devicePixelRatio; }
+    var M = follow ? Math.round(0.25 * Math.max(cv.width, cv.height)) : 0, key = [view.k, view.rot, cv.width, cv.height, devicePixelRatio, step, $("showHead").checked, M].join(), sh = null;
+    if (layers && layers.key === key && layers.res === res) { sh = layerShift(); if (M ? Math.max(Math.abs(sh.x), Math.abs(sh.y)) > M : layers.cx !== view.cx || layers.cy !== view.cy) sh = null; }
+    if (!sh) {
+      var mk = function (old) { var c = old || document.createElement("canvas"); c.width = cv.width + 2 * M; c.height = cv.height + 2 * M; return c; };
+      layers = { key: key, res: res, cx: view.cx, cy: view.cy, M: M, base: mk(layers && layers.base), work: mk(layers && layers.work), top: mk(layers && layers.top), done: 0 };
+      onLayer(layers.base, drawBase); onLayer(layers.top, function () { drawLines(plan); }); sh = { x: 0, y: 0 };
+    }
+    var put = function (c) { ctx.drawImage(c, sh.x - M, sh.y - M); };
+    put(layers.base);
+    if (step === 4) {
+      if (upTo < layers.done) { layers.work.getContext("2d").clearRect(0, 0, layers.work.width, layers.work.height); layers.done = 0; }
+      if (upTo > layers.done) { onLayer(layers.work, function () { fillWorked(plan, layers.done, upTo); }); layers.done = upTo; }
+      ctx.globalAlpha = 0.45; put(layers.work); ctx.globalAlpha = 1;
+    } else if (upTo > 0) { ctx.save(); rotated(0); strokeWorked(plan, upTo); ctx.restore(); }
+    put(layers.top);
+    ctx.save(); rotated(0); drawTractor(plan); ctx.restore();
+  }
   function draw() {   // the whole picture is rotated about the canvas centre (view rotation only, data is unchanged)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.save(); ctx.translate(cv.width / 2, cv.height / 2); ctx.rotate(view.rot); ctx.translate(-cv.width / 2, -cv.height / 2);
-    try { drawInner(); } finally { ctx.restore(); }
-  }
-  function drawInner() {
     if (!boundary) return;
+    if (res && step >= 3) { drawSim(); return; }
+    ctx.save(); rotated(0);
+    try { drawBase(); drawPasses(); drawVehicleMark(); } finally { ctx.restore(); }
+  }
+  function drawBase() {
     var dpr = devicePixelRatio;
-    if (res && step >= 3 && $("follow").checked) {   // camera follows the tractor
-      var fp = step === 4 ? res.plan4 : res.plan3, ft = fp[Math.min(fp.length - 1, Math.floor(frac * (fp.length - 1)))];
-      view.cx = ft.e; view.cy = ft.n; view.k = 14 * dpr;
-    }
     var fence = res && res.fence ? res.fence : boundary;
     // headland shading (step >= 2)
     if (res && step >= 2) {
@@ -2822,7 +2852,8 @@ if (typeof document !== "undefined") (function () {
       var cell = Math.max(1, Math.round(2 / 1)), a = 1e18, b = -1e18, c = 1e18, d = -1e18;
       fence.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
       var gs = Math.max(2, (b - a) / 220); ctx.fillStyle = "#23402a";
-      for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) ctx.fillRect(X({ e: e }), Y({ n: n + gs }), gs * view.k + 1, gs * view.k + 1);
+      if (!res.workCells) { res.workCells = []; for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) res.workCells.push({ e: e, n: n + gs }); }
+      res.workCells.forEach(function (p) { ctx.fillRect(X(p), Y(p), gs * view.k + 1, gs * view.k + 1); });
       // what the passes cover is green as well (also where they run through beside a notch), the headland laps stay on top
       ctx.save(); poly(fence, true); ctx.clip(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = (res.o.W + 0.2) * view.k;
       ctx.strokeStyle = "#23402a"; res.passes.forEach(function (p) { poly(p.pts); ctx.stroke(); });
@@ -2835,6 +2866,9 @@ if (typeof document !== "undefined") (function () {
       res.headLines.forEach(function (l) { poly(l); ctx.stroke(); }); ctx.restore();
       ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
+  }
+  function drawPasses() {
+    var dpr = devicePixelRatio;
     if (res && step <= 2) {
       res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, res.o.W * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
@@ -2842,33 +2876,33 @@ if (typeof document !== "undefined") (function () {
       ctx.strokeStyle = "#ef5350"; ctx.lineWidth = 2 * dpr; poly(res.refEdge); ctx.stroke();
       if (res.edge2) { ctx.strokeStyle = "#42a5f5"; poly(res.edge2); ctx.stroke(); }
     }
-    if (res && step >= 3) {
-      var plan = activePlan();
-      // worked area (the trail of the machine) up to the tractor position
-      var upTo = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1)));
-      if (upTo > 0) {
-        ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1, res.o.W * view.k); ctx.strokeStyle = "rgba(255,235,59,0.45)";
-        if (step === 4) {   // the exact swept area of the implement: quads between consecutive implement positions, width W across its own heading
-          ctx.fillStyle = "rgba(255,235,59,0.45)"; ctx.beginPath();
-          var hw = res.o.W / 2, edgeOf = function (p) { var h = Math.atan2(p.e - p.me, p.n - p.mn), nx = Math.cos(h) * hw, ny = -Math.sin(h) * hw; return [{ e: p.me + nx, n: p.mn + ny }, { e: p.me - nx, n: p.mn - ny }]; };
-          for (var qi = 1; qi <= upTo; qi++) {
-            var pa = plan[qi - 1], pb = plan[qi];
-            if (!pa.mwork || !pb.mwork) continue;
-            var ea = edgeOf(pa), eb = edgeOf(pb);
-            ctx.moveTo(X(ea[0]), Y(ea[0])); ctx.lineTo(X(eb[0]), Y(eb[0])); ctx.lineTo(X(eb[1]), Y(eb[1])); ctx.lineTo(X(ea[1]), Y(ea[1])); ctx.closePath();
-          }
-          ctx.fill();
-        }
-        var wi = 0, isW = function (p) { return step === 4 && p.mwork !== undefined ? p.mwork : p.work; };
-        while (step !== 4 && wi < upTo) {
-          if (!isW(plan[wi])) { wi++; continue; }
-          var wj = wi; while (wj < upTo && isW(plan[wj + 1]) && Math.hypot(plan[wj + 1].e - plan[wj].e, plan[wj + 1].n - plan[wj].n) < 3) wj++;   // a jump between two passes is not worked area
-          ctx.beginPath();
-          for (var wk = wi; wk <= wj; wk++) { var q = (step === 4 && plan[wk].me !== undefined) ? { e: plan[wk].me, n: plan[wk].mn } : plan[wk]; wk === wi ? ctx.moveTo(X(q), Y(q)) : ctx.lineTo(X(q), Y(q)); }
-          ctx.stroke(); wi = wj + 1;
-        }
-        ctx.restore();
+  }
+  // step 4: the exact swept area of the implement between two plan points: quads between consecutive implement positions,
+  // width W across its own heading (opaque; short pieces that overlap a little, a single long path is very slow to fill)
+  function fillWorked(plan, from, to) {
+    var hw = res.o.W / 2, edgeOf = function (p) { var h = Math.atan2(p.e - p.me, p.n - p.mn), nx = Math.cos(h) * hw, ny = -Math.sin(h) * hw; return [{ e: p.me + nx, n: p.mn + ny }, { e: p.me - nx, n: p.mn - ny }]; };
+    ctx.fillStyle = "rgb(255,235,59)";
+    for (var q0 = Math.max(1, from - 1); q0 <= to; q0 += 100) {
+      ctx.beginPath();
+      for (var qi = Math.max(1, q0 - 2); qi <= Math.min(to, q0 + 99); qi++) {
+        var pa = plan[qi - 1], pb = plan[qi]; if (!pa.mwork || !pb.mwork) continue;
+        var ea = edgeOf(pa), eb = edgeOf(pb);
+        ctx.moveTo(X(ea[0]), Y(ea[0])); ctx.lineTo(X(eb[0]), Y(eb[0])); ctx.lineTo(X(eb[1]), Y(eb[1])); ctx.lineTo(X(ea[1]), Y(ea[1])); ctx.closePath();
       }
+      ctx.fill();
+    }
+  }
+  function strokeWorked(plan, upTo) {   // step 3: the worked area up to the tractor
+    ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(1, res.o.W * view.k); ctx.strokeStyle = "rgba(255,235,59,0.45)";
+    var wi = 0;
+    while (wi < upTo) {
+      if (!plan[wi].work) { wi++; continue; }
+      var wj = wi; while (wj < upTo && plan[wj + 1].work && Math.hypot(plan[wj + 1].e - plan[wj].e, plan[wj + 1].n - plan[wj].n) < 3) wj++;   // a jump between two passes is not worked area
+      poly(plan.slice(wi, wj + 1)); ctx.stroke(); wi = wj + 1;
+    }
+  }
+  function drawLines(plan) {
+      var dpr = devicePixelRatio;
       ctx.lineWidth = 1.5 * dpr;
       var i = 0;
       while (i < plan.length - 1) {
@@ -2880,16 +2914,19 @@ if (typeof document !== "undefined") (function () {
       // pass order numbers
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
       res.steps.forEach(function (s, k) { var m = s.pts[s.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(String(k + 1), X(m) - 4, Y(m) - 3 * dpr); });
-      // tractor and implement
+  }
+  function drawTractor(plan) {
       var idx = Math.min(plan.length - 1, Math.floor(frac * (plan.length - 1))), tp = plan[idx];
       ensureTrailer(res.plan3, res.o.behind); 
       var vp = step === 4 ? plan : res.plan3, vi = Math.min(vp.length - 1, Math.floor(frac * (vp.length - 1))), vt = vp[vi];
       drawVehicle(vt, step === 4 ? vt.mwork : vt.work);
-    }
     if (res && step === 4 && $("showUnc").checked) {
       var U = computeUncovered();
       if (U) { ctx.fillStyle = "rgba(255,40,40,0.9)"; U.cells.forEach(function (q) { ctx.fillRect(X(q) - U.cs * view.k / 2, Y(q) - U.cs * view.k / 2, Math.max(2, U.cs * view.k), Math.max(2, U.cs * view.k)); }); }
     }
+    drawVehicleMark();
+  }
+  function drawVehicleMark() {
     if (vehicle) { ctx.fillStyle = "#ff5252"; ctx.fillRect(X(vehicle) - 5, Y(vehicle) - 5, 10, 10); }
   }
 
@@ -3031,9 +3068,9 @@ if (typeof document !== "undefined") (function () {
   var raf = null, lastT = 0;
   function tick(now) {
     if (!res) { raf = null; return; }
-    var plan = activePlan(), tot = 0;
-    for (var i = 1; i < plan.length; i++) tot += Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n);
-    var v = (+$("speed").value / 3.6) * (+$("spd").value), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    var plan = activePlan(), tot = plan.simLen;
+    if (!tot) { tot = 0; for (var i = 1; i < plan.length; i++) tot += Math.hypot(plan[i].e - plan[i - 1].e, plan[i].n - plan[i - 1].n); plan.simLen = tot; }
+    var v = (+$("speed").value / 3.6) * (+$("spd").value), dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
     frac += v * dt / Math.max(1, tot); if (frac >= 1) frac = 0;
     $("pos").value = frac * 1000; draw(); raf = requestAnimationFrame(tick);
   }
