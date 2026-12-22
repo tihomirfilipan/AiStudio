@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v163</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v164</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -491,12 +491,23 @@ function planFieldOnce(boundary, o) {
   var side = pointInPoly(fence, { e: refEdge[mid].e + leftN.e * W * 0.5, n: refEdge[mid].n + leftN.n * W * 0.5 }) ? 1 : -1;
 
   var fenceGrid = new SegGrid(segsOf(fence, true), Math.max(5, headWidth));
-  // end classification: boundary parts not parallel to the passes
+  // end classification: boundary parts not parallel to the passes. On a bent field (S shape) the passes have another
+  // direction at every place: a part that runs along the passes there (the reference edge beside it) is a side as well
+  var BENT = 12 * Math.PI / 180;   // a smaller difference to the field direction is no bend: nothing changes there
+  var refHead = function (p) {   // direction of the reference edge nearest to p
+    var bi = 1, bd = 1e18; for (var q = 1; q < refExt.length; q++) { var de = refExt[q].e - p.e, dn = refExt[q].n - p.n, dd0 = de * de + dn * dn; if (dd0 < bd) { bd = dd0; bi = q; } }
+    return headOf(refExt[Math.max(0, bi - 2)], refExt[Math.min(refExt.length - 1, bi + 2)]);
+  };
+  var acute = function (a) { a = Math.abs(a); return a > Math.PI / 2 ? Math.PI - a : a; }, midHead = headOf({ e: 0, n: 0 }, midDir);
+  // angle (0 - 90 deg) of a piece of the boundary to the passes, the smaller one of field direction and local direction
+  var angTo = function (h, p, lim) { 
+    var a = acute(angDiff(h, midHead)); if (a <= lim) return a;
+    var rh = refHead(p); return acute(angDiff(rh, midHead)) < BENT ? a : Math.min(a, acute(angDiff(h, rh)));
+  };
   var n = fence.length, isEnd = new Array(n), kk = Math.max(1, Math.round(3 / s)), anyEnd = false, anySide = false;
   for (var i = 0; i < n; i++) {
     var hh = headOf(clsF[(i - kk + n) % n], clsF[(i + kk) % n]);   // sides / ends as in the main plan
-    var ang = Math.abs(angDiff(hh, headOf({ e: 0, n: 0 }, midDir))); if (ang > Math.PI / 2) ang = Math.PI - ang;
-    isEnd[i] = ang > 30 * Math.PI / 180;
+    isEnd[i] = angTo(hh, clsF[i], 30 * Math.PI / 180) > 30 * Math.PI / 180;
   }
   // remove tiny runs (notches shorter than ~ one width)
   var minRun = Math.max(2, Math.round(W / s));
@@ -518,7 +529,7 @@ function planFieldOnce(boundary, o) {
   var endsOnly = !o.longSides && anyEnd && anySide;
   // a segment of an end run that itself runs along the passes (the smoothed classification spills ~3 m round a corner)
   // gives no headland strip: it would cut a band out of the field beside the side edge
-  var segEnd = function (j) { var a = fence[j], b = fence[(j + 1) % n], ang2 = Math.abs(angDiff(headOf(a, b), headOf({ e: 0, n: 0 }, midDir))); if (ang2 > Math.PI / 2) ang2 = Math.PI - ang2; return ang2 > 25 * Math.PI / 180; };
+  var segEnd = function (j) { var a = fence[j], b = fence[(j + 1) % n], ang2 = angTo(headOf(a, b), a, 25 * Math.PI / 180); return ang2 > 25 * Math.PI / 180; };
   var endSegs = []; for (i = 0; i < n; i++) if (isEnd[i] && isEnd[(i + 1) % n] && segEnd(i)) endSegs.push([fence[i], fence[(i + 1) % n], { ca: isEnd[(i - 1 + n) % n] && segEnd((i - 1 + n) % n), cb: isEnd[(i + 2) % n] && segEnd((i + 1) % n) }]);
   for (i = 0; i < endSegs.length; i++) {   // neighbours inside the same end run, for the joints
     var sgI = endSegs[i], nx = endSegs[(i + 1) % endSegs.length], pv = endSegs[(i - 1 + endSegs.length) % endSegs.length];
@@ -724,6 +735,13 @@ function planFieldOnce(boundary, o) {
       var ang = Math.abs(Math.atan2(midDir.e * d2.n - midDir.n * d2.e, midDir.e * d2.e + midDir.n * d2.n)); if (ang > Math.PI / 2) ang = Math.PI - ang;
       // edge 2 must be a long side (under 40 degrees to edge 1): a steeper edge is an end of the field (headland)
       if (ang > (o.wedge === "force" ? 0.3 : 3) * Math.PI / 180 && ang < 40 * Math.PI / 180) edge2 = e2;
+      // auto: the field must really get narrower along edge 2. On a bent (S shaped) field the edges only seem to converge,
+      // because their middles lie at different places of the bend: the passes follow the bend, one family is enough
+      if (edge2 && o.wedge !== "force") {
+        var refG = new SegGrid(segsOf(refExt, false), 10), wAt = function (p) { return refG.minDist(p, diag); };
+        var conv = Math.atan(Math.abs(wAt(e2[e2.length - 1]) - wAt(e2[0])) / openLength(e2));
+        if (conv < 0.5 * ang) edge2 = null;
+      }
     }
   }
   if (edge2) {
