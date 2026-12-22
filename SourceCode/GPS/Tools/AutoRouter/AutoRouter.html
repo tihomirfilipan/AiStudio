@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v147</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v148</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1472,7 +1472,7 @@ function planFieldOnce(boundary, o) {
     var a = Math.round(e * 5), b = Math.round(n * 5), k = a * 1e6 + b, v = inMemo.get(k);
     if (v === undefined) { v = inField({ e: a / 5, n: b / 5 }); inMemo.set(k, v); } return v;
   }
-  function shuttleTurn(A, aB, B, bB, Rt) {
+  function shuttleTurn(A, aB, B, bB, Rt, full) {   // full: work the passes to their ends, turning deeper in the headland
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), stp = 0.5, best = null;
     // only a U-turn between passes side by side, closer than a forward turn needs
     if (Math.abs(angDiff(enO.h, ex.h)) > 0.4 || Math.abs((enO.p.e - ex.p.e) * Math.cos(ex.h) - (enO.p.n - ex.p.n) * Math.sin(ex.h)) >= 2 * Rt || dist(ex.p, enO.p) > 4 * Rt) return null;
@@ -1495,16 +1495,16 @@ function planFieldOnce(boundary, o) {
     };
     var pts = function (m, k) { return m.slice(0, k + 1).map(function (x) { return x.p; }); };
     var shift = function (P, x) { return { e: P.p.e + Math.sin(P.h) * x, n: P.p.n + Math.cos(P.h) * x }; };
-    var offs = [2, 0, -2, -4, -6, -8, -10];   // start / end beyond the pass end (+) or before it (-: that bit stays unworked)
+    var offs = full ? [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3] : [2, 0, -2, -4, -6, -8, -10], cutPen = full ? 5 : 3;   // start / end beyond the pass end (+) or before it (-: that bit stays unworked)
     var ends = {}; offs.forEach(function (xb) { var q = shift(enO, xb); if (fits(q, enH)) ends[xb] = q; });
     offs.forEach(function (xa) {
       var p0 = shift(ex, xa); if (!fits(p0, ex.h)) return;
       [1, -1].forEach(function (st) {
         var m1 = move(p0, ex.h, st, 1, 12);
-        for (var i = 3; i < m1.length; i += 3) [-st, 0].forEach(function (st2) {
+        for (var gr = full ? 1 : 3, i = 3; i < m1.length; i += gr) [-st, 0].forEach(function (st2) {
           var m2 = move(m1[i].p, m1[i].h, st2, -1, 12);
-          for (var j = 3; j < m2.length; j += 3) offs.forEach(function (xb) {
-            var pen = 3 * (Math.max(0, -xa) + Math.max(0, -xb)), base = Math.abs(xa) + m1[i].len + m2[j].len + Math.abs(xb) + pen;
+          for (var j = 3; j < m2.length; j += gr) offs.forEach(function (xb) {
+            var pen = cutPen * (Math.max(0, -xa) + Math.max(0, -xb)), base = Math.abs(xa) + m1[i].len + m2[j].len + Math.abs(xb) + pen;
             if (best && base >= best.sc) return;
             var p1 = ends[xb]; if (!p1) return;
             dubinsAll(m2[j].p, m2[j].h, p1, enH, Rt).forEach(function (sl) {
@@ -1525,10 +1525,10 @@ function planFieldOnce(boundary, o) {
   }
   // cached, always with the tractor in front of the machine, so step 3 and step 4 drive the same shuttle
   var shuttleC = {};
-  function shuttleFor(A, aB, B, bB, Rt) {
-    var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0].join("_"); if (k in shuttleC) return shuttleC[k];
+  function shuttleFor(A, aB, B, bB, Rt, full) {
+    var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0, full ? "f" : ""].join("_"); if (k in shuttleC) return shuttleC[k];
     var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
-    var t = shuttleTurn(A, aB, B, bB, Rt); trL = keep; return shuttleC[k] = t;
+    var t = shuttleTurn(A, aB, B, bB, Rt, full); trL = keep; return shuttleC[k] = t;
   }
   // Wide forward turn (step 4) for a turn that would end the work early on an arc and leave bare triangles: a swing
   // away from the next pass, deep round through the headland and in line into the next pass on a gentler last arc.
@@ -2237,11 +2237,13 @@ function planFieldOnce(boundary, o) {
         if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
           var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
         }
-        // step 4: the turn ends the work early and leaves a bare piece: the wide turn from pass end to pass end instead
-        if (run === null && o.mounted && t && !t.shuttle && !t.kturn && !t.ring && ((t.xa || 0) < -0.9 || (t.xb || 0) < -0.9)) {
-          var tpC = turnPoints(t), bare = bareAtCut(steps[si].pass, !steps[si].rev, t.xa || 0, tpC) + bareAtCut(steps[si + 1].pass, steps[si + 1].rev, t.xb || 0, tpC);
-          var wt = bare >= 1 ? wideTurn(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt) : null;
-          if (wt && wt.len <= t.len + 15 && wt.nose <= (noseOver(tpC) || 0) + 1) t = wt;   // not for a long way round
+        // step 4: the turn ends the work early and leaves a bare piece: a turn deeper in the headland instead, from pass end
+        // to pass end - forward only (wide turn), or for a turn with reversing the shuttle
+        if (run === null && o.mounted && t && !t.ring && ((t.xa || 0) < -0.9 || (t.xb || 0) < -0.9)) {
+          var Sa = steps[si], Sb = steps[si + 1], bareOf = function (x) { var tpC = turnPoints(x); return bareAtCut(Sa.pass, !Sa.rev, x.xa || 0, tpC) + bareAtCut(Sb.pass, Sb.rev, x.xb || 0, tpC); };
+          var bare = bareOf(t), back = t.kturn || t.shuttle, wt = null;
+          if (bare >= 1) wt = back ? shuttleFor(Sa.pass, !Sa.rev, Sb.pass, Sb.rev, Rt, true) : wideTurn(Sa.pass, !Sa.rev, Sb.pass, Sb.rev, Rt);
+          if (wt && wt.len <= t.len + 15 && (back ? bareOf(wt) < 0.5 * bare : wt.nose <= (noseOver(turnPoints(t)) || 0) + 1)) t = wt;   // not for a long way round
         }
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
