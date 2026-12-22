@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v148</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v149</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -977,7 +977,40 @@ function planFieldOnce(boundary, o) {
           if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
         });
       });
+      closeSeam();
     } else edge2 = null;
+  }
+  // the lanes of the two families open towards the headland: an open strip left between them gets one short pass of its own
+  function closeSeam() {
+    var famL = passes.slice(0, firstCount), famD = passes.slice(firstCount), c = 0.25, cells = {}, keys = [];
+    var gL = new SegGrid([].concat.apply([], famL.map(function (p) { return segsOf(p.pts, false); })), 5), gD = new SegGrid([].concat.apply([], famD.map(function (p) { return segsOf(p.pts, false); })), 5);
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; fence.forEach(function (p) { x0 = Math.min(x0, p.e); x1 = Math.max(x1, p.e); y0 = Math.min(y0, p.n); y1 = Math.max(y1, p.n); });
+    for (var ix = 0; x0 + ix * c < x1; ix++) for (var iy = 0; y0 + iy * c < y1; iy++) {
+      var q = { e: x0 + (ix + 0.5) * c, n: y0 + (iy + 0.5) * c }, a = gL.minDist(q, 2 * W), b = gD.minDist(q, 2 * W);
+      if (a > W / 2 && b > W / 2 && a < 1.2 * W && b < 1.2 * W && workOk(q)) { cells[ix + "," + iy] = q; keys.push(ix + "," + iy); }
+    }
+    var seen = {}, add = [];
+    keys.forEach(function (k0) {
+      if (seen[k0]) return;
+      var st = [k0], cl = []; seen[k0] = 1;
+      while (st.length) {
+        var k1 = st.pop(), xy = k1.split(","); cl.push(cells[k1]);
+        for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) { var k2 = (+xy[0] + dx) + "," + (+xy[1] + dy); if (cells[k2] && !seen[k2]) { seen[k2] = 1; st.push(k2); } }
+      }
+      if (cl.length * c * c < 2) return;
+      // straight centre line of the open strip, in the direction of the nearest pass
+      var bd = 1e9, dr = null, o0 = cl[0];
+      famL.forEach(function (p) { for (var k = 0; k + 1 < p.pts.length; k++) { var d = dist(o0, p.pts[k]); if (d < bd) { bd = d; dr = dirOf(p.pts[k], p.pts[k + 1]); } } });
+      var bins = {}, s0 = 1e9, s1 = -1e9;
+      cl.forEach(function (q) { var u = (q.e - o0.e) * dr.e + (q.n - o0.n) * dr.n, v = (q.e - o0.e) * dr.n - (q.n - o0.n) * dr.e, bk = Math.round(u / 0.5), z = bins[bk] = bins[bk] || [1e9, -1e9]; z[0] = Math.min(z[0], v); z[1] = Math.max(z[1], v); s0 = Math.min(s0, u); s1 = Math.max(s1, u); });
+      if (s1 - s0 < 4) return;
+      var nB = 0, su = 0, sv = 0, suu = 0, suv = 0;
+      Object.keys(bins).forEach(function (bk) { var u = bk * 0.5, v = (bins[bk][0] + bins[bk][1]) / 2; nB++; su += u; sv += v; suu += u * u; suv += u * v; });
+      var kk = (nB * suv - su * sv) / Math.max(1e-6, nB * suu - su * su), v0 = (sv - kk * su) / nB, pts = [];
+      for (var u = s0 - 1; u <= s1 + 1; u += s) { var v = v0 + kk * u, p = { e: o0.e + dr.e * u + dr.n * v, n: o0.n + dr.n * u - dr.e * v }; if (workOk(p)) pts.push(p); }
+      if (pts.length >= 4) add.push({ lane: famL[famL.length - 1].lane + 0.5, pts: pts, fam2: true, seam: true });
+    });
+    if (add.length === 1) passes.splice(firstCount, 0, add[0]);   // several open strips: not a real wedge, extra passes only add driving
   }
   passes.forEach(function (p, i) {
     if (firstCount > 0) { if (i < firstCount) p.label = (i + 1) + "L"; else p.label = (passes.length - i) + "D"; }
