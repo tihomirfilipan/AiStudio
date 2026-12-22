@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v170</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v171</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -914,22 +914,23 @@ function planFieldOnce(boundary, o) {
       if (bareS >= 10) second = secondS;
     }
     // stepped side, mode "auto": a bare strip left between the families is closed by putting all lanes a little further apart
-    // (at most edgeGap of W), the same along the whole lane, so the passes stay as straight as they are
+    // (edgeGap of W, up to half as much again where that closes it), the same along the whole lane, so the passes stay as straight as they are
     if (outer2 && o.edgeAuto && o.edgeGap > 0 && second.length) (function () {
       var bareOf = function (ps, sec, lnF) {   // m2 of the work area near the seam reached by no pass
         var cp = function (p) { return { lane: p.lane, pts: p.pts, ln: p.ln }; }, A = ps.map(cp), B = sec.map(cp); closeFams(A, B, lnF);
         var sg = [], c = 0; A.concat(B).forEach(function (p) { sg = sg.concat(segsOf(p.pts, false)); }); var g = new SegGrid(sg, 5);
-        spots.forEach(function (q) { if (g.minDist(q, W) > W / 2 + 0.05) c++; }); return c * 0.25;
+        spots.forEach(function (q) { if (g.minDist(q, W) > W / 2 + 0.04) c++; }); return c * 0.0625;
       };
       var sL = new SegGrid([].concat.apply([], passes.map(function (p) { return segsOf(p.pts, false); })), 5), sD = new SegGrid([].concat.apply([], second.map(function (p) { return segsOf(p.pts, false); })), 5), spots = [];
-      for (var x = minE; x < maxE; x += 0.5) for (var y = minN; y < maxN; y += 0.5) { var q = { e: x, n: y }; if (sL.minDist(q, 2 * W) < 1.5 * W && sD.minDist(q, 2 * W) < 1.5 * W && workOk(q)) spots.push(q); }
-      var bestB = bareOf(passes, second, laneOf), fg1 = fg, keep = null; if (bestB < 2) return;
-      [0.25, 0.5, 0.75, 1].forEach(function (f) {
+      for (var x = minE; x < maxE; x += 0.25) for (var y = minN; y < maxN; y += 0.25) { var q = { e: x, n: y }; if (sL.minDist(q, 2 * W) < 1.5 * W && sD.minDist(q, 2 * W) < 1.5 * W && workOk(q)) spots.push(q); }
+      var bestB = bareOf(passes, second, laneOf), fg1 = fg, keep = null; if (bestB < 0.3) return;
+      [0.25, 0.5, 0.75, 1, 1.25, 1.5].forEach(function (f) {
+        if (bestB < 0.3) return;   // closed: no wider than needed
         var cf = function () { return -f * o.edgeGap; }, lc = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, cf), pc = genFirst(lc, minLen);
         if (pc.length !== passes.length) return;
         fg = pointGrid(pc); var sc = genSecond(delta2, cf); fg = fg1; if (sc.length !== second.length) return;
         var b = bareOf(pc, sc, function (L) { return L >= 0 ? lc(L) : laneNeg(-1 - L); });
-        if (b < bestB - 0.5) { bestB = b; keep = [pc, sc, lc]; }
+        if (b < bestB - 0.3) { bestB = b; keep = [pc, sc, lc]; res.seamGap = f * o.edgeGap; res.seamBare = b; }
       });
       if (keep) { passes = keep[0]; second = keep[1]; lane = keep[2]; fg = pointGrid(passes); }
     })();
