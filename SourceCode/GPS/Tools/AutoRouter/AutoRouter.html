@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v173</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v174</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -95,6 +95,8 @@ legend{color:var(--mut)}
    <label>Vrsta priključka<select id="hitch"><option value="mounted" title="na traktoru">nošeni</option><option value="trailed" title="na vuči">vučeni</option></select></label>
    <label>Prikaži neobrađeno<input id="showUnc" type="checkbox"></label>
    <label>Iza stražnje osovine (m)<input id="behind" type="number" value="3" step="0.5" min="0"></label>
+   <label title="stroj je u zemlji samo dok traktor vozi ravno ili u blagom zavoju; za okret se prije toga podigne">Rotobrana<input id="roto" type="checkbox"></label>
+   <label title="kut prednjih kotača do kojeg stroj smije ostati u zemlji (razmak osovina 2,5 m)">Najveći kut u zemlji (°)<input id="rotoDeg" type="number" value="10" step="1" min="3" max="20"></label>
   </fieldset>
   <button id="btnPlan">Izračunaj plan</button>
   <fieldset><legend>Rezultat</legend><div id="info"></div></fieldset>
@@ -1380,6 +1382,19 @@ function planFieldOnce(boundary, o) {
       }
     });
   });
+  // power harrow (o.roto = largest steering angle in degrees with the implement in the ground): bends of the passes are
+  // rounded to the radius of that angle; a bend that cannot be (too close to the fence) stays, the implement is lifted there
+  var rotoR = o.roto > 0 ? 2.5 / Math.tan(o.roto * Math.PI / 180) : 0;   // 2.5 m: wheelbase
+  if (rotoR > 0) passes.forEach(function (p) {
+    var q = resample(p.pts, 1.0, false), n = q.length, src = q.slice(), kMax = 0.9 / rotoR, any = false; if (n < 7) return;
+    for (var it = 0; it < 400; it++) {
+      var mark = new Uint8Array(n), hit = false, i, k;
+      for (i = 2; i + 2 < n; i++) if (Math.abs(angDiff(headOf(q[i], q[i + 2]), headOf(q[i - 2], q[i]))) / (0.5 * dist(q[i - 2], q[i + 2])) > kMax) { hit = true; for (k = -4; k <= 4; k++) if (i + k > 0 && i + k < n - 1) mark[i + k] = 1; }
+      if (!hit) break; any = true;
+      q = q.map(function (c, j) { return mark[j] ? { e: 0.5 * c.e + 0.25 * (q[j - 1].e + q[j + 1].e), n: 0.5 * c.n + 0.25 * (q[j - 1].n + q[j + 1].n) } : c; });
+    }
+    if (any && q.every(function (c, j) { return dist(c, src[j]) < 0.8 && (dist(c, src[j]) < 0.01 || inField(c) && fenceGrid.minDist(c, W) >= Math.min(halfClear, fenceGrid.minDist(src[j], W)) - 0.1); })) p.pts = resample(q, s, false);
+  });
   passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
   res.passes = passes;
   // a headland line ending inside the field (an inner corner) runs on straight to the first pass it meets
@@ -2553,6 +2568,10 @@ function planFieldOnce(boundary, o) {
   // step 4: the turn must leave the pass straight until the implement has passed the pass end (run-out)
   // and end with a straight run-in long enough for the trailing implement to align before the pass starts
   function solveTurnRun(A, aB, B, bB, Rt, shift, run) {
+    if (!run && rotoR > 0 && trL > 0 && (turnKind === "plain" || turnKind === null)) {   // power harrow: straight on until the implement is lifted behind the pass end, straight before it is lowered
+      var rf = [[1, 1.5], [1, 0.5], [0.75, 0.5], [0.5, 0]];
+      for (var ri = 0; ri < rf.length; ri++) { var tr = solveTurn(A, aB, B, bB, Rt, true, shift, (o.behind + 0.5) * rf[ri][0], rf[ri][1]); if (tr && tr.clean && !tr.ring && !tr.kturn) { tr.roto = true; return tr; } }
+    }
     if (!run) return solveTurn(A, aB, B, bB, Rt, true, shift);
     // the longest run-in that still fits inside the field (tight headland: shorter run-in, finally the plain turn)
     var fs = [1, 0.75, 0.5, 0.3, 0.15, 0], t = null;
@@ -2578,7 +2597,7 @@ function planFieldOnce(boundary, o) {
         // step 4 drives the very turn of the plan (step 3) where the tractor axle stays inside the fence; the turn worked out
         // for the whole tractor body only where the nose would hang over the fence more than in any turn along the fence
         var t3 = run === null && o.mounted && p3 ? p3.sol[si] : null;
-        if (t3 && t && !t.ring && !t.kturn && !t.shuttle && !t3.ring && !t3.kturn && !t3.shuttle) {
+        if (t3 && t && !t.roto && !t.ring && !t.kturn && !t.shuttle && !t3.ring && !t3.kturn && !t3.shuttle) {
           var n3 = noseOver(turnPoints(t3)), n4 = noseOver(turnPoints(t)) || 0;
           if (n3 !== null && n3 <= Math.max(n4 + 0.1, 0.67 * o.behind + 0.8) && !(t3.out > 0) && t3.len <= t.len + 15) t = t3;
         }
@@ -2879,6 +2898,30 @@ function planFieldOnce(boundary, o) {
     }
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
+  // power harrow: the implement is lifted wherever the tractor steers more than allowed; from a bend near the start or the
+  // end of a working stretch (3 m) it stays up as far as that end
+  if (rotoR > 0) (function (plan) {
+    var n = plan.length, ac = [0], i, k, up = function (q) { plan[q].work = false; if (plan[q].mwork !== undefined) plan[q].mwork = false; plan[q].edgeFill = false; };
+    for (i = 1; i < n; i++) ac.push(ac[i - 1] + dist(plan[i], plan[i - 1]));
+    var edge = new Float64Array(n).fill(1e9), le = -1e9;   // distance to the nearest start / end of work
+    for (i = 0; i < n; i++) { if (!plan[i].work) le = ac[i]; edge[i] = ac[i] - le; }
+    for (i = n - 1, le = 1e9; i >= 0; i--) { if (!plan[i].work) le = ac[i]; edge[i] = Math.min(edge[i], le - ac[i]); }
+    var bad = plan.map(function (p, q) {
+      if (!p.work) return false; if (p.rev) return true;
+      var a = q, b = q, hw = edge[q] > 4 ? 3 : 1;   // in the middle of a pass a small kink of the line is no turn: measured over a longer way
+      while (a > 0 && ac[q] - ac[a] < hw && !plan[a - 1].rev) a--; while (b < n - 1 && ac[b] - ac[q] < hw && !plan[b + 1].rev) b++;
+      return ac[b] - ac[a] > 1 && a < q && b > q && Math.abs(angDiff(headOf(plan[q], plan[b]), headOf(plan[a], plan[q]))) / ((ac[b] - ac[a]) / 2) > 1 / rotoR;
+    });
+    for (i = 0; i < n; i++) {
+      if (!plan[i].work) continue;
+      var e = i; while (e + 1 < n && plan[e + 1].work) e++;
+      var a0 = i, b0 = e;
+      for (k = i; k <= e && ac[k] - ac[a0] <= 3; k++) if (bad[k]) a0 = k + 1;
+      for (k = e; k >= a0 && ac[b0] - ac[k] <= 3; k--) if (bad[k]) b0 = k - 1;
+      for (k = i; k <= e; k++) if (k < a0 || k > b0 || bad[k] || ac[Math.max(a0, b0)] - ac[a0] < 1) up(k);
+      i = e;
+    }
+  })(res.plan4);
   // headland laps for the export (driven after the field): from the end of the plan, always the nearest pink line next
   // (either way round), joined by a Dubins path of radius R that stays inside the fence where it can. The points are
   // the tractor (L ahead of the implement on the line), work = true along the lines (head: true)
@@ -3228,7 +3271,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", seamShift: +$("seamShift").value || 0, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", roto: $("roto").checked ? Math.max(3, Math.min(20, +$("rotoDeg").value || 10)) : 0, wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", seamShift: +$("seamShift").value || 0, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
   }
   // an option was changed after the plan was made: the plan is made again by itself; on a field where that takes long
   // only the button says so
@@ -3322,7 +3365,7 @@ if (typeof document !== "undefined") (function () {
     });
   }, function () {});
   // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
-  var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
+  var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "roto", "rotoDeg", "spd"];
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
   // every choice of the steps (list or check box) is shown as a row of links; the hidden control keeps the value
   var linkRows = [];
@@ -3343,7 +3386,7 @@ if (typeof document !== "undefined") (function () {
   });
   linksShow();
   $("showHead").addEventListener("change", draw);
-  ["W", "wedge", "seamShift", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
+  ["W", "wedge", "seamShift", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind", "roto", "rotoDeg"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
   function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
   function cfgSave() {
