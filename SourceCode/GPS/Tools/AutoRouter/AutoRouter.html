@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v154</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v155</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1646,9 +1646,16 @@ function planFieldOnce(boundary, o) {
   // the turn actually used: the plain one, unless it drives over the worked passes or loops; then a three point turn
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
   var OUT_PEN = 100;   // per metre over the fence clearance: worse than crossing worked ground
-  function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK ? 300 : 0) + OUT_PEN * (t.out || 0); }
+  function turnScore(t) { return t.len + (t.kturn ? KTURN_PEN - 3 * Math.min(0, t.xa || 0) : 0) + 20 * (t.cross || 0) + (t.rot > ROT_OK && !t.loopOk ? 300 : 0) + OUT_PEN * (t.out || 0); }
   var turnKind = null;   // step 4: the kind of each turn is taken over from step 3 (plain / kturn / ring)
+  // Option "start from the middle" on a wedge: a turn between two pass ends inside the field. There a small loop on the
+  // spot is the short way, so it is not penalised (at the headland it is: no room for it).
+  function midPair(A, aB, B, bB) {
+    if (!o.startMid || !res.wedge) return false;
+    var i = passes.indexOf(A), j = passes.indexOf(B); return i >= 0 && j >= 0 && midEnd(i, aB) && midEnd(j, bB);
+  }
   function solveTurn(A, aB, B, bB, Rt, fine, shift, minA, minB) {
+    if (midPair(A, aB, B, bB)) { var bm = solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB, true); if (bm && bm.clean) { bm.loopOk = true; bm.cross = crossLen(turnPoints(bm)); bm.cost = turnScore(bm); return bm; } }
     var b0 = solveTurn1(A, aB, B, bB, Rt, fine, shift, minA, minB);
     if (!b0) return b0;
     if (b0.cross === undefined) b0.cross = crossLen(turnPoints(b0));
@@ -1680,9 +1687,9 @@ function planFieldOnce(boundary, o) {
     var ex = endPose(A, aB), enO = endPose(B, bB), k = kTurn(ex.p, ex.h, enO.p, mod2pi(enO.h + Math.PI), Rt);
     return k || b0;
   }
-  function solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB) {
+  function solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB, loopOk) {
     var ltFb = null;
-    if (fine && o.atBoundary && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
+    if (fine && o.atBoundary && !loopOk && !(minA || minB)) {   // boundary turn: arc - straight along the headland - arc
       var Ds = [W * 0.5 + (+o.clear || 0)], lt = null;   // the driving line is always half the machine width + the clearance from the fence
       for (var di = 0; di < Ds.length && !lt; di++) {
         if (Ds[di] < W * 0.5) continue;
@@ -1712,9 +1719,9 @@ function planFieldOnce(boundary, o) {
         var sols = dubinsAll(p0, ex.h, p1, enH, Rt), clean = false, anyOut = false;
         for (var k = 0; k < sols.length; k++) {
           var s = sols[k], rot = arcRot(s), out = countOutside(dubinsPoints(p0, ex.h, s, Rt, spacing));
-          var len = s.len + xa + xb, ok = rot <= ROT_OK && out === 0;
+          var len = s.len + xa + xb, ok = (loopOk || rot <= ROT_OK) && out === 0;
           if (vi > 0) len -= 0.05 * (xa + xb);   // slight preference for turns on a common turn line
-          var sc = len + (rot > ROT_OK ? 300 + (rot - Math.PI) * 30 : 0) + out * 20;
+          var sc = len + (rot > ROT_OK && !loopOk ? 300 + (rot - Math.PI) * 30 : 0) + out * 20;
           if (out) anyOut = true;
           if (!best || sc < best.sc) best = { sc: sc, len: len, rot: rot, out: out, clean: ok, sol: s, Rt: Rt, ex: ex, u: u, enO: enO, ub: ub, xa: xa, xb: xb, p0: p0 };
           if (ok) { clean = true; break; }
@@ -1948,7 +1955,7 @@ function planFieldOnce(boundary, o) {
     var mid = midEnd(i, aB) || midEnd(j, bB);
     if (mid && o.startMid && res.wedge && t && !t.ring) {   // start from the middle: such a pass goes early, only ground already worked at that moment counts (seqCost)
       midTurn[key] = midCover(turnPoints(t), i, j);
-      return costCache[key] = v - 20 * (t.cross || 0);
+      return costCache[key] = v - 20 * (t.cross || 0) + 8 * t.len;   // and it should be short
     }
     if (mid) v += 400;
     // a turn that runs along the lanes through the work area (back through the field instead of on along the fence)
@@ -2168,7 +2175,11 @@ function planFieldOnce(boundary, o) {
   cands.sort(function (a, b) { return a.score - b.score; });
   // local improvement (segment reversal + moving one pass) on the best candidate
   if (om === 0 && np > 3) {
-    var rounds = 0, c0 = cands[0], cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
+    // start from the middle: the best plan of every possible first pass is improved, not only the best plan so far
+    var starts = [cands[0]], seen = {}, done1 = [];
+    if (o.startMid && res.wedge) starts = cands.filter(function (c) { var k = c.seq[0] + (c.firstB ? "b" : "a"); if (seen[k] || c.score > cands[0].score + 3000) return false; return seen[k] = true; });
+    starts.forEach(function (c0) {
+    var rounds = 0, cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
     var tryIt = function (sq) {
       for (var f = 0; f < 2; f++) { var sc = seqCost(sq, f === 1); if (sc < cur - 0.5) { cur = sc; cs = sq; cfb = f === 1; return true; } }
       return false;
@@ -2191,7 +2202,10 @@ function planFieldOnce(boundary, o) {
         [blk, blk.slice().reverse()].forEach(function (bk) { var sq3 = rest3.slice(); Array.prototype.splice.apply(sq3, [b1, 0].concat(bk)); if (tryIt(sq3)) improved = true; });
       }
     }
-    if (cur < c0.score - 0.5) cands.unshift({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
+    if (cur < c0.score - 0.5) done1.push({ seq: cs, firstB: cfb, score: cur, name: c0.name + " + optimizirano" });
+    });
+    done1.sort(function (a, b) { return a.score - b.score; });
+    if (done1.length && done1[0].score < cands[0].score) cands.unshift(done1[0]);
   }
   // small fields (up to 10 passes): search all visiting orders for the shortest one in which no turn needs a loop
   var noLoop = null;
