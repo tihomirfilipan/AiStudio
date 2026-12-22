@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v171</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v172</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -281,6 +281,10 @@ function SegGrid(segs, cell) {   // the cells lie in one flat table (start, list
 // best squared distance and the offset of the nearest spot (the root is taken only for the winner); side: see nearest
 var segHit = { d: 1e18, side: 0 };
 SegGrid.prototype.scan = function (p, r, strip) {
+  for (var r1 = 1; r1 < r; r1 *= 3) { this.scanR(p, r1, strip); if (segHit.d < r1 * this.cell) return segHit; }   // nothing outside this window can be nearer
+  return this.scanR(p, r, strip);
+};
+SegGrid.prototype.scanR = function (p, r, strip) {
   var S = this.S, st = this.st, ls = this.ls, h = this.h, pe = p.e, pn = p.n, cx = Math.floor(pe / this.cell) - this.x0, cy = Math.floor(pn / this.cell) - this.y0;
   var xa = Math.max(0, cx - r), xb = Math.min(this.w - 1, cx + r), ya = Math.max(0, cy - r), yb = Math.min(h - 1, cy + r), best = 1e300, be = 0, bn = 0, side = 0;
   if (ya <= yb) for (var x = xa; x <= xb; x++) for (var q = st[x * h + ya], q1 = st[x * h + yb + 1]; q < q1; q++) {   // the cells of a column follow one another
@@ -776,7 +780,11 @@ function planFieldOnce(boundary, o) {
   }
   if (edge2) {
     var E1 = resample(refEdge, 2, false), E2 = resample(outer2 ? extendOpen(edge2, diag, s) : edge2, 2, false);
-    var minTo = function (pts, p) { var b = 1e18; for (var q = 0; q < pts.length; q++) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; } return b; };
+    // nearest of a row of points at most 2 m apart: from a point much farther than the best so far whole stretches are skipped
+    var minTo = function (pts, p) {
+      var b = 1e18; for (var q = 0; q < pts.length;) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; q += Math.max(1, Math.floor((d - b) / 2.001)); }
+      return b;
+    };
     // stepped side: the lanes follow the outermost edge as far as the step and the inner edge beyond it. base = the line at
     // the inner edge (beyond the step) and parallel to the outermost edge (before it), D = its distance from that edge
     if (outer2) (function () {
@@ -1528,7 +1536,11 @@ function planFieldOnce(boundary, o) {
   // beside a fence pass the turns keep off the fence at least as far as that pass does (its line is the outer limit)
   var fpD = W * 0.5 + (+o.clear || 0), fpSegs0 = []; passes.forEach(function (P) { if (P.boundary) fpSegs0 = fpSegs0.concat(segsOf(P.pts, false)); });
   var fpLim = fpSegs0.length ? new SegGrid(fpSegs0, 5) : null;
+  var farC = new Map(), farD = Math.max(clearGrid.cell, clr + 1, fpD) + 1.6;   // 1.6: more than from the middle of a 2 m cell to its corner
   function clearOk(p) {   // point is inside the field and at least clr away from the fence
+    var fk = Math.floor(p.e / 2) * 65536 + Math.floor(p.n / 2), fv = farC.get(fk);
+    if (fv === undefined) { var fm = { e: Math.floor(p.e / 2) * 2 + 1, n: Math.floor(p.n / 2) * 2 + 1 }; farC.set(fk, fv = clearGrid.minDist(fm, farD) < farD ? 0 : inField(fm) ? 1 : 2); }
+    if (fv) return fv === 1;
     var nd = clearGrid.nearest(p, clr + 1);
     if (nd.d < clr) return false;
     if (fpLim && nd.d < fpD - 0.15 && fpLim.minDist(p, fpD + 1) < fpD + 0.5) return false;
@@ -1538,9 +1550,9 @@ function planFieldOnce(boundary, o) {
     return v;
   }
   var trL = 0;   // step 4 (mounted): the tractor sits trL ahead of the machine point, so it must stay inside as well
-  function countOutside(pts) {
+  function countOutside(pts, lim) {   // lim: more than that is not told apart (the count stops there)
     var c = 0, i;
-    for (i = 0; i < pts.length; i++) if (!clearOk(pts[i])) c++;
+    for (i = 0; i < pts.length; i++) if (!clearOk(pts[i])) { c++; if (c > lim) return c; }
     if (trL > 0 && pts.length > 1) {   // tractor heading by the same backward integration as the final plan
       var n = pts.length, th = headOf(pts[n - 2], pts[n - 1]);
       for (i = n - 1; i >= 0; i--) {
@@ -1910,10 +1922,11 @@ function planFieldOnce(boundary, o) {
         var p0 = { e: ex.p.e + u.e * xa, n: ex.p.n + u.n * xa }, p1 = { e: enO.p.e + ub.e * xb, n: enO.p.n + ub.n * xb };
         var sols = dubinsAll(p0, ex.h, p1, enH, Rt), clean = false, anyOut = false;
         for (var k = 0; k < sols.length; k++) {
-          var s = sols[k], rot = arcRot(s), out = countOutside(dubinsPoints(p0, ex.h, s, Rt, spacing));
-          var len = s.len + xa + xb, ok = (loopOk || rot <= ROT_OK) && out === 0;
+          var s = sols[k], rot = arcRot(s), len = s.len + xa + xb;
           if (vi > 0) len -= 0.05 * (xa + xb);   // slight preference for turns on a common turn line
-          var sc = len + (rot > ROT_OK && !loopOk ? 300 + (rot - Math.PI) * 30 : 0) + out * 20;
+          var sc = len + (rot > ROT_OK && !loopOk ? 300 + (rot - Math.PI) * 30 : 0);
+          var out = countOutside(dubinsPoints(p0, ex.h, s, Rt, spacing), best ? Math.max(0, (best.sc - sc) / 20) : 1e9), ok = (loopOk || rot <= ROT_OK) && out === 0;   // counted only as far as it can still be the best one
+          sc += out * 20;
           if (out) anyOut = true;
           if (!best || sc < best.sc) best = { sc: sc, len: len, rot: rot, out: out, clean: ok, sol: s, Rt: Rt, ex: ex, u: u, enO: enO, ub: ub, xa: xa, xb: xb, p0: p0 };
           if (ok) { clean = true; break; }
@@ -2155,6 +2168,21 @@ function planFieldOnce(boundary, o) {
     if (t && Rm > R) { var t2 = solveTurn(A, aB, B, bB, Rm, false); if (!t2 || t2.rot > ROT_OK) v += 150; }   // step 4 radius
     return costCache[key] = v;
   }
+  var nearT = new Uint8Array(np * 2 * np);   // which end of pass j is nearer to the end of pass i: 1 a, 2 b
+  function nearIxEnd(i, aB, j) { var k = (i * 2 + (aB ? 1 : 0)) * np + j; return (nearT[k] || (nearT[k] = nearEnd(passes[i], aB, passes[j]) ? 2 : 1)) === 2; }
+  // the next pass with the lowest turn cost + wgt(j), the first among equals; set: only these passes. The turns are always
+  // worked out in the same order (the rounded ground cache of workOkC depends on it a little)
+  var allIx = passes.map(function (P, j) { return j; });
+  function nextPass(cur, leaveAtB, used, wgt, set) {
+    var best = -1, bestSc = 1e18, kb = (cur * 2 + (leaveAtB ? 1 : 0)) * np, L = set || allIx;
+    for (var q = 0; q < L.length; q++) {
+      var j = L[q]; if (used[j]) continue;
+      var c = costCache[kb + j]; if (c < 0) c = turnCost(cur, leaveAtB, j);
+      if (c >= bestSc) continue;
+      var sc = c + wgt(j); if (sc < bestSc) { bestSc = sc; best = j; }
+    }
+    return best;
+  }
   var midTurn = {};
   function midCover(tp, i, j) {   // per piece of the turn: its length and the other passes whose strip it runs over
     var r = []; tp = resample(tp, 1.0, false);
@@ -2183,15 +2211,16 @@ function planFieldOnce(boundary, o) {
     return 1000 * Math.max(0, Math.floor(Math.abs(i - (np - 1) / 2) - np / 8));   // about the middle quarter of the passes
   }
   var doneBuf = new Uint8Array(np), ALONG_PEN = 20, ALONG_FREE = 15;   // a short run along the lanes is part of a normal turn
-  function seqCost(seq, fb) {
+  function seqCost(seq, fb, lim) {   // lim: from there on the exact cost does not matter (every part is >= 0), the turns are only looked up
     var enterAtB = fb, sc = 0;
     doneBuf.fill(0); if (seq.length) doneBuf[seq[0]] = 1;
     for (var i = 0; i + 1 < seq.length; i++) {
-      var leaveAtB = !enterAtB, A = passes[seq[i]], B = passes[seq[i + 1]];
-      sc += turnCost(seq[i], leaveAtB, seq[i + 1]); enterAtB = nearEnd(A, leaveAtB, B);
-      var tob = turnObj[(seq[i] * 2 + (leaveAtB ? 1 : 0)) * np + seq[i + 1]];
+      var leaveAtB = !enterAtB, ck = (seq[i] * 2 + (leaveAtB ? 1 : 0)) * np + seq[i + 1], tc = costCache[ck];
+      sc += tc >= 0 ? tc : turnCost(seq[i], leaveAtB, seq[i + 1]); enterAtB = nearIxEnd(seq[i], leaveAtB, seq[i + 1]);
+      if (sc >= lim) continue;
+      var tob = turnObj[ck];
       if (tob) sc += 5 * ringWorked(tob, doneBuf);
-      var mt = midTurn[(seq[i] * 2 + (leaveAtB ? 1 : 0)) * np + seq[i + 1]];
+      var mt = midTurn[ck];
       if (mt) for (var z = 0; z < mt.length; z++) if (mt[z][1].some(function (x) { return doneBuf[x]; })) sc += 20 * mt[z][0];
       doneBuf[seq[i + 1]] = 1;
     }
@@ -2214,12 +2243,17 @@ function planFieldOnce(boundary, o) {
     sizes.forEach(function (sz) { var a = Math.ceil(sz / 2); for (var i = 0; i < a; i++) { r.push(base + i); if (i + a < sz) r.push(base + a + i); } base += sz; });
     return r;
   }
-  var cands = [];
+  var cands = [], minSc = 1e18;
+  // with passes along the fence the candidates get their cost later (when the fence passes are put first). Otherwise only
+  // those within 3000 (2 %) of the best one are ever looked at: a hopeless one is not added up to its end
+  var laterSc = !o.startMid && passes.some(function (P) { return P.boundary; }) && passes.some(function (P) { return !P.boundary; });
+  function candLim() { return minSc * 1.02 + 3100; }
+  function candCost(seq, fb) { if (laterSc) return seqCost(seq, fb, -1); var c = seqCost(seq, fb, candLim()); if (c < minSc) minSc = c; return c; }
   function addCand(seq, name) {
     if (!seq || seq.length !== np) return;
     [false, true].forEach(function (rev) {
       var sq = rev ? seq.slice().reverse() : seq;
-      [false, true].forEach(function (fb) { cands.push({ seq: sq, firstB: fb, score: seqCost(sq, fb), name: name }); });
+      [false, true].forEach(function (fb) { cands.push({ seq: sq, firstB: fb, score: candCost(sq, fb), name: name }); });
     });
   }
   function greedy(wgt, name) {
@@ -2229,16 +2263,11 @@ function planFieldOnce(boundary, o) {
       [false, true].forEach(function (fb) {
         var used = {}, seq = [first], enterAtB = fb, cur = first; used[first] = 1;
         while (seq.length < np) {
-          var leaveAtB = !enterAtB, best = -1, bestSc = 1e18;
-          for (var j = 0; j < np; j++) {
-            if (used[j]) continue;
-            var dl = Math.abs(j - cur), sc = turnCost(cur, leaveAtB, j) + wgt * W * dl;
-            if (sc < bestSc) { bestSc = sc; best = j; }
-          }
-          enterAtB = nearEnd(passes[cur], leaveAtB, passes[best]);
+          var leaveAtB = !enterAtB, best = nextPass(cur, leaveAtB, used, function (j) { return wgt * W * Math.abs(j - cur); });
+          enterAtB = nearIxEnd(cur, leaveAtB, best);
           seq.push(best); used[best] = 1; cur = best;
         }
-        cands.push({ seq: seq, firstB: fb, score: seqCost(seq, fb), name: name });
+        cands.push({ seq: seq, firstB: fb, score: candCost(seq, fb), name: name });
       });
     });
   }
@@ -2299,9 +2328,8 @@ function planFieldOnce(boundary, o) {
     var grRegion = function (set, first, fb, wgt) {
       var used = {}, seq = [first], enterAtB = fb, cur = first; used[first] = 1;
       while (seq.length < set.length) {
-        var leaveAtB = !enterAtB, best = -1, bestSc = 1e18;
-        set.forEach(function (j) { if (used[j]) return; var sc = turnCost(cur, leaveAtB, j) + wgt * W * Math.abs(passes[j].lane - passes[cur].lane); if (sc < bestSc) { bestSc = sc; best = j; } });
-        enterAtB = nearEnd(passes[cur], leaveAtB, passes[best]); seq.push(best); used[best] = 1; cur = best;
+        var leaveAtB = !enterAtB, best = nextPass(cur, leaveAtB, used, function (j) { return wgt * W * Math.abs(passes[j].lane - passes[cur].lane); }, set);
+        enterAtB = nearIxEnd(cur, leaveAtB, best); seq.push(best); used[best] = 1; cur = best;
       }
       return { seq: seq, exitB: !enterAtB };
     };
@@ -2323,7 +2351,7 @@ function planFieldOnce(boundary, o) {
             if (k > 0) { var bc = 1e18; cands0.forEach(function (c) { var tc = turnCost(st.last, st.exitB, c); if (tc < bc) { bc = tc; pick = c; } }); ent = nearEnd(passes[st.last], st.exitB, passes[pick]); }
             var g = grRegion(rg, pick, ent, wgt); all = all.concat(g.seq); st = { last: g.seq[g.seq.length - 1], exitB: g.exitB };
           });
-          cands.push({ seq: all, firstB: fb, score: seqCost(all, fb), name: "po dijelovima, najkraći okreti" });
+          cands.push({ seq: all, firstB: fb, score: candCost(all, fb), name: "po dijelovima, najkraći okreti" });
         }); });
       });
     });
@@ -2339,9 +2367,10 @@ function planFieldOnce(boundary, o) {
     cands = cands.map(function (c) {
       var rest = c.seq.filter(function (x) { return !passes[x].boundary; }), best2 = null;
       perms.forEach(function (pm) { [false, true].forEach(function (fb) {
-        var sq = pm.concat(rest), sc = seqCost(sq, fb); if (!best2 || sc < best2.score) best2 = { seq: sq, firstB: fb, score: sc, name: c.name };
-        var sq2 = pm.concat(rest.slice().reverse()), sc2 = seqCost(sq2, fb); if (sc2 < best2.score) best2 = { seq: sq2, firstB: fb, score: sc2, name: c.name };
+        var sq = pm.concat(rest), sc = seqCost(sq, fb, Math.min(candLim(), best2 ? best2.score : 1e18)); if (!best2 || sc < best2.score) best2 = { seq: sq, firstB: fb, score: sc, name: c.name };
+        var sq2 = pm.concat(rest.slice().reverse()), sc2 = seqCost(sq2, fb, Math.min(candLim(), best2.score)); if (sc2 < best2.score) best2 = { seq: sq2, firstB: fb, score: sc2, name: c.name };
       }); });
+      if (best2.score < minSc) minSc = best2.score;
       return best2;
     });
     // and the rest built from where the last fence pass ends (shortest turns, with a pull to neighbouring lanes)
@@ -2352,15 +2381,11 @@ function planFieldOnce(boundary, o) {
         var used = {}, seq = pm.slice(), eB = enterAtB, cur = pm[pm.length - 1];
         pm.forEach(function (x) { used[x] = 1; });
         while (seq.length < np) {
-          var leaveAtB = !eB, best = -1, bestSc = 1e18;
-          for (var j = 0; j < np; j++) {
-            if (used[j]) continue;
-            var sc = turnCost(cur, leaveAtB, j) + wgt * W * Math.abs(passes[j].lane - passes[cur].lane);
-            if (sc < bestSc) { bestSc = sc; best = j; }
-          }
-          eB = nearEnd(passes[cur], leaveAtB, passes[best]); seq.push(best); used[best] = 1; cur = best;
+          var leaveAtB = !eB, best = nextPass(cur, leaveAtB, used, function (j) { return wgt * W * Math.abs(passes[j].lane - passes[cur].lane); });
+          eB = nearIxEnd(cur, leaveAtB, best); seq.push(best); used[best] = 1; cur = best;
         }
-        cands.push({ seq: seq, firstB: fb, score: seqCost(seq, fb), name: "uz među pa najkraći okreti" });
+        var scF = seqCost(seq, fb, candLim()); if (scF < minSc) minSc = scF;
+        cands.push({ seq: seq, firstB: fb, score: scF, name: "uz među pa najkraći okreti" });
       });
     }); });
   } else nFirst = 0;
@@ -2373,7 +2398,7 @@ function planFieldOnce(boundary, o) {
     starts.forEach(function (c0) {
     var rounds = 0, cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
     var tryIt = function (sq) {
-      for (var f = 0; f < 2; f++) { var sc = seqCost(sq, f === 1); if (sc < cur - 0.5) { cur = sc; cs = sq; cfb = f === 1; return true; } }
+      for (var f = 0; f < 2; f++) { var sc = seqCost(sq, f === 1, cur - 0.5); if (sc < cur - 0.5) { cur = sc; cs = sq; cfb = f === 1; return true; } }
       return false;
     };
     while (improved && rounds++ < 25) {   // a fixed number of rounds: the same result on every computer
