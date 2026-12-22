@@ -19,6 +19,11 @@ input[type=number],select,textarea{background:#14171b;color:var(--fg);border:1px
 textarea{width:100%;height:70px;font:11px monospace}
 button{background:#33404d;color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:6px 9px;cursor:pointer}
 button.on{background:var(--acc);color:#000}
+.links{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:6px;border-left:4px solid var(--acc);padding:3px 0 3px 6px}
+.links button{background:none;border:0;border-radius:3px;padding:3px 5px;font:inherit;color:#4fb3dc;text-decoration:underline}
+.links button.off{color:#ef6a5a}
+.links button[aria-pressed=true]{background:var(--acc);color:#000;font-weight:bold;text-decoration:none}
+.links button.off[aria-pressed=true]{background:#ef6a5a}
 fieldset.stepbox{display:none}fieldset.stepbox.show{display:block}
 fieldset{border:1px solid var(--bd);border-radius:6px;margin:6px 0;padding:6px}
 legend{color:var(--mut)}
@@ -30,7 +35,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v155</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v156</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -49,7 +54,8 @@ legend{color:var(--mut)}
   </fieldset>
   <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
-   <label>Klinasto polje<select id="wedge"><option value="auto" selected>automatski</option><option value="da">uključeno</option><option value="ne">isključeno</option></select></label>
+   <div class="links" id="wedgeLinks"><span>Klinasto polje</span><span><button type="button" data-v="da" title="uključeno">uklj</button> · <button type="button" data-v="auto" title="automatski">auto</button> · <button type="button" data-v="ne" class="off" title="isključeno">iskl</button></span></div>
+   <select id="wedge" hidden><option value="auto" selected>automatski</option><option value="da">uključeno</option><option value="ne">isključeno</option></select>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
      <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
    <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
@@ -3050,8 +3056,12 @@ if (typeof document !== "undefined") (function () {
   // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
   var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
+  // the wedge choice is shown as links; the hidden select #wedge holds the value
+  function wedgeShow() { document.querySelectorAll("#wedgeLinks button").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === $("wedge").value); }); }
+  document.querySelectorAll("#wedgeLinks button").forEach(function (b) { b.onclick = function () { $("wedge").value = b.getAttribute("data-v"); wedgeShow(); $("wedge").dispatchEvent(new Event("change")); }; });
+  wedgeShow();
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
-  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); }   // a removed option: keep the current one
+  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); wedgeShow(); }   // a removed option: keep the current one
   function cfgSave() {
     var txt = JSON.stringify(cfgGet(), null, 1);
     try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
