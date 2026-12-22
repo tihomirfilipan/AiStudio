@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v167</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v168</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -531,7 +531,19 @@ function planFieldOnce(boundary, o) {
   // a segment of an end run that itself runs along the passes (the smoothed classification spills ~3 m round a corner)
   // gives no headland strip: it would cut a band out of the field beside the side edge
   var segEnd = function (j) { var a = fence[j], b = fence[(j + 1) % n], ang2 = angTo(headOf(a, b), a, 25 * Math.PI / 180); return ang2 > 25 * Math.PI / 180; };
-  var endSegs = []; for (i = 0; i < n; i++) if (isEnd[i] && isEnd[(i + 1) % n] && segEnd(i)) endSegs.push([fence[i], fence[(i + 1) % n], { ca: isEnd[(i - 1 + n) % n] && segEnd((i - 1 + n) % n), cb: isEnd[(i + 2) % n] && segEnd((i + 1) % n) }]);
+  var segE = []; for (i = 0; i < n; i++) segE.push(isEnd[i] && isEnd[(i + 1) % n] && segEnd(i));
+  // a run that stops short of the corner of the field (the fence goes straight on for 1.5 - 4 m, then turns inwards) reaches
+  // to that corner: otherwise the bit of headland left there counts as work area
+  var inw = signedArea(fence) > 0 ? 1 : -1, cornerOf = [];
+  for (i = 0; i < n; i++) if (segE[i]) [1, -1].forEach(function (dr) {
+    if (segE[(i + dr + n) % n]) return;
+    var at = function (k) { return fence[((dr > 0 ? i + 1 + k : i - k) % n + n) % n]; }, P0 = at(0), dd = dirOf(at(-1), P0), k = 0, ql, off;
+    do { k++; ql = at(k); off = (dd.e * (ql.n - P0.n) - dd.n * (ql.e - P0.e)) * dr * inw; } while (k < 6 && Math.abs(off) < 0.06);
+    if (k > 5 || off < 0 || dist(P0, at(k - 1)) < 1.5) return;
+    for (var z = 1; z < k; z++) cornerOf.push(((i + dr * z) % n + n) % n);
+  });
+  cornerOf.forEach(function (x) { segE[x] = true; });
+  var endSegs = []; for (i = 0; i < n; i++) if (segE[i]) endSegs.push([fence[i], fence[(i + 1) % n], { ca: segE[(i - 1 + n) % n], cb: segE[(i + 1) % n] }]);
   for (i = 0; i < endSegs.length; i++) {   // neighbours inside the same end run, for the joints
     var sgI = endSegs[i], nx = endSegs[(i + 1) % endSegs.length], pv = endSegs[(i - 1 + endSegs.length) % endSegs.length];
     sgI[2].nb = sgI[2].cb && nx[0] === sgI[1] ? nx : null; sgI[2].pb = sgI[2].ca && pv[1] === sgI[0] ? pv : null;
@@ -780,12 +792,26 @@ function planFieldOnce(boundary, o) {
     // runs split by a short gap (a corner of a headland strip, a few metres) are one pass: the machine simply works
     // through the gap (if it stays clear of the fence there) instead of two short passes with a turn at each end
     var gapMax = Math.max(2 * W, R);
+    // a corner of the fence that sticks a little into a lane must not cut it in two: the pass gives way there (up to 1 m).
+    // Only the first lane, the one that runs beside the reference edge
+    var lane0 = lf(0);
+    var giveWay = function (g) {
+      var q = g, h = 0.1, fd = function (e, n) { return fenceGrid.minDist({ e: e, n: n }, W); };
+      if (!inField(g)) return null;
+      for (var it = 0; it < 5; it++) {
+        var d = fd(q.e, q.n); if (d >= halfClear) break;
+        var gx = fd(q.e + h, q.n) - fd(q.e - h, q.n), gy = fd(q.e, q.n + h) - fd(q.e, q.n - h), gl = Math.hypot(gx, gy); if (gl < 1e-6) return null;
+        q = { e: q.e + gx / gl * (halfClear - d + 0.02), n: q.n + gy / gl * (halfClear - d + 0.02) };
+      }
+      return inField(q) && fenceGrid.minDist(q, W) >= halfClear && dist(q, g) <= 1 ? q : null;
+    };
     var runsOk = function (line) {
       var rs = [], cur = null, gap = [];
       for (var q = 0; q < line.length; q++) {
         if (ok(line[q])) {
           if (cur && gap.length && openLength([cur[cur.length - 1]].concat(gap, [line[q]])) <= gapMax &&
               gap.every(function (g) { return inField(g) && fenceGrid.minDist(g, W) >= halfClear; })) Array.prototype.push.apply(cur, gap);
+          else if (line === lane0 && cur && gap.length && openLength([cur[cur.length - 1]].concat(gap, [line[q]])) <= 2 * gapMax && gap.every(giveWay)) Array.prototype.push.apply(cur, gap.map(giveWay));
           else if (!cur || gap.length) { cur = []; rs.push(cur); }
           cur.push(line[q]); gap = [];
         } else if (cur) gap.push(line[q]);
@@ -2282,7 +2308,7 @@ function planFieldOnce(boundary, o) {
   if (om === 0 && np > 3) {
     // wedge: the best plan of several first passes is improved, not only the best plan so far
     var starts = [cands[0]], seen = {}, done1 = [];
-    if (res.wedge) starts = cands.filter(function (c) { var k = c.seq[0] + (c.firstB ? "b" : "a"); if (seen[k] || c.score > cands[0].score + 3000) return false; return seen[k] = true; }).slice(0, 6);
+    if (res.wedge) starts = cands.filter(function (c) { var k = c.seq[nFirst] + (c.firstB ? "b" : "a"); if (seen[k] || c.score > cands[0].score + 3000) return false; return seen[k] = true; }).slice(0, 6);
     starts.forEach(function (c0) {
     var rounds = 0, cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
     var tryIt = function (sq) {
