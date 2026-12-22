@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v164</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v165</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -722,7 +722,7 @@ function planFieldOnce(boundary, o) {
     var best = null; runs.forEach(function (r) { if (openLength(r) >= minLen && (!best || r.length > best.length)) best = r; }); return best;
   }
   // ---- wedge: a second long edge that is not parallel to the first one -> two pass families ----
-  var edge2 = null, nearFirst = null;
+  var edge2 = null, nearFirst = null, outer2 = false;
   if (o.wedge !== false) {
     var mask = new Array(n), rg = new SegGrid(segsOf(refEdge, false), 10);
     for (i = 0; i < n; i++) mask[i] = rg.minDist(fence[i], 6) < Math.max(5, 2 * s);
@@ -735,6 +735,22 @@ function planFieldOnce(boundary, o) {
       var ang = Math.abs(Math.atan2(midDir.e * d2.n - midDir.n * d2.e, midDir.e * d2.e + midDir.n * d2.n)); if (ang > Math.PI / 2) ang = Math.PI - ang;
       // edge 2 must be a long side (under 40 degrees to edge 1): a steeper edge is an end of the field (headland)
       if (ang > (o.wedge === "force" ? 0.3 : 3) * Math.PI / 180 && ang < 40 * Math.PI / 180) edge2 = e2;
+      // wedge switched on by hand: that side of the field may be stepped (a notch) and have several edges with about the same
+      // direction. The outermost one leads the second family, its lanes run through past the step.
+      if (edge2 && o.wedge === "force") {
+        var used = md.slice(), e2c = e2;
+        for (var tr = 0; tr < 3; tr++) {
+          var cg = new SegGrid(segsOf(e2c, false), 10);
+          for (i = 0; i < n; i++) if (cg.minDist(fence[i], 6) < Math.max(5, 2 * s)) used[i] = true;
+          e2c = findReferenceEdge(fence, s, used);
+          if (e2c.length < 5 || openLength(e2c) < 0.25 * openLength(refEdge)) break;
+          e2c = smoothOpen(resample(e2c, s, false), 7, 2);
+          var mE = edge2.length >> 1, dE = dirOf(edge2[0], edge2[edge2.length - 1]), dC = dirOf(e2c[0], e2c[e2c.length - 1]), mC = e2c[e2c.length >> 1];
+          if (Math.abs(dE.e * dC.n - dE.n * dC.e) > Math.sin(12 * Math.PI / 180)) continue;
+          var off = function (p) { return dE.e * (p.n - edge2[mE].n) - dE.n * (p.e - edge2[mE].e); };
+          if (off(refEdge[mid]) * off(mC) < 0 && Math.abs(off(mC)) > W) { edge2 = e2c; outer2 = true; }
+        }
+      }
       // auto: the field must really get narrower along edge 2. On a bent (S shaped) field the edges only seem to converge,
       // because their middles lie at different places of the bend: the passes follow the bend, one family is enough
       if (edge2 && o.wedge !== "force") {
@@ -745,7 +761,7 @@ function planFieldOnce(boundary, o) {
     }
   }
   if (edge2) {
-    var E1 = resample(refEdge, 2, false), E2 = resample(edge2, 2, false);
+    var E1 = resample(refEdge, 2, false), E2 = resample(outer2 ? extendOpen(edge2, diag, s) : edge2, 2, false);
     var minTo = function (pts, p) { var b = 1e18; for (var q = 0; q < pts.length; q++) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; } return b; };
     nearFirst = function (p) {
       var d1 = minTo(E1, p), d2 = minTo(E2, p), across = Math.floor((d1 + d2) / W + 0.25);
@@ -1141,7 +1157,7 @@ function planFieldOnce(boundary, o) {
   }
   // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
   // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
-  if (endsOnly && o.extra && !res.wedge) (function () {
+  if (endsOnly && o.extra && (!res.wedge || outer2)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
     var D = W * 0.5 + (+o.clear || 0), q, k;
     // the line at a steady D from the fence (exact offset; only the corners too sharp to drive are rounded)
     var exact = offsetClosedExact(simplifyClosed(fence, 0.1), D);
@@ -1228,7 +1244,8 @@ function planFieldOnce(boundary, o) {
     // in lane order (the order patterns walk the passes by index): a fence pass goes beside the lanes it borders
     passes = passes.map(function (P, i3) { return [P, i3]; }).sort(function (x, y) { return x[0].lane - y[0].lane || x[1] - y[1]; }).map(function (x) { return x[0]; });
     Object.keys(hlDone).forEach(function (kk) { delete hlDone[kk]; });
-    passes.forEach(function (P, i2) { P.label = String(i2 + 1); if (P._hl) { if (P._hl[0]) hlDone[i2 + "_0"] = true; if (P._hl[1]) hlDone[i2 + "_1"] = true; delete P._hl; } });
+    if (res.wedge) firstCount = passes.findIndex(function (P) { return P.fam2; });   // a fence pass may have been put into family 1
+    passes.forEach(function (P, i2) { P.label = !res.wedge ? String(i2 + 1) : i2 < firstCount ? (i2 + 1) + "L" : (passes.length - i2) + "D"; if (P._hl) { if (P._hl[0]) hlDone[i2 + "_0"] = true; if (P._hl[1]) hlDone[i2 + "_1"] = true; delete P._hl; } });
   })();
   // the work edge of the headland is slanted against the passes: let every pass run on a little (into the headland),
   // so the implement corner covers the triangle that would stay unworked at its end
@@ -3061,7 +3078,7 @@ if (typeof document !== "undefined") (function () {
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
-        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
