@@ -37,7 +37,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v158</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v159</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2749,7 +2749,7 @@ if (typeof document !== "undefined") (function () {
   }
   function setBoundary(pts) {
     if (pts.length < 3) { $("info").textContent = "Granica nije učitana (treba najmanje 3 točke)."; return; }
-    boundary = pts; res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
+    clearTimeout(reTimer); stale(false); boundary = pts; res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
   }
   function fit() {
     var pts = (res && res.fence) || boundary; if (!pts) return;
@@ -2966,9 +2966,18 @@ if (typeof document !== "undefined") (function () {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
       extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
   }
+  // an option was changed after the plan was made: the plan is made again by itself; on a field where that takes long
+  // only the button says so
+  var runMs = 0, reTimer = null;
+  function stale(on) { $("btnPlan").textContent = on ? "Izračunaj plan (opcije su promijenjene)" : "Izračunaj plan"; $("btnPlan").style.background = on ? "#ffb300" : ""; $("btnPlan").style.color = on ? "#000" : ""; }
+  function optionChanged() {
+    if (!res) return;
+    stale(true); clearTimeout(reTimer);
+    if (runMs < 15000) reTimer = setTimeout(run, 700);   // a moment for further changes
+  }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
-    $("info").textContent = "Računam…";
+    $("info").textContent = "Računam…"; clearTimeout(reTimer); stale(false);
     setTimeout(function () {
       var t0 = performance.now();
       try { res = planField(boundary, options()); } catch (e) { res = null; $("info").textContent = "Greška: " + e.message; return; }
@@ -2979,7 +2988,7 @@ if (typeof document !== "undefined") (function () {
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
-        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((performance.now() - t0) / 1000).toFixed(1) + " s" +
+        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((runMs = performance.now() - t0) / 1000).toFixed(1) + " s" +
         "\nKlikni na kartu u koraku 1–2 za položaj vozila (početak).";
       draw();
     }, 20);
@@ -3076,6 +3085,7 @@ if (typeof document !== "undefined") (function () {
   });
   linksShow();
   $("showHead").addEventListener("change", draw);
+  ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
   function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
   function cfgSave() {
