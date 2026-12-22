@@ -37,7 +37,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v157</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v158</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -59,7 +59,7 @@ legend{color:var(--mut)}
    <label>Klinasto polje<select id="wedge"><option value="da" title="uključeno">uklj</option><option value="auto" title="automatski" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
      <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
-   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" title="samo gdje se preklapa" selected>auto</option></select></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" title="samo gdje se preklapa" selected>auto</option><option value="ne" title="isključeno: svi prolazi točno na radnu širinu, bez zbijanja i bez širenja u sredini">iskl</option></select></label>
    <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini – najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
@@ -2964,7 +2964,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value !== "ravno", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
