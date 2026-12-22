@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v162</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v163</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -156,8 +156,23 @@ function pointInPoly(poly, p) {
   }
   return inside;
 }
+// the same test, prepared for many points against one polygon: only the edges that reach the row (1 m) of the point
+function polyTester(poly) {
+  var lo = 1e18, hi = -1e18, i, j; poly.forEach(function (p) { if (p.n < lo) lo = p.n; if (p.n > hi) hi = p.n; });
+  var rows = []; for (i = 0; i <= Math.floor(hi - lo) + 1; i++) rows.push([]);
+  for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    var a = poly[i], b = poly[j]; if (a.n === b.n) continue;
+    for (var r = Math.floor(Math.min(a.n, b.n) - lo), r1 = Math.floor(Math.max(a.n, b.n) - lo); r <= r1; r++) rows[r].push(a.e, a.n, b.e, b.n);
+  }
+  rows = rows.map(function (r2) { return Float64Array.from(r2); });
+  return function (p) {
+    var pn = p.n, pe = p.e; if (!(pn >= lo && pn <= hi)) return false;
+    var t = rows[Math.floor(pn - lo)], inside = false;
+    for (var k = 0; k < t.length; k += 4) { var an = t[k + 1], bn = t[k + 3]; if ((an > pn) !== (bn > pn) && pe < (t[k + 2] - t[k]) * (pn - an) / (bn - an) + t[k]) inside = !inside; }
+    return inside;
+  };
+}
 // grid of segments for fast nearest distance
-function gridKey(x, y) { return (x + 32768) * 65536 + (y + 32768); }   // numeric key: much faster than a string
 // Douglas-Peucker for a closed line
 function simplifyOpenDP(p, tol) {
   if (p.length < 3) return p.slice();
@@ -245,58 +260,50 @@ function filletClosed(V, Rf) {
   }
   return out;
 }
-function SegGrid(segs, cell) {
-  this.cell = cell; this.segs = segs; this.map = new Map();
-  for (var i = 0; i < segs.length; i++) {
-    var a = segs[i][0], b = segs[i][1];
-    var x0 = Math.floor(Math.min(a.e, b.e) / cell), x1 = Math.floor(Math.max(a.e, b.e) / cell);
-    var y0 = Math.floor(Math.min(a.n, b.n) / cell), y1 = Math.floor(Math.max(a.n, b.n) / cell);
-    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) { var k = gridKey(x, y), l0 = this.map.get(k); if (!l0) this.map.set(k, l0 = []); l0.push(i); }
+function SegGrid(segs, cell) {   // the cells lie in one flat table (start, list), the segments in one number array: fast to look up
+  var m = segs.length, i, x, y, X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9, bx = new Int32Array(4 * m), S = new Float64Array(5 * m);
+  this.cell = cell; this.segs = segs; this.S = S;
+  for (i = 0; i < m; i++) {
+    var a = segs[i][0], b = segs[i][1], ae = b.e - a.e, an = b.n - a.n;
+    S[5 * i] = a.e; S[5 * i + 1] = a.n; S[5 * i + 2] = ae; S[5 * i + 3] = an; S[5 * i + 4] = ae * ae + an * an;
+    var x0 = bx[4 * i] = Math.floor(Math.min(a.e, b.e) / cell), x1 = bx[4 * i + 1] = Math.floor(Math.max(a.e, b.e) / cell);
+    var y0 = bx[4 * i + 2] = Math.floor(Math.min(a.n, b.n) / cell), y1 = bx[4 * i + 3] = Math.floor(Math.max(a.n, b.n) / cell);
+    if (x0 < X0) X0 = x0; if (x1 > X1) X1 = x1; if (y0 < Y0) Y0 = y0; if (y1 > Y1) Y1 = y1;
   }
+  var w = m ? X1 - X0 + 1 : 0, h = m ? Y1 - Y0 + 1 : 0, st = new Int32Array(w * h + 1), c;
+  this.x0 = X0; this.y0 = Y0; this.w = w; this.h = h; this.st = st;
+  for (i = 0; i < m; i++) for (x = bx[4 * i]; x <= bx[4 * i + 1]; x++) for (y = bx[4 * i + 2]; y <= bx[4 * i + 3]; y++) st[(x - X0) * h + y - Y0 + 1]++;
+  for (c = 0; c < w * h; c++) st[c + 1] += st[c];
+  var fill = st.slice(), ls = this.ls = new Int32Array(st[w * h]);
+  for (i = 0; i < m; i++) for (x = bx[4 * i]; x <= bx[4 * i + 1]; x++) for (y = bx[4 * i + 2]; y <= bx[4 * i + 3]; y++) ls[fill[(x - X0) * h + y - Y0]++] = i;
 }
-SegGrid.prototype.minDist = function (p, radius) {
-  var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
-  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map.get(gridKey(x, y)); if (!l) continue;
-    for (var q = 0; q < l.length; q++) {
-      var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
-      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      var d = Math.hypot(p.e - (a.e + ae * t), p.n - (a.n + an * t)); if (d < best) best = d;
-    }
-  }
-  return best;
-};
-// like minDist, but a segment whose end is marked "no cap" (seg[2].ca / .cb false) only counts beside itself:
-// the round cap at the free end of a headland run would cut a hole into the field at a concave corner
-SegGrid.prototype.minDistStrip = function (p, radius) {
-  var best = 1e18, r = Math.ceil(radius / this.cell), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
-  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map.get(gridKey(x, y)); if (!l) continue;
-    for (var q = 0; q < l.length; q++) {
-      var sg = this.segs[l[q]], a = sg[0], b = sg[1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
-      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0;
+// best squared distance and the offset of the nearest spot (the root is taken only for the winner); side: see nearest
+var segHit = { d: 1e18, side: 0 };
+SegGrid.prototype.scan = function (p, r, strip) {
+  var S = this.S, st = this.st, ls = this.ls, h = this.h, pe = p.e, pn = p.n, cx = Math.floor(pe / this.cell) - this.x0, cy = Math.floor(pn / this.cell) - this.y0;
+  var xa = Math.max(0, cx - r), xb = Math.min(this.w - 1, cx + r), ya = Math.max(0, cy - r), yb = Math.min(h - 1, cy + r), best = 1e300, be = 0, bn = 0, side = 0;
+  if (ya <= yb) for (var x = xa; x <= xb; x++) for (var q = st[x * h + ya], q1 = st[x * h + yb + 1]; q < q1; q++) {   // the cells of a column follow one another
+    var k = 5 * ls[q], ae = S[k + 2], an = S[k + 3], l2 = S[k + 4], ue = pe - S[k], un = pn - S[k + 1];
+    var t = l2 > 1e-12 ? (ue * ae + un * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
+    if (strip && t !== tc) {
+      var mk = this.segs[ls[q]][2];
       // a joint counts only where the point lies beyond both segments meeting there (outside of a bend),
       // so a point past the free end of a run gets no round cap from the joints near that end
-      if (sg[2] && t > 1) { var nb = sg[2].nb; if (!nb) continue; var ne = nb[1].e - nb[0].e, nn = nb[1].n - nb[0].n; if ((p.e - nb[0].e) * ne + (p.n - nb[0].n) * nn >= 0) continue; }
-      if (sg[2] && t < 0) { var pb = sg[2].pb; if (!pb) continue; var pe = pb[1].e - pb[0].e, pn = pb[1].n - pb[0].n; if ((p.e - pb[1].e) * pe + (p.n - pb[1].n) * pn <= 0) continue; }
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      var d = Math.hypot(p.e - (a.e + ae * t), p.n - (a.n + an * t)); if (d < best) best = d;
+      if (mk && t > 1) { var nb = mk.nb; if (!nb) continue; var ne = nb[1].e - nb[0].e, nn = nb[1].n - nb[0].n; if ((pe - nb[0].e) * ne + (pn - nb[0].n) * nn >= 0) continue; }
+      if (mk && t < 0) { var pb = mk.pb; if (!pb) continue; var pbe = pb[1].e - pb[0].e, pbn = pb[1].n - pb[0].n; if ((pe - pb[1].e) * pbe + (pn - pb[1].n) * pbn <= 0) continue; }
     }
+    var de = pe - (S[k] + ae * tc), dn = pn - (S[k + 1] + an * tc), d2 = de * de + dn * dn;
+    if (d2 < best) { best = d2; be = de; bn = dn; side = t > 0 && t < 1 ? (ae * un - an * ue > 0 ? 1 : -1) : 0; }
   }
-  return best;
+  segHit.d = best < 1e300 ? Math.hypot(be, bn) : 1e18; segHit.side = side;
+  return segHit;
 };
+SegGrid.prototype.minDist = function (p, radius) { return this.scan(p, Math.ceil(radius / this.cell), false).d; };
+// like minDist, but a segment whose end is marked "no cap" (seg[2].ca / .cb false) only counts beside itself:
+// the round cap at the free end of a headland run would cut a hole into the field at a concave corner
+SegGrid.prototype.minDistStrip = function (p, radius) { return this.scan(p, Math.ceil(radius / this.cell), true).d; };
 SegGrid.prototype.nearest = function (p, radius) {   // distance + side (1 left/inside, -1 right, 0 unknown)
-  var best = 1e18, side = 0, r = Math.max(1, Math.ceil(radius / this.cell)), cx = Math.floor(p.e / this.cell), cy = Math.floor(p.n / this.cell);
-  for (var x = cx - r; x <= cx + r; x++) for (var y = cy - r; y <= cy + r; y++) {
-    var l = this.map.get(gridKey(x, y)); if (!l) continue;
-    for (var q = 0; q < l.length; q++) {
-      var a = this.segs[l[q]][0], b = this.segs[l[q]][1], ae = b.e - a.e, an = b.n - a.n, l2 = ae * ae + an * an;
-      var t = l2 > 1e-12 ? ((p.e - a.e) * ae + (p.n - a.n) * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
-      var d = Math.hypot(p.e - (a.e + ae * tc), p.n - (a.n + an * tc));
-      if (d < best) { best = d; side = t > 0 && t < 1 ? (ae * (p.n - a.n) - an * (p.e - a.e) > 0 ? 1 : -1) : 0; }
-    }
-  }
-  return { d: best, side: side };
+  var r = this.scan(p, Math.max(1, Math.ceil(radius / this.cell)), false); return { d: r.d, side: r.side };
 };
 function segsOf(pts, closed) { var s = []; for (var i = 0; i + 1 < pts.length; i++) s.push([pts[i], pts[i + 1]]); if (closed) s.push([pts[pts.length - 1], pts[0]]); return s; }
 
@@ -520,7 +527,7 @@ function planFieldOnce(boundary, o) {
   if (endSegs.length === 0) endsOnly = false;
   var endGrid = endsOnly ? new SegGrid(endSegs, Math.max(5, headWidth)) : null;
   var halfClear = Math.max(0, W * 0.5 - 0.3);
-  function inField(p) { return pointInPoly(fence, p); }
+  var inField = polyTester(fence);
   function workOk(p) {
     if (o.sharpHead) return o.sharpHead(p);   // headland lines: the work area of the main plan
     if (!inField(p)) return false;
@@ -1520,7 +1527,7 @@ function planFieldOnce(boundary, o) {
     var a = Math.round(e * 5), b = Math.round(n * 5), k = a * 1e6 + b, v = inMemo.get(k);
     if (v === undefined) { v = inField({ e: a / 5, n: b / 5 }); inMemo.set(k, v); } return v;
   }
-  function shuttleTurn(A, aB, B, bB, Rt, full) {   // full: work the passes to their ends, turning deeper in the headland
+  function shuttleTurn(A, aB, B, bB, Rt, full, any) {   // full: work the passes to their ends, turning deeper in the headland; any: the first one that fits will do
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), stp = 0.5, best = null;
     // only a U-turn between passes side by side, closer than a forward turn needs
     if (Math.abs(angDiff(enO.h, ex.h)) > 0.4 || Math.abs((enO.p.e - ex.p.e) * Math.cos(ex.h) - (enO.p.n - ex.p.n) * Math.sin(ex.h)) >= 2 * Rt || dist(ex.p, enO.p) > 4 * Rt) return null;
@@ -1546,15 +1553,17 @@ function planFieldOnce(boundary, o) {
     var offs = full ? [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3] : [2, 0, -2, -4, -6, -8, -10], cutPen = full ? 5 : 3;   // start / end beyond the pass end (+) or before it (-: that bit stays unworked)
     var ends = {}; offs.forEach(function (xb) { var q = shift(enO, xb); if (fits(q, enH)) ends[xb] = q; });
     offs.forEach(function (xa) {
+      if (any && best) return;
       var p0 = shift(ex, xa); if (!fits(p0, ex.h)) return;
       [1, -1].forEach(function (st) {
         var m1 = move(p0, ex.h, st, 1, 12);
-        for (var gr = full ? 1 : 3, i = 3; i < m1.length; i += gr) [-st, 0].forEach(function (st2) {
+        for (var gr = full ? 1 : 3, i = 3; i < m1.length && !(any && best); i += gr) [-st, 0].forEach(function (st2) {
           var m2 = move(m1[i].p, m1[i].h, st2, -1, 12);
           for (var j = 3; j < m2.length; j += gr) offs.forEach(function (xb) {
             var pen = cutPen * (Math.max(0, -xa) + Math.max(0, -xb)), base = Math.abs(xa) + m1[i].len + m2[j].len + Math.abs(xb) + pen;
             if (best && base >= best.sc) return;
-            var p1 = ends[xb]; if (!p1) return;
+            var p1 = ends[xb]; if (!p1 || any && best) return;
+            if (best && base + dist(m2[j].p, p1) - 1e-6 >= best.sc) return;   // even the straight line is too long
             dubinsAll(m2[j].p, m2[j].h, p1, enH, Rt).forEach(function (sl) {
               var sc = base + sl.len; if (best && sc >= best.sc) return;
               if (arcRot(sl) > ROT_OK) return;
@@ -1577,6 +1586,12 @@ function planFieldOnce(boundary, o) {
     var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0, full ? "f" : ""].join("_"); if (k in shuttleC) return shuttleC[k];
     var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
     var t = shuttleTurn(A, aB, B, bB, Rt, full); trL = keep; return shuttleC[k] = t;
+  }
+  function shuttleFits(A, aB, B, bB, Rt) {   // only whether there is one (much quicker than the best one)
+    var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0, ""].join("_"); if (k in shuttleC) return !!shuttleC[k];
+    if (k + "?" in shuttleC) return shuttleC[k + "?"];
+    var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
+    var t = shuttleTurn(A, aB, B, bB, Rt, false, true); trL = keep; return shuttleC[k + "?"] = !!t;
   }
   // Wide forward turn (step 4) for a turn that would end the work early on an arc and leave bare triangles: a swing
   // away from the next pass, deep round through the headland and in line into the next pass on a gentler last arc.
@@ -1663,15 +1678,27 @@ function planFieldOnce(boundary, o) {
     return m;
   }
   // work area (m2) of a pass that stays bare when the turn leaves it (or joins it) x metres before its end
+  var cutSpots = new Map();
   function bareAtCut(P, atB, x, tp) {
     if (!(x < -0.9)) return 0;
-    var pts = resample(atB ? P.pts.slice().reverse() : P.pts, 0.25, false), a = 0, c = 0;
-    for (var i = 1; i < pts.length && a <= -x; i++) {
-      a += dist(pts[i], pts[i - 1]); var d = dirOf(pts[i - 1], pts[i]);
-      for (var w = -W / 2 + 0.125; w < W / 2; w += 0.25) {
-        var q = { e: pts[i].e + d.n * w, n: pts[i].n - d.e * w }; if (!workOk(q)) continue;
-        var ok = false; for (var k = 1; k < tp.length && !ok; k++) {
-          var dt = dirOf(tp[k - 1], tp[k]), re = q.e - tp[k].e, rn = q.n - tp[k].n;
+    var cs = cutSpots.get(P); if (!cs) cutSpots.set(P, cs = []);
+    var L = cs[atB ? 1 : 0], c = 0, i, w;
+    if (!L) {   // rows every 0.25 m from the pass end: distance and the spots across the width that are work area
+      L = cs[atB ? 1 : 0] = { pts: resample(atB ? P.pts.slice().reverse() : P.pts, 0.25, false), rows: [], a: 0 };
+    }
+    var pts = L.pts;
+    for (i = 1; i < pts.length; i++) {
+      var row = L.rows[i];
+      if (!row) {
+        if (i > 1 && !(L.rows[i - 1].a <= -x)) break;
+        L.a += dist(pts[i], pts[i - 1]); row = L.rows[i] = { a: L.a, q: [] }; var d = dirOf(pts[i - 1], pts[i]);
+        for (w = -W / 2 + 0.125; w < W / 2; w += 0.25) { var q0 = { e: pts[i].e + d.n * w, n: pts[i].n - d.e * w }; if (workOk(q0)) row.q.push(q0); }
+      } else if (i > 1 && !(L.rows[i - 1].a <= -x)) break;
+      for (var z = 0; z < row.q.length; z++) {
+        var q = row.q[z], ok = false;
+        for (var k = 1; k < tp.length && !ok; k++) {
+          var re = q.e - tp[k].e, rn = q.n - tp[k].n; if (re * re + rn * rn > W * W / 4 + 0.37) continue;   // too far for both limits below
+          var dt = dirOf(tp[k - 1], tp[k]);
           ok = Math.abs(re * dt.e + rn * dt.n) <= 0.6 && Math.abs(re * dt.n - rn * dt.e) <= W / 2;
         }
         if (!ok) c++;
@@ -1990,7 +2017,7 @@ function planFieldOnce(boundary, o) {
     v = t ? t.cost : 1e5;   // driving across worked passes costs 20 per metre
     turnObj[key] = t && t.ring && t.x1 ? t : null;
     // a turn from / to a pass end inside the field (wedge meeting line) runs through the field: that pass goes last
-    if (o.startMid && t && !t.ring && overFence(turnPoints(t)) > 3 && !shuttleFor(A, aB, B, bB, R)) v += 3000;   // far over the fence and no shuttle fits: not in this order
+    if (o.startMid && t && !t.ring && overFence(turnPoints(t)) > 3 && !shuttleFits(A, aB, B, bB, R)) v += 3000;   // far over the fence and no shuttle fits: not in this order
     var mid = midEnd(i, aB) || midEnd(j, bB);
     if (mid && o.startMid && res.wedge && t && !t.ring) {   // start from the middle: such a pass goes early, only ground already worked at that moment counts (seqCost)
       midTurn[key] = midCover(turnPoints(t), i, j);
@@ -2293,7 +2320,7 @@ function planFieldOnce(boundary, o) {
       var eB = fb, bad = [], no = 0;
       for (var k = 0; k + 1 < seq.length; k++) {
         var A = passes[seq[k]], B = passes[seq[k + 1]], lB = !eB, bB = nearEnd(A, lB, B), t = solveTurn(A, lB, B, bB, R, true);
-        if (t && !t.ring && overFence(turnPoints(t)) > 3) { bad.push(k); if (!shuttleFor(A, lB, B, bB, R)) no++; }
+        if (t && !t.ring && overFence(turnPoints(t)) > 3) { bad.push(k); if (!shuttleFits(A, lB, B, bB, R)) no++; }
         eB = bB;
       }
       return { bad: bad, no: no };
