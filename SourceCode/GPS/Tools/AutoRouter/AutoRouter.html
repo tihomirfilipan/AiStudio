@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v150</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v151</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1586,7 +1586,7 @@ function planFieldOnce(boundary, o) {
     return { custom: true, wide: true, pts: best.pts, len: best.len, sc: best.sc, cost: best.sc, nose: best.nose, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
   }
   // The plain forward turn, but leaving / joining each pass as late as the headland allows (0.25 m steps, each end on its
-  // own): the least bare ground first, then the length and the overhang of the tractor nose. Machine and axle stay inside.
+  // own): the least bare ground first, then late cuts, the length and the overhang of the tractor nose. Machine and axle stay inside.
   function lateTurn(A, aB, B, bB, Rt, t, noseMax) {
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), best = null, lenMax = t.len + 8;
     var at = function (E, x) { return { e: E.p.e + Math.sin(E.h) * x, n: E.p.n + Math.cos(E.h) * x }; };
@@ -1596,7 +1596,7 @@ function planFieldOnce(boundary, o) {
         if (sl.len > lenMax || arcRot(sl) > ROT_OK) return;
         var pts = dubinsPoints(q0, ex.h, sl, Rt, 0.5); if (!pts.every(clearOk)) return;
         var nose = noseOver(pts); if (nose === null || nose > noseMax) return;
-        var sc = sl.len + 4 * nose; if (best && sc >= best.sc) return;
+        var sc = sl.len + 4 * nose - 4 * (xa + xb); if (best && sc >= best.sc) return;
         var bare = bareAtCut(A, aB, xa, pts) + bareAtCut(B, bB, xb, pts); sc += 25 * bare;
         if (!best || sc < best.sc) best = { sc: sc, len: sl.len, pts: pts, xa: xa, xb: xb, nose: nose, bare: bare, rot: arcRot(sl) };
       });
@@ -2244,7 +2244,7 @@ function planFieldOnce(boundary, o) {
     return t;
   }
   function buildPlan(Rt, shift, run, kinds) {
-    var plan = [], out = { turns: [], kinds: [] };
+    var plan = [], out = { turns: [], kinds: [], sol: [] };
     steps.forEach(function (s) { s.skip = 0; });
     for (var si = 0; si < steps.length; si++) {
       steps[si].pts.forEach(function (p, pi) { if (pi >= (steps[si].skip || 0)) plan.push({ e: p.e, n: p.n, work: true, step: si }); });
@@ -2256,6 +2256,13 @@ function planFieldOnce(boundary, o) {
         if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
           var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
         }
+        // step 4 drives the very turn of the plan (step 3) where the tractor axle stays inside the fence; the turn worked out
+        // for the whole tractor body only where the nose would hang over the fence more than in any turn along the fence
+        var t3 = run === null && o.mounted && p3 ? p3.sol[si] : null;
+        if (t3 && t && !t.ring && !t.kturn && !t.shuttle && !t3.ring && !t3.kturn && !t3.shuttle) {
+          var n3 = noseOver(turnPoints(t3)), n4 = noseOver(turnPoints(t)) || 0;
+          if (n3 !== null && n3 <= Math.max(n4 + 0.1, 0.67 * o.behind + 0.8) && !(t3.out > 0) && t3.len <= t.len + 15) t = t3;
+        }
         // step 4: the turn ends the work early and leaves a bare piece: a turn deeper in the headland instead, from pass end
         // to pass end - forward only (wide turn), or for a turn with reversing the shuttle
         if (run === null && o.mounted && t && !t.ring && ((t.xa || 0) < -0.9 || (t.xb || 0) < -0.9)) {
@@ -2265,9 +2272,10 @@ function planFieldOnce(boundary, o) {
           if (wt && wt.len <= t.len + 15 && (back ? bareOf(wt) < 0.5 * bare : wt.nose <= (noseOver(turnPoints(t)) || 0) + 1)) t = wt;   // not for a long way round
           else if (bare >= 0.3 && !back) {
             var lt4 = lateTurn(Sa.pass, !Sa.rev, Sb.pass, Sb.rev, Rt, t, (noseOver(turnPoints(t)) || 0) + 1);
-            if (lt4 && lt4.bare <= 0.6 * bare) t = lt4;
+            if (lt4 && lt4.bare <= 0.7 * bare) t = lt4;
           }
         }
+        out.sol.push(t);
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
           var endP = plan[plan.length - 1];
@@ -2314,7 +2322,7 @@ function planFieldOnce(boundary, o) {
     }
     out.plan = plan; return out;
   }
-  var p3 = buildPlan(R);
+  var p3 = null; p3 = buildPlan(R);
   res.plan3 = p3.plan; res.turns3 = p3.turns; res.kinds3 = p3.kinds;
 
   // ---------- step 4: the MACHINE follows the ideal path, the optimiser computes the TRACTOR path from it ----------
