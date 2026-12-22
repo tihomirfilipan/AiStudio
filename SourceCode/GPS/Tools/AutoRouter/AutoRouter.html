@@ -37,7 +37,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v159</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v160</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -413,7 +413,7 @@ function planField(boundary, o) {
   var r = planLimited(boundary, o);
   if (r.error) return r;
   // headland lines (and the drawn fence) from the boundary with its corners kept sharp; passes and turns stay as they are
-  var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk;
+  var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk; q.edgeAuto = false; q.edgeSq = 0;   // the passes of this run are not used
   var h = planFieldOnce(boundary, q);
   if (!h.error && h.headLines && h.headLines.length) { r.headLines = h.headLines; r.fence = h.fence; }
   return r;
@@ -428,6 +428,9 @@ function planLimited(boundary, o) {
   var at = function (f) {
     var q = {}; for (var k in o) q[k] = o[k];
     q.edgeSq = Math.min(o.edgeSq || 0, used) * f; q.edgeZ1 = (o.edgeZ1 || 0) * f; q.edgeZ2 = (o.edgeZ2 || 0) * f;
+    if (o.edgeAuto && r.edgeU && r.edgeL) {   // the compression already found, only weaker (no new search)
+      q.edgeManual = true; q.edgeZ1 = r.edgeU.U1 / 100 * f; q.edgeZ2 = r.edgeU.U2 / 100 * f; q.edgeL1 = r.edgeL.L1; q.edgeL2 = r.edgeL.L2; if (!r.edgeL.gap) q.edgeGap = 0;
+    }
     var x = planFieldOnce(boundary, q); return x.error || !x.plan4 ? null : x;
   };
   var n0 = revs(r); if (!n0) return r;
@@ -785,6 +788,50 @@ function planFieldOnce(boundary, o) {
       for (var iS = 1; iS < sL.length; iS++) { var dS = dirOf(sL[iS - 1], sL[iS]), lS = dist(sL[iS - 1], sL[iS]); for (var wS = -W / 2 + 0.125; wS < W / 2; wS += 0.25) { var qS = { e: sL[iS].e + dS.n * wS, n: sL[iS].n - dS.e * wS }; if (gS.minDist(qS, W) > W / 2 + 0.05 && workOk(qS)) bareS += 0.25 * lS; } }
       if (bareS >= 10) second = secondS;
     }
+    // close the triangles where the families meet: each pass runs on along its own lane until it reaches the other family
+    function closeFams(famL, famD, lnOf) {
+      var ptSegs = function (list) { var sg = []; list.forEach(function (p) { p.pts.forEach(function (q) { sg.push([q, q]); }); }); return sg; };
+      var extraOv = 1.0 * W;
+      // family 1 continues along its own lane curve (not straight) until it meets family 2
+      var extendAlong = function (fam, otherGrid) {
+        fam.forEach(function (p) {
+          var ln = lnOf(p.lane);
+          [0, 1].forEach(function (endIx) {
+            var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
+            for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
+            if (bd > 4) return;
+            var step = endIx ? 1 : -1, add = [], overlapLeft = Math.ceil(extraOv / s);
+            for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
+              var nx = ln[k];
+              if (!workOk(nx)) break;
+              if (otherGrid.minDist(nx, W) < 0.3 * W && overlapLeft-- <= 0) break;
+              add.push(nx);
+            }
+            if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+          });
+        });
+      };
+      extendAlong(famL, new SegGrid(ptSegs(famD), 5));
+      // family 2 runs on along its own lane line to the end of the work area (headland edge), also where family 1
+      // overlaps there, so no part is left uncovered at the end of the seam (e.g. the first lane next to the seam at U1)
+      var gridL = new SegGrid(ptSegs(famL), 5);   // stop where family 1 lies (after the usual overlap), never across it
+      famD.forEach(function (p) {
+        var ln = p.ln; if (!ln) return;
+        [0, 1].forEach(function (endIx) {
+          var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
+          for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
+          if (bd > 4) return;
+          var step = endIx ? 1 : -1, add = [];
+          var ovLeft = Math.ceil(extraOv / s);
+          for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
+            if (!workOk(ln[k])) break;
+            if (gridL.minDist(ln[k], W) < 0.3 * W && ovLeft-- <= 0) break;
+            add.push(ln[k]);
+          }
+          if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+        });
+      });
+    }
     // edge compression, mode "auto": the lanes next to both field edges (the first edgeN of each family) are put a little
     // closer, by up to edgeSq of W per lane, so both families move away from the seam where they overlap.
     // The amount is chosen along the field: only where the seam overlaps (never where it would open a bare strip),
@@ -802,6 +849,7 @@ function planFieldOnce(boundary, o) {
       // ramp compression (manual and auto): Z at the headland edge falling linearly to 0 at L metres from it, per end (U1 / U2);
       // manual takes Z1/Z2/L1/L2 from the user, auto searches them below (least seam overlap without bare strips)
       var RP = { z1: o.edgeZ1 || 0, z2: o.edgeZ2 || 0, l1: o.edgeL1 || 35, l2: o.edgeL2 || 30 };
+      var gapOn = true;
       var profile = function (E, lineA, lineB) {
         // overlap of the two seam lanes (the last lane of family 1 and the innermost lane of family 2, full unfiltered lines):
         // W - spacing wherever the spacing is below W, taken along edge E
@@ -848,8 +896,9 @@ function planFieldOnce(boundary, o) {
           return Math.min(0.2, z) * Math.max(0, 1 - Math.max(0, dd) / Math.max(1, len));
         };
         // widening in the middle: where the seam lanes are more than W apart both families move towards each other (at most edgeGap per lane)
-        var fnc = function (p) { var ix = nearIx(E, p); return ramp(ix) - Math.min(o.edgeGap || 0, gsm[ix] / (2 * edgeN * W)); };
+        var fnc = function (p) { var ix = nearIx(E, p); return ramp(ix) - Math.min(gapOn ? o.edgeGap || 0 : 0, gsm[ix] / (2 * edgeN * W)); };
         fnc.isU1 = function (p) { var ix = nearIx(E, p); return (ix < hf) === first; };
+        fnc.fromEnd = function (p) { var ix = nearIx(E, p); return (ix < hf ? ix - wMin : wMax - ix) * 2; };   // metres from the headland edge
         fnc.usedU = function () { return [RP.z1, RP.z2]; };   // [U1, U2] compression used
         return fnc;
       };
@@ -877,22 +926,40 @@ function planFieldOnce(boundary, o) {
         fg = fg0;
         return { passC: passC, secC: secC, laneC: laneC };
       };
-      // seam quality per end: overlap area of the two seam lanes plus 3x the area of bare strip (spacing above W), in m2
+      // seam quality per end, measured on the ground: m2 worked by both families beside the headland (25 m; the overlaps
+      // in the middle of the field do not count) + 10 x m2 left bare by both anywhere, with the
+      // passes closed at the seam as they will be driven (at the headland they run on past its edge)
+      var band = null;
       var seamScore = function (r) {
-        var a = r.laneC(r.passC[r.passC.length - 1].lane), b = r.secC.fullLast, sc = [0, 0];
-        sc.ov = [0, 0];   // overlap alone
-        if (!a || !b) return [1e9, 1e9];
-        for (var q = 1; q < a.length; q++) {
-          var p = a[q]; if (!workOk(p)) continue;
-          var bd = 1e18;
-          for (var k = 0; k + 1 < b.length; k++) {
-            var ax = b[k].e, ay = b[k].n, bx = b[k + 1].e - ax, by = b[k + 1].n - ay, l2 = bx * bx + by * by;
-            var tq = l2 > 1e-9 ? Math.max(0, Math.min(1, ((p.e - ax) * bx + (p.n - ay) * by) / l2)) : 0;
-            var dq = Math.hypot(p.e - ax - bx * tq, p.n - ay - by * tq); if (dq < bd) bd = dq;
+        var cp = function (p) { return { lane: p.lane, pts: p.pts, ln: p.ln }; }, A = r.passC.map(cp), B = r.secC.map(cp), sc = [0, 0];
+        closeFams(A, B, function (L) { return L >= 0 ? r.laneC(L) : laneNeg(-1 - L); });
+        var grid = function (fam) {
+          var sg = [];
+          fam.forEach(function (p) {
+            var t = p.pts, m = t.length; sg = sg.concat(segsOf(t, false));
+            [[t[m - 1], t[Math.max(0, m - 4)]], [t[0], t[Math.min(m - 1, 3)]]].forEach(function (x) {
+              var d = dirOf(x[1], x[0]), q = { e: x[0].e + d.e * 1.5 * s, n: x[0].n + d.n * 1.5 * s };
+              if (!workOk(q)) sg.push([x[0], { e: x[0].e + d.e * W, n: x[0].n + d.n * W }]);
+            });
+          });
+          return new SegGrid(sg, 5);
+        };
+        var gA = grid(A), gB = grid(B), h = W / 2 + 0.05, cs = 0.4;
+        if (!band) {   // the ground near both families, up to 1.5 m into the headland; the same spots for every try
+          band = [];
+          for (var x = minE; x < maxE; x += cs) for (var y = minN; y < maxN; y += cs) {
+            var q = { e: x, n: y };
+            if (gA.minDist(q, 3 * W) >= 2.5 * W || gB.minDist(q, 3 * W) >= 2.5 * W) continue;
+            if (workOk(q) || inField(q) && [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.06, 1.06], [1.06, -1.06], [-1.06, 1.06], [-1.06, -1.06]].some(function (o2) { return workOk({ e: x + o2[0], n: y + o2[1] }); })) { q.u = pL.isU1(q) ? 0 : 1; q.near = pL.fromEnd(q) <= 25; band.push(q); }
           }
-          var ds = Math.hypot(p.e - a[q - 1].e, p.n - a[q - 1].n), v = bd < W ? W - bd : bd < 2 * W ? 3 * (bd - W) : 0;
-          var ei = pL.isU1(p) ? 0 : 1; sc[ei] += v * ds; if (bd < W) sc.ov[ei] += (W - bd) * ds;
         }
+        sc.ov = [0, 0]; sc.bare = [0, 0];
+        band.forEach(function (q) {
+          var a = gA.minDist(q, W) <= h; if (a && !q.near) return;
+          var b = gB.minDist(q, W) <= h;
+          if (a && b) { if (q.near) sc.ov[q.u] += cs * cs; } else if (!a && !b) sc.bare[q.u] += cs * cs;
+        });
+        [0, 1].forEach(function (u) { sc[u] = sc.ov[u] + 10 * sc.bare[u]; });
         return sc;
       };
       var best = null, bestSum = -1;
@@ -905,6 +972,10 @@ function planFieldOnce(boundary, o) {
         for (var zz = 0.01; zz <= zMax + 1e-9; zz += 0.01) zs.push(zz);
         RP.z1 = RP.z2 = 0;
         var cur = tryG(1, 1), curS = cur ? seamScore(cur) : null;
+        if (cur && o.edgeGap > 0) {   // the widening in the middle only where it does not leave more bare ground (or double ground at the headland)
+          gapOn = false; var r00 = tryG(1, 1), s00 = r00 ? seamScore(r00) : null;
+          if (r00 && s00[0] + s00[1] < curS[0] + curS[1] - 0.5) { cur = r00; curS = s00; } else gapOn = true;
+        }
         if (cur) [0, 1].forEach(function (end) {
           var bz = 0, bl = end ? RP.l2 : RP.l1;
           if (curS.ov[end] < 1) return;   // no overlap at this end: nothing to compress
@@ -913,14 +984,14 @@ function planFieldOnce(boundary, o) {
             if (end) { RP.z2 = z; RP.l2 = l; } else { RP.z1 = z; RP.l1 = l; }
             var r = tryG(1, 1); if (!r) return;
             var s2 = seamScore(r);
-            if (s2[end] < curS[end] - 0.5) { cur = r; curS = s2; bz = z; bl = l; }
+            if (s2[0] + s2[1] < curS[0] + curS[1] - 0.5) { cur = r; curS = s2; bz = z; bl = l; }
           };
           zs.forEach(function (z) { ls.forEach(function (l) { test(z, l); }); });
           if (bz > 0) { var z0 = bz, l0 = bl; [-0.005, 0, 0.005].forEach(function (dz) { [-5, 0, 5].forEach(function (dl) { if (dz || dl) test(z0 + dz, l0 + dl); }); }); }
           if (end) { RP.z2 = bz; RP.l2 = bl; } else { RP.z1 = bz; RP.l1 = bl; }
         });
         if (cur) { best = cur; bestSum = 2; best.g = [1, 1]; }   // cur is the plan of the best Z/L found
-        res.edgeL = { L1: RP.l1, L2: RP.l2 };
+        res.edgeL = { L1: RP.l1, L2: RP.l2, gap: gapOn };
       }
       if (best && (RP.z1 + RP.z2 > 0 || o.edgeGap > 0)) {
         G[0] = best.g[0]; G[1] = best.g[1];
@@ -934,63 +1005,7 @@ function planFieldOnce(boundary, o) {
     if (second.length) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
       for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true, ln: second[kq].ln });
-      // close the triangles where the families meet: each pass runs on straight until it reaches the other family
-      var ptSegs = function (list) { var sg = []; list.forEach(function (p) { p.pts.forEach(function (q) { sg.push([q, q]); }); }); return sg; };
-      var famL = passes.slice(0, firstCount), famD = passes.slice(firstCount);
-      var extraOv = 1.0 * W, extendFam = function (fam, otherGrid) {
-        fam.forEach(function (p) {
-          [0, 1].forEach(function (endIx) {
-            var pts = p.pts, L2 = pts.length, tip = endIx ? pts[L2 - 1] : pts[0], ref = endIx ? pts[Math.max(0, L2 - 4)] : pts[Math.min(L2 - 1, 3)];
-            var dr = dirOf(ref, tip), add = [], cur = tip, overlapLeft = Math.ceil(extraOv / s);
-            for (var k = 0; k < 400; k++) {
-              var nx = { e: cur.e + dr.e * s, n: cur.n + dr.n * s };
-              if (!workOk(nx)) break;
-              if (otherGrid.minDist(nx, W) < 0.3 * W && overlapLeft-- <= 0) break;
-              add.push(nx); cur = nx;
-            }
-            if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
-          });
-        });
-      };
-      // family 1 continues along its own lane curve (not straight) until it meets family 2
-      var extendAlong = function (fam, otherGrid) {
-        fam.forEach(function (p) {
-          var ln = laneOf(p.lane);
-          [0, 1].forEach(function (endIx) {
-            var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
-            for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
-            if (bd > 4) return;
-            var step = endIx ? 1 : -1, add = [], overlapLeft = Math.ceil(extraOv / s);
-            for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
-              var nx = ln[k];
-              if (!workOk(nx)) break;
-              if (otherGrid.minDist(nx, W) < 0.3 * W && overlapLeft-- <= 0) break;
-              add.push(nx);
-            }
-            if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
-          });
-        });
-      };
-      extendAlong(famL, new SegGrid(ptSegs(famD), 5));
-      // family 2 runs on along its own lane line to the end of the work area (headland edge), also where family 1
-      // overlaps there, so no part is left uncovered at the end of the seam (e.g. the first lane next to the seam at U1)
-      var gridL = new SegGrid(ptSegs(famL), 5);   // stop where family 1 lies (after the usual overlap), never across it
-      famD.forEach(function (p) {
-        var ln = p.ln; if (!ln) return;
-        [0, 1].forEach(function (endIx) {
-          var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18;
-          for (var q = 0; q < ln.length; q++) { var dq = (ln[q].e - tip.e) * (ln[q].e - tip.e) + (ln[q].n - tip.n) * (ln[q].n - tip.n); if (dq < bd) { bd = dq; bi = q; } }
-          if (bd > 4) return;
-          var step = endIx ? 1 : -1, add = [];
-          var ovLeft = Math.ceil(extraOv / s);
-          for (var k = bi + step; k >= 0 && k < ln.length && add.length < 400; k += step) {
-            if (!workOk(ln[k])) break;
-            if (gridL.minDist(ln[k], W) < 0.3 * W && ovLeft-- <= 0) break;
-            add.push(ln[k]);
-          }
-          if (add.length) p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
-        });
-      });
+      closeFams(passes.slice(0, firstCount), passes.slice(firstCount), laneOf);
     } else edge2 = null;
   }
   passes.forEach(function (p, i) {
@@ -2182,9 +2197,9 @@ function planFieldOnce(boundary, o) {
   cands.sort(function (a, b) { return a.score - b.score; });
   // local improvement (segment reversal + moving one pass) on the best candidate
   if (om === 0 && np > 3) {
-    // start from the middle: the best plan of every possible first pass is improved, not only the best plan so far
+    // wedge: the best plan of several first passes is improved, not only the best plan so far
     var starts = [cands[0]], seen = {}, done1 = [];
-    if (o.startMid && res.wedge) starts = cands.filter(function (c) { var k = c.seq[0] + (c.firstB ? "b" : "a"); if (seen[k] || c.score > cands[0].score + 3000) return false; return seen[k] = true; });
+    if (res.wedge) starts = cands.filter(function (c) { var k = c.seq[0] + (c.firstB ? "b" : "a"); if (seen[k] || c.score > cands[0].score + 3000) return false; return seen[k] = true; }).slice(0, 6);
     starts.forEach(function (c0) {
     var rounds = 0, cs = c0.seq.slice(), cfb = c0.firstB, cur = c0.score, improved = true;
     var tryIt = function (sq) {
