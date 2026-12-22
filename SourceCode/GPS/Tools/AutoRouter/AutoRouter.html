@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v174</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v175</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2218,7 +2218,7 @@ function planFieldOnce(boundary, o) {
   }
   // cost of starting with pass i. Option "start from the middle": at a pass end inside the field (wedge), or, where there
   // is none, with one of the middle passes
-  var anyMid = null;
+  var anyMid = null, END_PEN = 5000;
   function startPen(i, fb) {
     if (!o.startMid) return midEnd(i, fb) ? 400 : 0;
     if (anyMid === null) { anyMid = false; for (var k = 0; k < np && !anyMid; k++) anyMid = midEnd(k, false) || midEnd(k, true); }
@@ -2242,6 +2242,8 @@ function planFieldOnce(boundary, o) {
     // the first pass must not start at an end inside the field (the meeting line of a wedge): the way in would run
     // straight through the field
     if (seq.length) sc += startPen(seq[0], fb);
+    // and the last one must not end there: the tractor would have to drive out over the finished field
+    if (res.wedge && seq.length && midEnd(seq[seq.length - 1], !enterAtB)) sc += END_PEN;
     // vehicle position set: the plan must start at the pass end nearest to it (strong penalty for a start far from it)
     if (o.vehicle && !o.startMid && seq.length) { var P0 = passes[seq[0]]; sc += 20 * dist(fb ? P0.b : P0.a, o.vehicle); }
     return sc;
