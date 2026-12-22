@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v144</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v145</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -52,13 +52,8 @@ legend{color:var(--mut)}
    <label>Klinasto polje<select id="wedge"><option value="auto" selected>automatski</option><option value="da">uključeno</option><option value="ne">isključeno</option></select></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
      <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
-   <label>Broj zbijenih prolaza<input id="edgeN" list="edgeNList" value="14" style="width:110px"><datalist id="edgeNList"><option value="sve"><option value="5"><option value="10"><option value="14"><option value="20"></datalist></label>
-   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="ručno">ručno (Z1, Z2)</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
+   <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" selected>auto (samo gdje se preklapa)</option></select></label>
    <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini – najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
-   <label>Z1 – gornja uvratina U1 (%)<input id="edgeZ1" type="number" value="2" step="0.1" min="0" max="20"></label>
-   <label>Z2 – donja uvratina U2 (%)<input id="edgeZ2" type="number" value="2" step="0.1" min="0" max="20"></label>
-   <label>Duljina Z1 od uvratine (m)<input id="edgeL1" type="number" value="35" step="1" min="5" max="200"></label>
-   <label>Duljina Z2 od uvratine (m)<input id="edgeL2" type="number" value="30" step="1" min="5" max="200"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
    <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
@@ -149,6 +144,17 @@ function simplifyOpenDP(p, tol) {
   if (bd <= tol) return [a, b];
   var l1 = simplifyOpenDP(p.slice(0, bi + 1), tol), l2 = simplifyOpenDP(p.slice(bi), tol);
   return l1.slice(0, -1).concat(l2);
+}
+// resampling cuts the corners off (a short slanted side at every corner): the sample next to a corner of the recorded
+// boundary is moved onto it, so the corner stays sharp and exactly where it was recorded
+function keepCorners(pts, src, s) {
+  var V = simplifyClosed(src, 0.15), n = V.length, used = {};
+  V.forEach(function (c, i) {
+    if (Math.abs(angDiff(headOf(c, V[(i + 1) % n]), headOf(V[(i - 1 + n) % n], c))) < 30 * Math.PI / 180) return;
+    var b = -1, bd = s; pts.forEach(function (p, q) { var d = dist(p, c); if (d <= bd && !used[q]) { bd = d; b = q; } });
+    if (b >= 0) { used[b] = true; pts[b] = { e: c.e, n: c.n }; }
+  });
+  return pts;
 }
 function simplifyClosed(p, tol) {
   var far = 0, fd = -1; for (var i = 1; i < p.length; i++) { var d = dist(p[0], p[i]); if (d > fd) { fd = d; far = i; } }
@@ -393,12 +399,43 @@ function racetrackPattern(n) {
 }
 
 // ================= main =================
+// The edge compression must not cost reversing turns: when the plan has some and there are fewer without compression,
+// the compression is lowered to the largest amount that keeps that smaller number.
 function planField(boundary, o) {
+  var r = planLimited(boundary, o);
+  if (r.error) return r;
+  // headland lines (and the drawn fence) from the boundary with its corners kept sharp; passes and turns stay as they are
+  var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk;
+  var h = planFieldOnce(boundary, q);
+  if (!h.error && h.headLines && h.headLines.length) { r.headLines = h.headLines; r.fence = h.fence; }
+  return r;
+}
+function planLimited(boundary, o) {
+  var r = planFieldOnce(boundary, o);
+  if (r.error || !r.plan4) return r;
+  var used = r.edgeU ? Math.max(r.edgeU.U1, r.edgeU.U2) / 100 : 0;
+  if (!o.edgeAuto) used = o.edgeN > 0 ? o.edgeSq || 0 : 0;
+  if (!(used > 0.0005)) return r;
+  var revs = function (x) { var c = 0; for (var i = 1; i < x.plan4.length; i++) if (x.plan4[i].rev && !x.plan4[i - 1].rev) c++; return c; };
+  var at = function (f) {
+    var q = {}; for (var k in o) q[k] = o[k];
+    q.edgeSq = Math.min(o.edgeSq || 0, used) * f; q.edgeZ1 = (o.edgeZ1 || 0) * f; q.edgeZ2 = (o.edgeZ2 || 0) * f;
+    var x = planFieldOnce(boundary, q); return x.error || !x.plan4 ? null : x;
+  };
+  var n0 = revs(r); if (!n0) return r;
+  var z = at(0), nz = z ? revs(z) : n0; if (nz >= n0) return r;
+  var fs = [0.75, 0.5, 0.25];
+  for (var i = 0; i < fs.length; i++) { var x = at(fs[i]); if (x && revs(x) <= nz) { z = x; break; } }
+  z.sqLimited = { from: n0, to: revs(z) };
+  return z;
+}
+function planFieldOnce(boundary, o) {
   var W = o.W, R = o.R, res = { error: null, o: o };
   var fence = boundary.slice();
   if (signedArea(fence) < 0) fence.reverse();
   var per = openLength(fence.concat([fence[0]])), s = Math.max(1.0, per / 1200);
-  fence = resample(fence, s, true);
+  var src0 = fence, clsF = fence = resample(fence, s, true);
+  if (o.sharpHead) fence = keepCorners(fence.slice(), src0, s);
   if (fence.length < 10) { res.error = "Granica je premala"; return res; }
   res.fence = fence;
   var minE = 1e18, maxE = -1e18, minN = 1e18, maxN = -1e18;
@@ -422,7 +459,7 @@ function planField(boundary, o) {
   // end classification: boundary parts not parallel to the passes
   var n = fence.length, isEnd = new Array(n), kk = Math.max(1, Math.round(3 / s)), anyEnd = false, anySide = false;
   for (var i = 0; i < n; i++) {
-    var hh = headOf(fence[(i - kk + n) % n], fence[(i + kk) % n]);
+    var hh = headOf(clsF[(i - kk + n) % n], clsF[(i + kk) % n]);   // sides / ends as in the main plan
     var ang = Math.abs(angDiff(hh, headOf({ e: 0, n: 0 }, midDir))); if (ang > Math.PI / 2) ang = Math.PI - ang;
     isEnd[i] = ang > 30 * Math.PI / 180;
   }
@@ -457,6 +494,7 @@ function planField(boundary, o) {
   var halfClear = Math.max(0, W * 0.5 - 0.3);
   function inField(p) { return pointInPoly(fence, p); }
   function workOk(p) {
+    if (o.sharpHead) return o.sharpHead(p);   // headland lines: the work area of the main plan
     if (!inField(p)) return false;
     if (fenceGrid.minDist(p, headWidth + W) < halfClear) return false;
     var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
@@ -503,7 +541,7 @@ function planField(boundary, o) {
       for (var g0 = 0; g0 < nO; g0++) {
         var ia0 = (st0 + g0) % nO; if (keep[ia0] || !keep[(ia0 - 1 + nO) % nO]) continue;
         var g1 = 0, gl0 = 0; while (g1 < nO && !keep[(ia0 + g1) % nO]) { gl0 += s; g1++; }
-        if (g1 < nO && gl0 <= Math.max(2 * headWidth, 15)) {
+        if (g1 < nO && gl0 <= (o.sharpHead ? headWidth : Math.max(2 * headWidth, 15))) {   // sharp corners: a longer side ends the line
           var allOk = true; for (var g2 = 0; g2 < g1 && allOk; g2++) allOk = okP(offL[(ia0 + g2) % nO]);
           if (allOk) for (g2 = 0; g2 < g1; g2++) keep[(ia0 + g2) % nO] = true;
         }
@@ -514,6 +552,18 @@ function planField(boundary, o) {
     for (var k6 = 1; k6 <= nO; k6++) { var i6 = (st0 + k6) % nO; if (!keep[i6]) { cur = null; continue; } if (!cur) { cur = []; cur.lap = hk; res.headLines.push(cur); } cur.push(offL[i6]); }
     if (hk === 0) lap0 = res.headLines.slice(hl0).filter(function (l) { return l.length > 2; });
   }
+  // a pointed tip of the field: the line does not fold back round it, the laps run along the longer side only, straight
+  // to the fence (the short side of the tip lies within their width)
+  if (o.sharpHead && endsOnly) res.headLines.forEach(function (l) {
+    if (l.lap !== 0) return;
+    var w = Math.max(2, Math.round(3 / s)), bi = -1, ba = 100 * Math.PI / 180;
+    for (var j = w; j < l.length - w; j++) { var a = Math.abs(angDiff(headOf(l[j], l[j + w]), headOf(l[j - w], l[j]))); if (a > ba) { ba = a; bi = j; } }
+    if (bi < 0) return;
+    var A = l.slice(0, bi + 1), B = l.slice(bi), la = openLength(A), lb = openLength(B), sh = la < lb ? A : B, lg = la < lb ? B : A;
+    var lgG = new SegGrid(segsOf(lg, false), 5);
+    if (Math.min(la, lb) > 1.5 * headWidth || !sh.every(function (p) { return lgG.minDist(p, headWidth + 1) < headWidth; })) return;
+    l.length = 0; Array.prototype.push.apply(l, lg);
+  });
   // keep the lap lines R+ away from the corners, so the vehicle can turn round at their ends without leaving the field
   res.headLines = res.headLines.filter(function (l) { return l.length > 2; }).map(function (l) {
     // run the line straight on at both ends, to the boundary
@@ -726,7 +776,12 @@ function planField(boundary, o) {
     // The amount is chosen along the field: only where the seam overlaps (never where it would open a bare strip),
     // the lanes in the middle stay exactly W apart. Used only if it gives the same passes (no new short ones).
     if (o.edgeAuto && (o.edgeGap > 0 || (o.edgeManual ? o.edgeZ1 + o.edgeZ2 > 0 : o.edgeSq > 0)) && o.edgeN > 0 && second.length) (function () {
-      var maxSh = o.edgeN * o.edgeSq * W;
+      // 99 = all: the real number of lanes of the larger family (a bigger number would spread the shift over lanes that do
+      // not exist and leave the seam open)
+      var cntL = {}, nL = 0; passes.forEach(function (P) { if (!P.boundary && !cntL[P.lane]) { cntL[P.lane] = 1; nL++; } });
+      var cntD = {}, nD = 0; second.forEach(function (P) { if (!cntD[P.ln.length + "_" + P.ln[0].e]) { cntD[P.ln.length + "_" + P.ln[0].e] = 1; nD++; } });
+      var edgeN = Math.min(o.edgeN, Math.max(nL, nD, 1)); 
+      var maxSh = edgeN * o.edgeSq * W;
       var nearIx = function (E, p) { var bi = 0, bd = 1e18; for (var q = 0; q < E.length; q++) { var d = (E[q].e - p.e) * (E[q].e - p.e) + (E[q].n - p.n) * (E[q].n - p.n); if (d < bd) { bd = d; bi = q; } } return bi; };
       // seam overlap (W - spacing to the other family) along each edge, for the passes of the plan without compression
       var G = [1, 1];   // scale of the compression at the two field ends (headlands), searched below
@@ -765,7 +820,7 @@ function planField(boundary, o) {
         var smMax = Math.max.apply(null, sm.concat([1e-9]));   // widest part of the wedge gets the full edgeSq, no wedge gets 0
         // auto amount: the compression that just removes the widest overlap (each of the two families moves half of it over the
         // edgeN lanes: edgeN * W * x = overlap / 2), never more than the set edgeSq
-        var xAuto = Math.min(o.edgeSq, smMax / (2 * o.edgeN * W));
+        var xAuto = Math.min(o.edgeSq, smMax / (2 * edgeN * W));
         // local amount (so the upper end U1 and the lower end are each treated by their own wedge width), capped by edgeSq
         // strongest compression of this profile at each half of the edge (for the report); the half with the larger northing is U1
         var hf = E.length >> 1, mx0 = 0, mx1 = 0, n0 = 0, n1 = 0, qi;
@@ -779,7 +834,7 @@ function planField(boundary, o) {
           return Math.min(0.2, z) * Math.max(0, 1 - Math.max(0, dd) / Math.max(1, len));
         };
         // widening in the middle: where the seam lanes are more than W apart both families move towards each other (at most edgeGap per lane)
-        var fnc = function (p) { var ix = nearIx(E, p); return ramp(ix) - Math.min(o.edgeGap || 0, gsm[ix] / (2 * o.edgeN * W)); };
+        var fnc = function (p) { var ix = nearIx(E, p); return ramp(ix) - Math.min(o.edgeGap || 0, gsm[ix] / (2 * edgeN * W)); };
         fnc.isU1 = function (p) { var ix = nearIx(E, p); return (ix < hf) === first; };
         fnc.usedU = function () { return [RP.z1, RP.z2]; };   // [U1, U2] compression used
         return fnc;
@@ -1175,7 +1230,7 @@ function planField(boundary, o) {
     });
     // an end on the fence that bends round the field corner (the line follows the next side for a bit) runs straight
     // on in the line's own direction to the fence instead (no needless bend at the ends)
-    var Lb = headWidth, hlAll = res.headLines.slice(), curI = -1;
+    var Lb = headWidth, hlAll = res.headLines.slice(), curI = -1, lap0Ends = [];
     // straight on must not come near another headland line (that would cross the laps)
     var nearOther = function (q, self) { for (var a6 = 0; a6 < hlAll.length; a6++) { var o6 = hlAll[a6]; if (o6 === self || a6 === curI) continue; for (var b6 = 0; b6 < o6.length; b6++) if (Math.abs(o6[b6].e - q.e) < W && Math.abs(o6[b6].n - q.n) < W && dist(o6[b6], q) < 0.6 * W) return true; } return false; };
     res.headLines = res.headLines.map(function (l, i6) {
@@ -1188,6 +1243,12 @@ function planField(boundary, o) {
         var iC = -1;
         for (var k5 = n5 - 1; k5 > 0; k5--) { acc += dist(P[k5], P[k5 - 1]); if (iA < 0 && acc >= Lb) iA = k5 - 1; if (iB < 0 && acc >= Lb + 7) iB = k5 - 1; if (acc >= Lb + 13) { iC = k5 - 1; break; } }
         if (iA < 0 || iB < 0 || iC < 0) return;
+        if (o.sharpHead) {   // an inner lap that bends further back although the first lap beside it runs straight: straight as well
+          var hb = headOf(P[iC], P[iB]), bent = false;
+          for (k5 = iB; k5 < iA; k5++) if (dist(P[k5], P[k5 + 1]) > 0.1 && Math.abs(angDiff(headOf(P[k5], P[k5 + 1]), hb)) > 8 * Math.PI / 180) bent = true;
+          if (!lap5) lap0Ends.push({ p: tip, h: hb, bent: bent });
+          else if (bent && lap0Ends.some(function (E) { return !E.bent && dist(E.p, tip) < 2 * headWidth && Math.abs(angDiff(E.h, hb)) < 8 * Math.PI / 180; })) { iA = iB; iB = iC; iC = Math.max(0, iC - 6); }
+        }
         var dm = dirOf(P[iB], P[iA]), hm = headOf(P[iB], P[iA]), j5 = -1;
         if (Math.abs(angDiff(headOf(P[iC], P[iB]), hm)) > 8 * Math.PI / 180) return;   // the line is not straight before the end
         for (k5 = iA; k5 < n5 - 1; k5++) if (dist(P[k5], P[k5 + 1]) > 1e-6 && Math.abs(angDiff(headOf(P[k5], P[k5 + 1]), hm)) > 8 * Math.PI / 180) { j5 = k5; break; }
@@ -1211,6 +1272,75 @@ function planField(boundary, o) {
       l.lap = lap5; hlAll[i6] = l; return l;   // the next lines are checked against the straightened one
     });
   })();
+  if (o.sharpHead) {   // only the headland lines are wanted (see planField)
+    // an end inside the field runs straight on as long as the ground there is headland (the corner of a notch), so
+    // no patch between the line and the switched-off passes is left
+    if (endsOnly) res.headLines.forEach(function (l) {
+      [0, 1].forEach(function (endI) {
+        var m = l.length; if (m < 5) return;
+        var tip = endI ? l[m - 1] : l[0]; if (l.lap > 0 ? fenceGrid.minDist(tip, W + 1) < W : fenceGrid.minDist(tip, 0.5) < 0.1) return;
+        // the outer laps bend round the corner of the notch: cut back to the straight part, parallel to the first lap
+        if (l.lap > 0) {
+          var P = endI ? l.slice() : l.slice().reverse(), acc = 0, i0 = m - 1;
+          while (i0 > 0 && acc < 1.5 * headWidth + W) { acc += dist(P[i0], P[i0 - 1]); i0--; }
+          if (i0 > 3) {
+            var hr = headOf(P[i0 - 3], P[i0]), cutI = -1;
+            for (var j = i0; j < m - 1; j++) if (dist(P[j], P[j + 1]) > 1e-6 && Math.abs(angDiff(headOf(P[j], P[j + 1]), hr)) > 6 * Math.PI / 180) { cutI = j; break; }
+            // only at a notch, where the line bends towards the end edge it follows (at an outer corner of the field it
+            // bends away from it and straight on would cross the other laps, so the bend stays)
+            if (cutI > 5) {
+              var sx = P[cutI], sd = angDiff(headOf(P[cutI], P[Math.min(m - 1, cutI + 2)]), hr) > 0 ? 1 : -1, hp = hr + sd * Math.PI / 2, dF = headWidth + 2 * W;
+              if (endGrid.minDist({ e: sx.e + Math.sin(hp), n: sx.n + Math.cos(hp) }, dF) > endGrid.minDist(sx, dF) - 0.5) cutI = -1;
+            }
+            if (cutI > 5) { P = P.slice(0, cutI); if (!endI) P.reverse(); l.length = 0; Array.prototype.push.apply(l, P); m = l.length; tip = endI ? l[m - 1] : l[0]; }
+          }
+        }
+        var dr = dirOf(endI ? l[m - 5] : l[4], tip), add = [];
+        for (var x = 0.5; x <= headWidth; x += 0.5) { var q = { e: tip.e + dr.e * x, n: tip.n + dr.n * x }; if (!inField(q) || workOk(q)) break; add.push(q); }
+        if (endI) Array.prototype.push.apply(l, add); else Array.prototype.unshift.apply(l, add.reverse());
+      });
+    });
+    // all laps beside a notch end on the same pass: the first one that runs straight through all of them
+    if (endsOnly) (function () {
+      var ends = [];
+      res.headLines.forEach(function (l) {
+        [0, 1].forEach(function (endI) {
+          var m = l.length; if (m < 8) return;
+          var tip = endI ? l[m - 1] : l[0]; if (fenceGrid.minDist(tip, 0.5) < 0.1) return;
+          ends.push({ l: l, endI: endI, tip: tip, d: dirOf(endI ? l[m - 6] : l[5], tip), lap: l.lap });
+        });
+      });
+      // where the pass crosses the lap (x = metres past its tip); null when it does not
+      var cross = function (E, P) {
+        var bk = headWidth, x0 = E.tip.e - E.d.e * bk, y0 = E.tip.n - E.d.n * bk, len = bk + 1.5 * headWidth;
+        for (var i = 1; i < P.length; i++) {
+          var a = P[i - 1], r2 = { e: P[i].e - a.e, n: P[i].n - a.n }, den = E.d.e * r2.n - E.d.n * r2.e; if (Math.abs(den) < 1e-9) continue;
+          var t = ((a.e - x0) * r2.n - (a.n - y0) * r2.e) / den, u = ((a.e - x0) * E.d.n - (a.n - y0) * E.d.e) / den;
+          if (t >= 0 && t <= len && u >= 0 && u <= 1) return t - bk;
+        }
+        return null;
+      };
+      ends.filter(function (E) { return E.lap === 0; }).forEach(function (E0) {
+        var g = [E0]; for (var k = 1; k < laps; k++) { var bE = null, bD = 1.5 * headWidth; ends.forEach(function (E) { if (E.lap !== k || E.d.e * E0.d.e + E.d.n * E0.d.n < 0.95) return; var d = dist(E.tip, E0.tip); if (d < bD) { bD = d; bE = E; } }); if (bE) g.push(bE); }
+        if (g.length < laps) return;
+        var best = null;
+        passes.forEach(function (P) {
+          if (P.boundary) return;
+          var xs = g.map(function (E) { return cross(E, P.pts); }); if (xs.indexOf(null) >= 0) return;
+          if (!best || xs[0] < best[0]) best = xs;
+        });
+        if (!best) return;
+        g.forEach(function (E, i) {
+          var l = E.l, P = E.endI ? l.slice() : l.slice().reverse(), x = best[i], q = { e: E.tip.e + E.d.e * x, n: E.tip.n + E.d.n * x };
+          if (x < 0) { while (P.length > 2 && (P[P.length - 1].e - q.e) * E.d.e + (P[P.length - 1].n - q.n) * E.d.n > -0.05) P.pop(); }
+          else for (var y = 0.5; y < x - 0.05; y += 0.5) P.push({ e: E.tip.e + E.d.e * y, n: E.tip.n + E.d.n * y });
+          P.push(q); if (!E.endI) P.reverse();
+          l.length = 0; Array.prototype.push.apply(l, P);
+        });
+      });
+    })();
+    return res;
+  }
 
   // ---------- turn helpers ----------
   var clr = Math.max(0, W * 0.5 - 0.3), inCache = {}, clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
@@ -1334,6 +1464,74 @@ function planField(boundary, o) {
     });
     return best;
   }
+  // Turn in a strip too narrow for a forward turn: forward arc - reverse - forward (Dubins) into the next pass, all
+  // of it inside the fence (step 4: with the tractor in front of the machine). A search over arc lengths, the shortest
+  // one that fits wins; null when nothing fits. Used only where the normal turn leaves the field (see buildPlan).
+  var inMemo = new Map();
+  function inFieldM(e, n) {   // inField on a 0.2 m raster (the search asks for the same spots many times)
+    var a = Math.round(e * 5), b = Math.round(n * 5), k = a * 1e6 + b, v = inMemo.get(k);
+    if (v === undefined) { v = inField({ e: a / 5, n: b / 5 }); inMemo.set(k, v); } return v;
+  }
+  function shuttleTurn(A, aB, B, bB, Rt) {
+    var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), stp = 0.5, best = null;
+    // only a U-turn between passes side by side, closer than a forward turn needs
+    if (Math.abs(angDiff(enO.h, ex.h)) > 0.4 || Math.abs((enO.p.e - ex.p.e) * Math.cos(ex.h) - (enO.p.n - ex.p.n) * Math.sin(ex.h)) >= 2 * Rt || dist(ex.p, enO.p) > 4 * Rt) return null;
+    var fits = function (p, h) {
+      if (!(trL > 0)) return clearOk(p);
+      var sn = Math.sin(h), cs = Math.cos(h), ax = p.e + sn * (trL - 3.8), an = p.n + cs * (trL - 3.8);
+      return [[4.2, 1.3], [4.2, -1.3], [-1.0, 1.3], [-1.0, -1.3]].every(function (c) { return inFieldM(ax + sn * c[0] + cs * c[1], an + cs * c[0] - sn * c[1]); }) && clearOk(p);
+    };
+    // all prefixes of one constant steering move (st: +1 right, 0 straight, -1 left; dir: +1 forward, -1 reverse) that fit
+    var move = function (p, h, st, dir, maxL) {
+      var r = [], q = p, hh = h;
+      for (var l = stp; l <= maxL + 1e-6; l += stp) {
+        var h2 = hh + st * dir * stp / Rt, hm = (hh + h2) / 2;
+        q = { e: q.e + Math.sin(hm) * dir * stp, n: q.n + Math.cos(hm) * dir * stp }; hh = h2;
+        if (dir < 0) q.rev = true;
+        if (!fits(q, mod2pi(hh))) break;
+        r.push({ p: q, h: mod2pi(hh), len: l });
+      }
+      return r;
+    };
+    var pts = function (m, k) { return m.slice(0, k + 1).map(function (x) { return x.p; }); };
+    var shift = function (P, x) { return { e: P.p.e + Math.sin(P.h) * x, n: P.p.n + Math.cos(P.h) * x }; };
+    var offs = [2, 0, -2, -4, -6, -8, -10];   // start / end beyond the pass end (+) or before it (-: that bit stays unworked)
+    var ends = {}; offs.forEach(function (xb) { var q = shift(enO, xb); if (fits(q, enH)) ends[xb] = q; });
+    offs.forEach(function (xa) {
+      var p0 = shift(ex, xa); if (!fits(p0, ex.h)) return;
+      [1, -1].forEach(function (st) {
+        var m1 = move(p0, ex.h, st, 1, 12);
+        for (var i = 3; i < m1.length; i += 3) [-st, 0].forEach(function (st2) {
+          var m2 = move(m1[i].p, m1[i].h, st2, -1, 12);
+          for (var j = 3; j < m2.length; j += 3) offs.forEach(function (xb) {
+            var pen = 3 * (Math.max(0, -xa) + Math.max(0, -xb)), base = Math.abs(xa) + m1[i].len + m2[j].len + Math.abs(xb) + pen;
+            if (best && base >= best.sc) return;
+            var p1 = ends[xb]; if (!p1) return;
+            dubinsAll(m2[j].p, m2[j].h, p1, enH, Rt).forEach(function (sl) {
+              var sc = base + sl.len; if (best && sc >= best.sc) return;
+              if (arcRot(sl) > ROT_OK) return;
+              var d = dubinsPoints(m2[j].p, m2[j].h, sl, Rt, 0.5), hd = m2[j].h;
+              for (var q = 0; q < d.length; q++) { if (q > 0) hd = headOf(d[q - 1], d[q]); if (!fits(d[q], hd)) return; }
+              best = { sc: sc, len: sc - pen, xa: xa, xb: xb, p0: p0, p1: p1, m1: m1, i: i, m2: m2, j: j, d: d };
+            });
+          });
+        });
+      });
+    });
+    if (!best) return null;
+    var all = []; if (best.xa > 0) all.push(best.p0);
+    all = all.concat(pts(best.m1, best.i), pts(best.m2, best.j), best.d.map(function (p) { return { e: p.e, n: p.n }; }));
+    return { custom: true, shuttle: true, pts: all, len: best.len, sc: best.sc, cost: best.sc, rot: Math.PI, xa: Math.min(0, best.xa), xb: Math.min(0, best.xb), out: 0, clean: true, cross: 0 };
+  }
+  // cached, always with the tractor in front of the machine, so step 3 and step 4 drive the same shuttle
+  var shuttleC = {};
+  function shuttleFor(A, aB, B, bB, Rt) {
+    var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0].join("_"); if (k in shuttleC) return shuttleC[k];
+    var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
+    var t = shuttleTurn(A, aB, B, bB, Rt); trL = keep; return shuttleC[k] = t;
+  }
+  // how far the points run out over the fence (0 = all inside)
+  function overFence(pts) { var m = 0; pts.forEach(function (p) { if (!inField(p)) m = Math.max(m, fenceGrid.minDist(p, 20)); }); return m; }
   var KTURN_PEN = 40;   // a turn with reversing (gear changes, slow) counts as this many metres longer: only where nothing else fits
   // the turn actually used: the plain one, unless it drives over the worked passes or loops; then a three point turn
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
@@ -1896,6 +2094,32 @@ function planField(boundary, o) {
     cands.forEach(function (c) { if (c.score <= bs) { var P = passes[c.seq[0]], st = c.firstB ? P.b : P.a, d = dist(st, o.vehicle); if (d < nd) { nd = d; near = c; } } });
     if (near) best = near;
   }
+  // turns of the chosen order that run well out over the fence (a strip narrower than the turn): the passes of just
+  // those turns trade places until every such turn has a shuttle that fits; the rest of the order stays
+  (function () {
+    var badAt = function (seq, fb) {   // -> positions of the turns over the fence, count of those without a shuttle
+      var eB = fb, bad = [], no = 0;
+      for (var k = 0; k + 1 < seq.length; k++) {
+        var A = passes[seq[k]], B = passes[seq[k + 1]], lB = !eB, bB = nearEnd(A, lB, B), t = solveTurn(A, lB, B, bB, R, true);
+        if (t && !t.ring && overFence(turnPoints(t)) > 3) { bad.push(k); if (!shuttleFor(A, lB, B, bB, R)) no++; }
+        eB = bB;
+      }
+      return { bad: bad, no: no };
+    };
+    var b0 = badAt(best.seq, best.firstB); if (!b0.no) return;
+    var pos = []; b0.bad.forEach(function (k) { [k, k + 1].forEach(function (q) { if (pos.indexOf(q) < 0) pos.push(q); }); });
+    if (pos.length > 5) return;
+    var ids = pos.map(function (q) { return best.seq[q]; }), cd = [];
+    (function perm(rest, acc) {
+      if (!rest.length) { var sq = best.seq.slice(); pos.forEach(function (q, z) { sq[q] = acc[z]; }); cd.push({ seq: sq, sc: seqCost(sq, best.firstB) }); return; }
+      rest.forEach(function (x, z) { perm(rest.slice(0, z).concat(rest.slice(z + 1)), acc.concat([x])); });
+    })(ids, []);
+    var pick = null, pv = 1e18;
+    cd.sort(function (a, b) { return a.sc - b.sc; }).forEach(function (c) {
+      var v = badAt(c.seq, best.firstB).no * 1e6 + c.sc; if (v < pv) { pv = v; pick = c; }
+    });
+    if (pick) best = { seq: pick.seq, firstB: best.firstB, name: best.name, score: pick.sc };
+  })();
   res.orderName = best.name; res.order = best.seq; res.firstB = best.firstB;
 
   // ---------- build the path ----------
@@ -1924,10 +2148,14 @@ function planField(boundary, o) {
     for (var si = 0; si < steps.length; si++) {
       steps[si].pts.forEach(function (p, pi) { if (pi >= (steps[si].skip || 0)) plan.push({ e: p.e, n: p.n, work: true, step: si }); });
       if (si + 1 < steps.length) {
-        turnKind = kinds ? kinds[si] : null;
+        turnKind = kinds ? (kinds[si] === "shuttle" ? "plain" : kinds[si]) : null;
         var t = solveTurnRun(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, shift, run);
         turnKind = null;
-        out.kinds.push(!t ? null : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
+        // the turn runs well out over the fence (a strip narrower than the turn): shuttle inside the field instead
+        if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
+          var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
+        }
+        out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
           var endP = plan[plan.length - 1];
           while (plan.length > 2 && plan[plan.length - 1].work && dist(plan[plan.length - 1], endP) < -t.xa) plan.pop();
@@ -2503,7 +2731,7 @@ if (typeof document !== "undefined") (function () {
 
   function options() {
     return { W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
-      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: /^\s*sve\s*$/i.test($("edgeN").value) ? 99 : (parseInt($("edgeN").value, 10) || 0), edgeAuto: $("edgeMode").value !== "ravno", edgeManual: $("edgeMode").value === "ručno", viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: (+$("edgeZ1").value || 0) / 100, edgeZ2: (+$("edgeZ2").value || 0) / 100, edgeL1: +$("edgeL1").value || 35, edgeL2: +$("edgeL2").value || 30, vehicle: vehicle };
+      extra: $("extra").checked, mounted: $("hitch").value === "mounted", wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, order: +$("order").value, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value !== "ravno", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle };
   }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
@@ -2514,7 +2742,7 @@ if (typeof document !== "undefined") (function () {
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
-        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
@@ -2594,10 +2822,10 @@ if (typeof document !== "undefined") (function () {
     });
   }, function () {});
   // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
-  var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeN", "edgeMode", "edgeGap", "edgeZ1", "edgeZ2", "edgeL1", "edgeL2", "laps", "longSides", "showHead", "R", "order", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
+  var CFG_IDS = ["W", "wedge", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "spd"];
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
-  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else el.value = c[id]; }); }
+  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); }   // a removed option: keep the current one
   function cfgSave() {
     var txt = JSON.stringify(cfgGet(), null, 1);
     try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
