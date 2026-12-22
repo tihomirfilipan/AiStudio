@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v168</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v169</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -532,14 +532,15 @@ function planFieldOnce(boundary, o) {
   // gives no headland strip: it would cut a band out of the field beside the side edge
   var segEnd = function (j) { var a = fence[j], b = fence[(j + 1) % n], ang2 = angTo(headOf(a, b), a, 25 * Math.PI / 180); return ang2 > 25 * Math.PI / 180; };
   var segE = []; for (i = 0; i < n; i++) segE.push(isEnd[i] && isEnd[(i + 1) % n] && segEnd(i));
-  // a run that stops short of the corner of the field (the fence goes straight on for 1.5 - 4 m, then turns inwards) reaches
+  // a run that stops short of the corner of the field (the fence goes straight on for 1.5 - 4 m, then turns) reaches
   // to that corner: otherwise the bit of headland left there counts as work area
   var inw = signedArea(fence) > 0 ? 1 : -1, cornerOf = [];
   for (i = 0; i < n; i++) if (segE[i]) [1, -1].forEach(function (dr) {
     if (segE[(i + dr + n) % n]) return;
     var at = function (k) { return fence[((dr > 0 ? i + 1 + k : i - k) % n + n) % n]; }, P0 = at(0), dd = dirOf(at(-1), P0), k = 0, ql, off;
-    do { k++; ql = at(k); off = (dd.e * (ql.n - P0.n) - dd.n * (ql.e - P0.e)) * dr * inw; } while (k < 6 && Math.abs(off) < 0.06);
-    if (k > 5 || off < 0 || dist(P0, at(k - 1)) < 1.5) return;
+    do { k++; ql = at(k); off = (dd.e * (ql.n - P0.n) - dd.n * (ql.e - P0.e)) * dr * inw; } while (k < 6 && off < 0.06 && off > (o.wedge === "force" ? -0.12 : -0.06));
+    if (k > 5 || off < 0 && o.wedge !== "force" ||   // turns outwards (corner of a notch): only for the lanes beside a step, see outer2
+        dist(P0, at(k - 1)) < 1.5) return;
     for (var z = 1; z < k; z++) cornerOf.push(((i + dr * z) % n + n) % n);
   });
   cornerOf.forEach(function (x) { segE[x] = true; });
@@ -735,7 +736,7 @@ function planFieldOnce(boundary, o) {
     var best = null; runs.forEach(function (r) { if (openLength(r) >= minLen && (!best || r.length > best.length)) best = r; }); return best;
   }
   // ---- wedge: a second long edge that is not parallel to the first one -> two pass families ----
-  var edge2 = null, nearFirst = null, outer2 = false;
+  var edge2 = null, nearFirst = null, outer2 = false, stepIn = null;   // stepIn: the edge inside the step (see outer2), then the lanes beside it
   if (o.wedge !== false) {
     var mask = new Array(n), rg = new SegGrid(segsOf(refEdge, false), 10);
     for (i = 0; i < n; i++) mask[i] = rg.minDist(fence[i], 6) < Math.max(5, 2 * s);
@@ -761,7 +762,7 @@ function planFieldOnce(boundary, o) {
           var mE = edge2.length >> 1, dE = dirOf(edge2[0], edge2[edge2.length - 1]), dC = dirOf(e2c[0], e2c[e2c.length - 1]), mC = e2c[e2c.length >> 1];
           if (Math.abs(dE.e * dC.n - dE.n * dC.e) > Math.sin(12 * Math.PI / 180)) continue;
           var off = function (p) { return dE.e * (p.n - edge2[mE].n) - dE.n * (p.e - edge2[mE].e); };
-          if (off(refEdge[mid]) * off(mC) < 0 && Math.abs(off(mC)) > W) { edge2 = e2c; outer2 = true; }
+          if (off(refEdge[mid]) * off(mC) < 0 && Math.abs(off(mC)) > W) { edge2 = e2c; outer2 = true; stepIn = e2; }
         }
       }
       // auto: the field must really get narrower along edge 2. On a bent (S shaped) field the edges only seem to converge,
@@ -776,8 +777,24 @@ function planFieldOnce(boundary, o) {
   if (edge2) {
     var E1 = resample(refEdge, 2, false), E2 = resample(outer2 ? extendOpen(edge2, diag, s) : edge2, 2, false);
     var minTo = function (pts, p) { var b = 1e18; for (var q = 0; q < pts.length; q++) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; } return b; };
+    // stepped side: the lanes follow the outermost edge as far as the step and the inner edge beyond it. base = the line at
+    // the inner edge (beyond the step) and parallel to the outermost edge (before it), D = its distance from that edge
+    if (outer2) (function () {
+      var sd = pointInPoly(fence, (function () { var m = edge2.length >> 1, d = dirOf(edge2[Math.max(0, m - 2)], edge2[Math.min(edge2.length - 1, m + 2)]); return { e: edge2[m].e - d.n * W * 0.5, n: edge2[m].n + d.e * W * 0.5 }; })()) ? 1 : -1;
+      var A = edge2[0], dA = dirOf(edge2[0], edge2[edge2.length - 1]), al = function (p) { return (p.e - A.e) * dA.e + (p.n - A.n) * dA.n; };
+      var inn = extendOpen(stepIn, 0, s), after = al(inn[inn.length >> 1]) > al(edge2[edge2.length >> 1]);   // the inner edge comes after / before the outermost one
+      var st = after ? inn[0] : inn[inn.length - 1], out = extendOpen(edge2, diag, s), D = minTo(out, st);
+      var up = offsetOpen(out, D * sd, s).filter(function (p) { return after ? al(p) < al(st) - 0.5 : al(p) > al(st) + 0.5; });
+      var far = extendOpen(inn, diag, s), k0 = Math.ceil(diag / s);
+      var low = after ? far.slice(k0) : far.slice(0, far.length - k0), base = after ? up.concat(low) : low.concat(up);
+      stepIn = { base: smoothOpen(resample(base, s, false), Math.round(8 / s), 3), D: D, sd: sd };
+    })();
+    var bG = outer2 ? new SegGrid(segsOf(stepIn.base, false), 10) : null;
+    var toSide2 = outer2 ? function (p) {   // distance from side 2 counted in lanes: D + the signed distance to base
+      var b = bG.nearest(p, diag); return Math.max(0, stepIn.D + b.d * (b.side * stepIn.sd < 0 ? -1 : 1));
+    } : function (p) { return minTo(E2, p); };
     nearFirst = function (p) {
-      var d1 = minTo(E1, p), d2 = minTo(E2, p), across = Math.floor((d1 + d2) / W + 0.25);
+      var d1 = minTo(E1, p), d2 = toSide2(p), across = Math.floor((d1 + d2) / W + 0.25);
       return d1 < W * (Math.ceil(across / 2) - (+o.seamShift || 0));   // seamShift: seam moved towards edge 1 by so many passes
     };
     res.edge2 = edge2;
@@ -855,9 +872,20 @@ function planFieldOnce(boundary, o) {
     var fg = pointGrid(passes);
     function genSecond(delta, comp, ml) {   // second family: lanes from edge 2, all shifted by delta
       var lane2 = Lanes(e2ext, side2, (endsOnly ? W * 0.5 : headWidth + W * 0.5) + delta, comp), sec = [], emp = 0;
+      if (outer2) {   // before the step a whole number of lanes between the two edges (a few cm closer), then W apart from the inner edge
+        var f0 = (endsOnly ? 0 : headWidth) + delta, nU = Math.max(1, Math.ceil((stepIn.D - f0) / W - 0.05)), wU = (stepIn.D - f0) / nU;
+        var lIn = Lanes(offsetOpen(stepIn.base, W * 0.5 * side2, s), side2, 0, comp), lUp = [];
+        lane2 = function (k) { return k >= nU ? lIn(k - nU) : lUp[k] || (lUp[k] = offsetOpen(e2ext, (f0 + wU * (k + 0.5)) * side2, s)); };
+      }
       for (var L2 = 0; L2 < 400; L2++) {
         var ln = lane2(L2); if (ln.length < 2) break;
-        var r3 = bestRun(runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; }), ml || minLen);
+        var rs3 = runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; });
+        // the lane right beside the step: it goes on through the headland band that ends at the corner of the step
+        if (outer2) for (var j3 = rs3.length - 1; j3 > 0; j3--) {
+          var i0 = ln.indexOf(rs3[j3 - 1][rs3[j3 - 1].length - 1]), i1 = ln.indexOf(rs3[j3][0]), g3 = ln.slice(i0 + 1, i1);
+          if (openLength(ln.slice(i0, i1 + 1)) <= 2 * headWidth && g3.every(function (p) { return inField(p) && fenceGrid.minDist(p, W) >= halfClear && !nearFirst(p); })) rs3.splice(j3 - 1, 2, rs3[j3 - 1].concat(g3, rs3[j3]));
+        }
+        var r3 = bestRun(rs3, ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
         emp = 0; sec.push({ pts: resample(r3, s, false), ln: ln }); sec.fullLast = ln;
       }
@@ -873,6 +901,26 @@ function planFieldOnce(boundary, o) {
       for (var iS = 1; iS < sL.length; iS++) { var dS = dirOf(sL[iS - 1], sL[iS]), lS = dist(sL[iS - 1], sL[iS]); for (var wS = -W / 2 + 0.125; wS < W / 2; wS += 0.25) { var qS = { e: sL[iS].e + dS.n * wS, n: sL[iS].n - dS.e * wS }; if (gS.minDist(qS, W) > W / 2 + 0.05 && workOk(qS)) bareS += 0.25 * lS; } }
       if (bareS >= 10) second = secondS;
     }
+    // stepped side, mode "auto": a bare strip left between the families is closed by putting all lanes a little further apart
+    // (at most edgeGap of W), the same along the whole lane, so the passes stay as straight as they are
+    if (outer2 && o.edgeAuto && o.edgeGap > 0 && second.length) (function () {
+      var bareOf = function (ps, sec, lnF) {   // m2 of the work area near the seam reached by no pass
+        var cp = function (p) { return { lane: p.lane, pts: p.pts, ln: p.ln }; }, A = ps.map(cp), B = sec.map(cp); closeFams(A, B, lnF);
+        var sg = [], c = 0; A.concat(B).forEach(function (p) { sg = sg.concat(segsOf(p.pts, false)); }); var g = new SegGrid(sg, 5);
+        spots.forEach(function (q) { if (g.minDist(q, W) > W / 2 + 0.05) c++; }); return c * 0.25;
+      };
+      var sL = new SegGrid([].concat.apply([], passes.map(function (p) { return segsOf(p.pts, false); })), 5), sD = new SegGrid([].concat.apply([], second.map(function (p) { return segsOf(p.pts, false); })), 5), spots = [];
+      for (var x = minE; x < maxE; x += 0.5) for (var y = minN; y < maxN; y += 0.5) { var q = { e: x, n: y }; if (sL.minDist(q, 2 * W) < 1.5 * W && sD.minDist(q, 2 * W) < 1.5 * W && workOk(q)) spots.push(q); }
+      var bestB = bareOf(passes, second, laneOf), fg1 = fg, keep = null; if (bestB < 2) return;
+      [0.25, 0.5, 0.75, 1].forEach(function (f) {
+        var cf = function () { return -f * o.edgeGap; }, lc = Lanes(refExt, side, endsOnly ? W * 0.5 : headWidth + W * 0.5, cf), pc = genFirst(lc, minLen);
+        if (pc.length !== passes.length) return;
+        fg = pointGrid(pc); var sc = genSecond(delta2, cf); fg = fg1; if (sc.length !== second.length) return;
+        var b = bareOf(pc, sc, function (L) { return L >= 0 ? lc(L) : laneNeg(-1 - L); });
+        if (b < bestB - 0.5) { bestB = b; keep = [pc, sc, lc]; }
+      });
+      if (keep) { passes = keep[0]; second = keep[1]; lane = keep[2]; fg = pointGrid(passes); }
+    })();
     // close the triangles where the families meet: each pass runs on along its own lane until it reaches the other family
     function closeFams(famL, famD, lnOf) {
       var ptSegs = function (list) { var sg = []; list.forEach(function (p) { p.pts.forEach(function (q) { sg.push([q, q]); }); }); return sg; };
