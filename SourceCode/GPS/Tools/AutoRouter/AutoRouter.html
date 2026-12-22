@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v161</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v162</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -59,10 +59,12 @@ legend{color:var(--mut)}
 </header>
 <main>
  <div id="side">
+  <fieldset><legend>Mapa polja</legend>
+   <div class="row" style="margin-top:0"><button id="exDir" title="Mapa polja iz AgOpenGPS-a (npr. Fields\CERINA): iz nje se učita Boundary.txt i u nju ide izvoz. Ako odabereš cijelu mapu Fields, pojavi se popis polja.">Odaberi mapu</button><span id="exDirName" class="nm">mapa nije odabrana</span></div>
+   <select id="fSel" hidden style="width:100%;margin-top:6px"><option value="">– polje –</option></select>
+  </fieldset>
   <fieldset><legend>Granica polja</legend>
-   <div class="row" style="margin-top:0"><button id="fRoot" title="Mapa Fields od AgOpenGPS (npr. G:\Other computers\PC Radna soba\Fields)">Mapa Fields</button><select id="fSel" style="flex:1;min-width:0"><option value="">– polje –</option></select></div>
-   <div id="fRootName" class="nm" style="margin-top:4px">mapa Fields nije odabrana</div>
-   <details><summary>Zalijepi granicu kao tekst</summary>
+   <details style="margin-top:0"><summary>Zalijepi granicu kao tekst</summary>
     <textarea id="csv" placeholder="Zalijepi Boundary.txt ili retke: easting,northing" style="margin-top:6px"></textarea>
     <div class="grid2"><button id="btnParse">Učitaj tekst</button><button id="btnDemo">Primjer</button></div>
    </details>
@@ -97,8 +99,8 @@ legend{color:var(--mut)}
   <fieldset><legend>Rezultat</legend><div id="info"></div></fieldset>
   <label style="margin:0 2px 10px">Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="flex:1;min-width:0"><span id="rotVal" style="width:32px;text-align:right">0</span></label>
   <fieldset><legend>Izvoz</legend>
-   <div class="row" style="margin-top:0"><button id="exDir">Odaberi mapu</button><span id="exDirName" class="nm">mapa nije odabrana (preuzimanje)</span></div>
-   <div class="grid2" style="margin-top:6px"><button id="exRec">RecPath.txt</button><button id="exTrk" title="uvratine kao tragovi za AgOpenGPS">TrackLines.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+   <div class="grid2"><button id="exRec">RecPath.txt</button><button id="exTrk" title="uvratine kao tragovi za AgOpenGPS">TrackLines.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+   <div id="exMsg" class="nm" style="margin-top:6px"></div>
    <div style="color:#ffb300;font-size:12px;margin-top:6px">Prije izvoza zatvori polje u AgOpenGPS-u, inače prepiše RecPath.txt i TrackLines.txt.</div>
   </fieldset>
   <fieldset><legend>Postavke</legend>
@@ -3042,16 +3044,17 @@ if (typeof document !== "undefined") (function () {
       } catch (e) { bad(e); }
     });
   }
+  function rootMsg(t) { if (!exDir) $("exDirName").textContent = t; }   // the current field folder has the say
   function listFields(picked) {
-    var sel = $("fSel"), names = [];
+    var sel = $("fSel"), names = []; sel.hidden = true;
     sel.innerHTML = '<option value="">– polje –</option>';
     if (!fRoot) return Promise.resolve();
-    $("fRootName").textContent = "Fields: " + fRoot.name;
+    rootMsg(fRoot.name + " – odaberi polje");
     // a field folder itself was chosen (it holds Boundary.txt): that field is loaded and is the export folder
     var asField = fRoot.getFileHandle("Boundary.txt").then(function () { if (picked) loadField(fRoot); return true; }, function () { return false; });
     var it = fRoot.values(), step = function () {
       return it.next().then(function (r) {
-        if (r.done) { names.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (nm) { var o = document.createElement("option"); o.value = nm; o.textContent = nm; sel.appendChild(o); }); return; }
+        if (r.done) { names.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (nm) { var o = document.createElement("option"); o.value = nm; o.textContent = nm; sel.appendChild(o); }); sel.hidden = !names.length; return; }
         if (r.value.kind === "directory") names.push(r.value.name);
         return step();
       });
@@ -3065,18 +3068,11 @@ if (typeof document !== "undefined") (function () {
       if (st === "granted") return listFields(ask);
       if (ask) return h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") return listFields(ask); });
       // the browser asks again after a refresh: the first click anywhere on the page gives the access
-      $("fRootName").textContent = "Fields: " + h.name + " – klikni bilo gdje za pristup (odaberi \"Dopusti pri svakom posjetu\")";
+      rootMsg(h.name + " – klikni bilo gdje za pristup (odaberi \"Dopusti pri svakom posjetu\")");
       var once = function () { document.removeEventListener("click", once, true); h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") listFields(false); }); };
       document.addEventListener("click", once, true);
     });
   }
-  $("fRoot").onclick = function () {
-    if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može otvoriti mapu (koristi Chrome ili Edge)."); return; }
-    window.showDirectoryPicker({ id: "agopen-fields", mode: "readwrite", startIn: fRoot || "documents" }).then(function (h) {
-      idb("readwrite", function (s) { return s.put(h, "root"); }).catch(function () {});
-      useRoot(h, true);
-    }, function () {});
-  };
   $("fSel").onchange = function () {
     var nm = $("fSel").value; if (!fRoot || !nm) return;
     fRoot.getDirectoryHandle(nm).then(loadField);
@@ -3088,7 +3084,7 @@ if (typeof document !== "undefined") (function () {
     var take = function () { loadField(h); };
     (h.queryPermission ? h.queryPermission({ mode: "readwrite" }) : Promise.resolve("granted")).then(function (st) {
       if (st === "granted") return take();
-      $("exDirName").textContent = "mapa: " + h.name + " – klikni bilo gdje za pristup";
+      $("exDirName").textContent = h.name + " – klikni bilo gdje za pristup";
       var once = function () { document.removeEventListener("click", once, true); h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") take(); }); };
       document.addEventListener("click", once, true);
     });
@@ -3194,16 +3190,28 @@ if (typeof document !== "undefined") (function () {
   var exDir = null, fieldLoaded = false;
   function pickDir() {
     if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može pisati u mapu (koristi Chrome ili Edge). Datoteka ide u Preuzimanja."); return Promise.resolve(null); }
-    return window.showDirectoryPicker({ id: "agopen-field", mode: "readwrite", startIn: exDir || "documents" }).then(function (h) { loadField(h); return h; }, function () { return null; });
+    return window.showDirectoryPicker({ id: "agopen-field", mode: "readwrite", startIn: exDir || "documents" }).then(openDir, function () { return null; });
+  }
+  // the chosen folder: a field (Boundary.txt inside) or any folder without subfolders is the current one; the whole Fields
+  // folder only gives the list of fields (null: nothing to export into yet)
+  function openDir(h) {
+    return h.getFileHandle("Boundary.txt").then(function () { return true; }, function () {
+      var it = h.values(), sub = function () { return it.next().then(function (r) { return r.done ? true : r.value.kind === "directory" ? false : sub(); }); };
+      return sub();
+    }).then(function (one) {
+      if (one) { loadField(h); return h; }
+      idb("readwrite", function (s) { return s.put(h, "root"); }).catch(function () {});
+      exDir = null; useRoot(h, true); return null;
+    });
   }
   // one field folder is the current one: its Boundary.txt is loaded and the exports go there (remembered for a refresh)
   function loadField(h) {
-    exDir = h; $("exDirName").textContent = "mapa: " + h.name; $("fRootName").textContent = "polje: " + h.name;
+    exDir = h; $("exDirName").textContent = h.name; $("exMsg").textContent = "";
     idb("readwrite", function (s) { return s.put(h, "exDir"); }).catch(function () {});
-    var sel = $("fSel"); for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === h.name) sel.value = h.name;
+    var sel = $("fSel"); sel.value = ""; for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === h.name) sel.value = h.name;
     return h.getFileHandle("Boundary.txt").then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(function (txt) {
       fieldLoaded = true; $("csv").value = txt; $("btnParse").click();
-    }, function () { $("fRootName").textContent = "u mapi " + h.name + " nema Boundary.txt"; });
+    }, function () { $("exDirName").textContent = h.name + " (nema Boundary.txt)"; });
   }
   $("exDir").onclick = function () { pickDir(); };
   function dl(name, text) {
@@ -3211,7 +3219,7 @@ if (typeof document !== "undefined") (function () {
     (exDir ? Promise.resolve(exDir) : pickDir()).then(function (h) {
       if (!h) { dlFile(name, text); return; }
       return h.getFileHandle(name, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(text).then(function () { return w.close(); }); })
-        .then(function () { $("exDirName").textContent = "spremljeno: " + h.name + "/" + name; }, function (e) { alert("Spremanje nije uspjelo: " + e.message); dlFile(name, text); });
+        .then(function () { $("exMsg").textContent = "Spremljeno: " + h.name + "/" + name; }, function (e) { alert("Spremanje nije uspjelo: " + e.message); dlFile(name, text); });
     });
   }
   // the work flag of a point: in step 4 the implement's (mwork), else the plan's
