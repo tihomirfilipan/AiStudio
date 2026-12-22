@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AutoRouter</title>
 <style>
-:root{--bg:#1d2127;--panel:#262b33;--fg:#e8eaed;--mut:#9aa3ad;--acc:#4caf50;--bd:#3a414b}
+:root{color-scheme:dark;--bg:#1d2127;--panel:#262b33;--fg:#e8eaed;--mut:#9aa3ad;--acc:#4caf50;--bd:#3a414b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,Arial,sans-serif;display:flex;flex-direction:column;height:100vh}
 header{padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--bd);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 header b{font-size:16px}
 main{flex:1;display:flex;min-height:0}
-#side{width:300px;overflow:auto;padding:8px;background:var(--panel);border-right:1px solid var(--bd)}
+#side{width:330px;flex:none;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;padding:8px;background:var(--panel);border-right:1px solid var(--bd)}
 #cv{flex:1;min-width:0;position:relative}
 canvas{width:100%;height:100%;display:block;touch-action:none;background:#14171b}
 label{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:6px}
@@ -19,6 +19,16 @@ input[type=number],select,textarea{background:#14171b;color:var(--fg);border:1px
 textarea{width:100%;height:70px;font:11px monospace}
 button{background:#33404d;color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:6px 9px;cursor:pointer}
 button.on{background:var(--acc);color:#000}
+.stepbox label,.links{min-height:32px;margin:2px 0!important}
+.stepbox label{border-left:4px solid transparent;padding-left:6px}
+.stepbox input[type=number]{width:72px;flex:none;text-align:right}
+.stepbox label.dim{opacity:.45}
+.row{display:flex;gap:6px;align-items:center;margin-top:6px}
+.row button{flex:none}
+.nm{color:var(--mut);font-size:12px;min-width:0;overflow-wrap:anywhere}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+details{margin-top:6px}summary{cursor:pointer;color:var(--mut);font-size:13px}
+#btnPlan{width:100%;padding:9px;margin-bottom:10px;font-weight:bold}
 .links{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:4px;border-left:4px solid var(--acc);padding:3px 0 3px 6px}
 .links .ch{white-space:nowrap;word-spacing:-1px}
 .links [hidden]{display:none}
@@ -27,9 +37,10 @@ button.on{background:var(--acc);color:#000}
 .links button[aria-pressed=true]{background:var(--acc);color:#000;font-weight:bold;text-decoration:none}
 .links button.off[aria-pressed=true]{background:#ef6a5a}
 fieldset.stepbox{display:none}fieldset.stepbox.show{display:block}
-fieldset{border:1px solid var(--bd);border-radius:6px;margin:6px 0;padding:6px}
+fieldset{border:1px solid var(--bd);border-radius:6px;margin:0 0 10px;padding:4px 8px 8px;min-width:0}
 legend{color:var(--mut)}
-#info{font-size:12px;color:var(--mut);white-space:pre-line;margin-top:6px}
+#info{font-size:13px;line-height:1.5;color:var(--fg);white-space:pre-line;overflow-wrap:anywhere}
+#info:empty::before{content:"Još nema plana.";color:var(--mut)}
 #bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;align-items:center;background:#262b33cc;padding:6px;border-radius:6px}
 #bar input{flex:1}
 @media(max-width:700px){main{flex-direction:column}#side{width:100%;max-height:45vh;border-right:0;border-bottom:1px solid var(--bd)}}
@@ -37,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v160</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v161</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -49,21 +60,23 @@ legend{color:var(--mut)}
 <main>
  <div id="side">
   <fieldset><legend>Granica polja</legend>
-   <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px"><button id="fRoot" title="Mapa Fields od AgOpenGPS (npr. G:\Other computers\PC Radna soba\Fields)">Mapa Fields</button><select id="fSel" style="flex:1;min-width:0"><option value="">– polje –</option></select></div>
-   <div id="fRootName" style="color:#9aa3ad;font-size:12px;margin-bottom:4px">mapa Fields nije odabrana</div>
-   <textarea id="csv" placeholder="Zalijepi Boundary.txt ili retke: easting,northing"></textarea>
-   <div style="display:flex;gap:6px;margin-top:4px"><button id="btnParse">Učitaj tekst</button><button id="btnDemo">Primjer</button></div>
+   <div class="row" style="margin-top:0"><button id="fRoot" title="Mapa Fields od AgOpenGPS (npr. G:\Other computers\PC Radna soba\Fields)">Mapa Fields</button><select id="fSel" style="flex:1;min-width:0"><option value="">– polje –</option></select></div>
+   <div id="fRootName" class="nm" style="margin-top:4px">mapa Fields nije odabrana</div>
+   <details><summary>Zalijepi granicu kao tekst</summary>
+    <textarea id="csv" placeholder="Zalijepi Boundary.txt ili retke: easting,northing" style="margin-top:6px"></textarea>
+    <div class="grid2"><button id="btnParse">Učitaj tekst</button><button id="btnDemo">Primjer</button></div>
+   </details>
   </fieldset>
   <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
    <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
    <label>Klinasto polje<select id="wedge"><option value="da" title="uključeno">uklj</option><option value="auto" title="automatski" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
    <label>Dodatni prolaz uz rub<input id="extra" type="checkbox" checked></label>
-     <label>Zbijanje uz rub – najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
    <label title="ravno: svi zbijeni prolazi jednako uži; auto: izračuna potrebno zbijanje (najviše koliko je upisano) da nestane klin u sredini">Način zbijanja<select id="edgeMode"><option value="ravno">ravno</option><option value="auto" title="samo gdje se preklapa" selected>auto</option><option value="ne" title="isključeno: svi prolazi točno na radnu širinu, bez zbijanja i bez širenja u sredini">iskl</option></select></label>
-   <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini – najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
+   <label>Zbijanje uz rub, najviše (%)<input id="edgeSq" type="number" value="5" step="0.5" min="0" max="5"></label>
+   <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini, najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
-   <label>Uvratina (prolaza, 0=auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
+   <label>Broj prolaza (0 = auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
    <label>Uvratina i uz duže strane<input id="longSides" type="checkbox"></label>
    <label>Prikaži vodilje uvratine<input id="showHead" type="checkbox" checked></label>
   </fieldset>
@@ -77,18 +90,20 @@ legend{color:var(--mut)}
   </fieldset>
   <fieldset class="stepbox" data-for="4"><legend>Korak 4 – priključak</legend>
    <label>Vrsta priključka<select id="hitch"><option value="mounted" title="na traktoru">nošeni</option><option value="trailed" title="na vuči">vučeni</option></select></label>
-   <label>Prikaži neobrađeno (crveno)<input id="showUnc" type="checkbox"></label>
-   <label>Priključak iza stražnje osovine (m)<input id="behind" type="number" value="3" step="0.5" min="0"></label>
+   <label>Prikaži neobrađeno<input id="showUnc" type="checkbox"></label>
+   <label>Iza stražnje osovine (m)<input id="behind" type="number" value="3" step="0.5" min="0"></label>
   </fieldset>
-  <label>Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="width:110px"><span id="rotVal">0</span></label>
-  <button id="btnPlan" style="width:100%">Izračunaj plan</button>
+  <button id="btnPlan">Izračunaj plan</button>
+  <fieldset><legend>Rezultat</legend><div id="info"></div></fieldset>
+  <label style="margin:0 2px 10px">Rotacija prikaza (°)<input id="rot" type="range" min="-180" max="180" step="1" value="0" style="flex:1;min-width:0"><span id="rotVal" style="width:32px;text-align:right">0</span></label>
   <fieldset><legend>Izvoz</legend>
-   <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="exRec">RecPath.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button><button id="exTrk">Uvratine → TrackLines.txt</button></div>
-   <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="exDir">Odaberi mapu</button><span id="exDirName" style="color:#9aa3ad;font-size:12px">mapa nije odabrana (preuzimanje)</span></div>
-   <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button id="cfgDir" title="Mapa za postavke, npr. C:\Users\...\Documents\AgOpenGPS">Mapa postavki</button><span id="cfgName" style="color:#9aa3ad;font-size:12px">postavke samo u pregledniku</span></div>
-   <div style="color:#ffb300;font-size:12px;margin-top:4px">Prije exporta zatvori polje u AgOpenGPS-u, inače ono pri zatvaranju prepiše RecPath.txt i TrackLines.txt.</div>
+   <div class="row" style="margin-top:0"><button id="exDir">Odaberi mapu</button><span id="exDirName" class="nm">mapa nije odabrana (preuzimanje)</span></div>
+   <div class="grid2" style="margin-top:6px"><button id="exRec">RecPath.txt</button><button id="exTrk" title="uvratine kao tragovi za AgOpenGPS">TrackLines.txt</button><button id="exCsv">CSV</button><button id="exJson">JSON</button></div>
+   <div style="color:#ffb300;font-size:12px;margin-top:6px">Prije izvoza zatvori polje u AgOpenGPS-u, inače prepiše RecPath.txt i TrackLines.txt.</div>
   </fieldset>
-  <div id="info"></div>
+  <fieldset><legend>Postavke</legend>
+   <div class="row" style="margin-top:0"><button id="cfgDir" title="Mapa za postavke, npr. C:\Users\...\Documents\AgOpenGPS">Mapa postavki</button><span id="cfgName" class="nm">postavke samo u pregledniku</span></div>
+  </fieldset>
  </div>
  <div id="cv"><canvas id="c"></canvas>
   <div id="bar"><button id="play">▶</button><label style="gap:4px"><input type="checkbox" id="follow" style="width:auto">prati</label><select id="spd" style="width:70px"><option value="1">×1</option><option value="5">×5</option><option value="20" selected>×20</option><option value="60">×60</option><option value="120">×120</option><option value="300">×300</option></select><input id="pos" type="range" min="0" max="1000" value="0"></div>
@@ -3083,7 +3098,7 @@ if (typeof document !== "undefined") (function () {
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
   // every choice of the steps (list or check box) is shown as a row of links; the hidden control keeps the value
   var linkRows = [];
-  function linksShow() { linkRows.forEach(function (r) { var v = r.el.type === "checkbox" ? (r.el.checked ? "1" : "0") : r.el.value; r.bs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === v); }); }); }
+  function linksShow() { linkRows.forEach(function (r) { var v = r.el.type === "checkbox" ? (r.el.checked ? "1" : "0") : r.el.value; r.bs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === v); }); }); $("edgeSq").parentNode.classList.toggle("dim", $("edgeMode").value === "ne"); $("edgeGap").parentNode.classList.toggle("dim", $("edgeMode").value !== "auto"); }
   document.querySelectorAll(".stepbox select, .stepbox input[type=checkbox]").forEach(function (el) {
     var lab = el.parentNode, box = el.type === "checkbox", name = lab.firstChild.textContent, row = document.createElement("div"), right = document.createElement("span"), left = document.createElement("span"), bs = [];
     var ch = box ? [["1", "uklj", "uključeno"], ["0", "iskl", "isključeno"]] : Array.prototype.map.call(el.options, function (x) { return [x.value, x.text, x.title]; });
@@ -3107,11 +3122,11 @@ if (typeof document !== "undefined") (function () {
     var txt = JSON.stringify(cfgGet(), null, 1);
     try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
     if (cfgH) cfgH.getFileHandle(CFG_FILE, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(txt).then(function () { return w.close(); }); })
-      .then(function () { $("cfgName").textContent = "postavke: " + cfgH.name + "\\" + CFG_FILE; }, function () {});
+      .then(function () { $("cfgName").textContent = cfgH.name + "\\" + CFG_FILE; }, function () {});
   }
   function cfgLoadFile() {
     return cfgH.getFileHandle(CFG_FILE).then(function (fh) { return fh.getFile(); }).then(function (f) { return f.text(); }).then(function (txt) {
-      cfgSet(JSON.parse(txt)); $("cfgName").textContent = "postavke: " + cfgH.name + "\\" + CFG_FILE;
+      cfgSet(JSON.parse(txt)); $("cfgName").textContent = cfgH.name + "\\" + CFG_FILE;
     }, function () { cfgSave(); });   // no file yet: write the current settings
   }
   function useCfg(h, ask) {
@@ -3119,7 +3134,7 @@ if (typeof document !== "undefined") (function () {
     (h.queryPermission ? h.queryPermission({ mode: "readwrite" }) : Promise.resolve("granted")).then(function (st) {
       if (st === "granted") { cfgH = h; return cfgLoadFile(); }
       if (ask) return h.requestPermission({ mode: "readwrite" }).then(function (s2) { if (s2 === "granted") { cfgH = h; return cfgLoadFile(); } });
-      $("cfgName").textContent = "postavke: " + h.name + " – klikni bilo gdje za pristup";
+      $("cfgName").textContent = h.name + " – klikni bilo gdje za pristup";
       var once = function () { document.removeEventListener("click", once, true); if (!cfgH) useCfg(h, true); };
       document.addEventListener("click", once, true);
     });
