@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v169</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v170</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -793,9 +793,21 @@ function planFieldOnce(boundary, o) {
     var toSide2 = outer2 ? function (p) {   // distance from side 2 counted in lanes: D + the signed distance to base
       var b = bG.nearest(p, diag); return Math.max(0, stepIn.D + b.d * (b.side * stepIn.sd < 0 ? -1 : 1));
     } : function (p) { return minTo(E2, p); };
+    // without a shift the seam meets the longest headland in its middle (the same width for both families there)
+    var shift0 = 0;
+    if (endsOnly) (function () {
+      var best = null, cur = null, st = segE.indexOf(false);
+      for (var k = 1; k <= n; k++) { var x = (st + k) % n; if (segE[x]) { if (!cur) cur = []; cur.push(fence[x]); if (!best || cur.length > best.length) best = cur; } else cur = null; }
+      if (st < 0 || !best) return;
+      var m = best.length >> 1, d = dirOf(best[Math.max(0, m - 3)], best[Math.min(best.length - 1, m + 3)]), M = { e: best[m].e - d.n * inw * (headWidth + 1), n: best[m].n + d.e * inw * (headWidth + 1) };
+      var a = minTo(E1, M), across = Math.floor((a + toSide2(M)) / W + 0.25);
+      shift0 = Math.ceil(across / 2) - Math.round(a / W);
+      if (Math.abs(a - toSide2(M)) < W) shift0 = 0;   // the bisector of the two edges is the middle already (to half a pass)
+    })();
+    res.shift0 = shift0;
     nearFirst = function (p) {
       var d1 = minTo(E1, p), d2 = toSide2(p), across = Math.floor((d1 + d2) / W + 0.25);
-      return d1 < W * (Math.ceil(across / 2) - (+o.seamShift || 0));   // seamShift: seam moved towards edge 1 by so many passes
+      return d1 < W * (Math.ceil(across / 2) - shift0 - (+o.seamShift || 0));   // seamShift: seam moved towards edge 1 by so many passes
     };
     res.edge2 = edge2;
   }
@@ -2920,7 +2932,7 @@ if (typeof document !== "undefined") (function () {
     return pts;
   }
   // the seam shift belongs to the field (not to the common settings): remembered by its boundary
-  function seamKey() { return "autorouterSeam_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
+  function seamKey() { return "autorouterSeam2_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
   function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; }
   $("seamShift").addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey(), String(+$("seamShift").value || 0)); } catch (e) {} });
   function setBoundary(pts) {
