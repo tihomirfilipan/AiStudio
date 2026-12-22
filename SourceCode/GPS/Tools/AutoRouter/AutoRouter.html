@@ -30,7 +30,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v145</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v146</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2664,10 +2664,15 @@ if (typeof document !== "undefined") (function () {
       fence.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
       var gs = Math.max(2, (b - a) / 220); ctx.fillStyle = "#23402a";
       for (var e = a; e < b; e += gs) for (var n = c; n < d; n += gs) if (res.workOk({ e: e + gs / 2, n: n + gs / 2 })) ctx.fillRect(X({ e: e }), Y({ n: n + gs }), gs * view.k + 1, gs * view.k + 1);
+      // what the passes cover is green as well (also where they run through beside a notch), the headland laps stay on top
+      ctx.save(); poly(fence, true); ctx.clip(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = (res.o.W + 0.2) * view.k;
+      ctx.strokeStyle = "#23402a"; res.passes.forEach(function (p) { poly(p.pts); ctx.stroke(); });
+      ctx.strokeStyle = "#3a2f1c"; (res.headLines || []).forEach(function (l) { poly(l); ctx.stroke(); });
+      ctx.restore();
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
     if (res && step >= 2 && res.headLines && $("showHead").checked) {
-      ctx.save(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(255,128,171,0.28)"; ctx.lineWidth = Math.max(1, res.o.W * view.k);
+      ctx.save(); poly(fence, true); ctx.clip(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(255,128,171,0.28)"; ctx.lineWidth = Math.max(1, res.o.W * view.k);
       res.headLines.forEach(function (l) { poly(l); ctx.stroke(); }); ctx.restore();
       ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
