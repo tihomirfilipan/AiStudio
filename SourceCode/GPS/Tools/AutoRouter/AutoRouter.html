@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v181</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v182</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -295,18 +295,34 @@ SegGrid.prototype.scanR = function (p, r, strip) {
   if (ya <= yb) for (var x = xa; x <= xb; x++) for (var q = st[x * h + ya], q1 = st[x * h + yb + 1]; q < q1; q++) {   // the cells of a column follow one another
     var k = 5 * ls[q], ae = S[k + 2], an = S[k + 3], l2 = S[k + 4], ue = pe - S[k], un = pn - S[k + 1];
     var t = l2 > 1e-12 ? (ue * ae + un * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
-    if (strip && t !== tc) {
-      var mk = this.segs[ls[q]][2];
-      // a joint counts only where the point lies beyond both segments meeting there (outside of a bend),
-      // so a point past the free end of a run gets no round cap from the joints near that end
-      if (mk && t > 1) { var nb = mk.nb; if (!nb) continue; var ne = nb[1].e - nb[0].e, nn = nb[1].n - nb[0].n; if ((pe - nb[0].e) * ne + (pn - nb[0].n) * nn >= 0) continue; }
-      if (mk && t < 0) { var pb = mk.pb; if (!pb) continue; var pbe = pb[1].e - pb[0].e, pbn = pb[1].n - pb[0].n; if ((pe - pb[1].e) * pbe + (pn - pb[1].n) * pbn <= 0) continue; }
-    }
+    if (strip && t !== tc && !this.joint(ls[q], t, pe, pn)) continue;
     var de = pe - (S[k] + ae * tc), dn = pn - (S[k + 1] + an * tc), d2 = de * de + dn * dn;
     if (d2 < best) { best = d2; be = de; bn = dn; side = t > 0 && t < 1 ? (ae * un - an * ue > 0 ? 1 : -1) : 0; }
   }
   segHit.d = best < 1e300 ? Math.hypot(be, bn) : 1e18; segHit.side = side;
   return segHit;
+};
+// is any segment nearer than lim (eq: or just as far)? the same answer as minDist(p, lim) < lim, but it stops at the first one
+SegGrid.prototype.near = function (p, lim, strip, eq) {
+  if (!(lim > 0)) return this.minDist(p, 1) < lim;
+  var S = this.S, st = this.st, ls = this.ls, h = this.h, c = this.cell, pe = p.e, pn = p.n, lo = lim * lim * (1 - 1e-9), hi = lim * lim * (1 + 1e-9), m = lim + 1e-6;
+  var xa = Math.max(0, Math.floor((pe - m) / c) - this.x0), xb = Math.min(this.w - 1, Math.floor((pe + m) / c) - this.x0), ya = Math.max(0, Math.floor((pn - m) / c) - this.y0), yb = Math.min(h - 1, Math.floor((pn + m) / c) - this.y0);
+  if (ya <= yb) for (var x = xa; x <= xb; x++) for (var q = st[x * h + ya], q1 = st[x * h + yb + 1]; q < q1; q++) {
+    var k = 5 * ls[q], ae = S[k + 2], an = S[k + 3], l2 = S[k + 4], ue = pe - S[k], un = pn - S[k + 1];
+    var t = l2 > 1e-12 ? (ue * ae + un * an) / l2 : 0, tc = t < 0 ? 0 : t > 1 ? 1 : t;
+    var de = pe - (S[k] + ae * tc), dn = pn - (S[k + 1] + an * tc), d2 = de * de + dn * dn;
+    if (d2 > hi || strip && t !== tc && !this.joint(ls[q], t, pe, pn)) continue;
+    if (d2 < lo) return true;
+    var d = Math.hypot(de, dn); if (eq ? d <= lim : d < lim) return true;
+  }
+  return false;
+};
+// strip: does the end of segment i count for a point beyond it? Only at a joint where the point lies beyond both segments
+// meeting there (outside of a bend), so a point past the free end of a run gets no round cap from the joints near that end
+SegGrid.prototype.joint = function (i, t, pe, pn) {
+  var mk = this.segs[i][2]; if (!mk) return true;
+  if (t > 1) { var nb = mk.nb; if (!nb) return false; var ne = nb[1].e - nb[0].e, nn = nb[1].n - nb[0].n; return (pe - nb[0].e) * ne + (pn - nb[0].n) * nn < 0; }
+  var pb = mk.pb; if (!pb) return false; var pbe = pb[1].e - pb[0].e, pbn = pb[1].n - pb[0].n; return (pe - pb[1].e) * pbe + (pn - pb[1].n) * pbn > 0;
 };
 SegGrid.prototype.minDist = function (p, radius) { return this.scan(p, Math.ceil(radius / this.cell), false).d; };
 // like minDist, but a segment whose end is marked "no cap" (seg[2].ca / .cb false) only counts beside itself:
@@ -367,52 +383,92 @@ function offsetOpen(line, d, s) {
 // ---------- Dubins ----------
 var DTYPES = [[1, 0, 1], [-1, 0, -1], [1, 0, -1], [-1, 0, 1], [-1, 1, -1], [1, -1, 1]];
 function toTheta(h) { return mod2pi(Math.PI / 2 - h); }
-function dubWord(type, d, a, b) {
-  var sa = Math.sin(a), sb = Math.sin(b), ca = Math.cos(a), cb = Math.cos(b), cab = Math.cos(a - b), t, p, q, tmp0, tmp1, psq;
-  switch (type) {
-    case 0: tmp0 = d + sa - sb; psq = 2 + d * d - 2 * cab + 2 * d * (sa - sb); if (psq < 0) return null;
-      tmp1 = Math.atan2(cb - ca, tmp0); return [mod2pi(tmp1 - a), Math.sqrt(psq), mod2pi(b - tmp1)];
-    case 1: tmp0 = d - sa + sb; psq = 2 + d * d - 2 * cab + 2 * d * (sb - sa); if (psq < 0) return null;
-      tmp1 = Math.atan2(ca - cb, tmp0); return [mod2pi(a - tmp1), Math.sqrt(psq), mod2pi(tmp1 - b)];
-    case 2: psq = -2 + d * d + 2 * cab + 2 * d * (sa + sb); if (psq < 0) return null;
-      p = Math.sqrt(psq); tmp1 = Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p); return [mod2pi(tmp1 - a), p, mod2pi(tmp1 - b)];
-    case 3: psq = d * d - 2 + 2 * cab - 2 * d * (sa + sb); if (psq < 0) return null;
-      p = Math.sqrt(psq); tmp1 = Math.atan2(ca + cb, d - sa - sb) - Math.atan2(2, p); return [mod2pi(a - tmp1), p, mod2pi(b - tmp1)];
-    case 4: tmp0 = (6 - d * d + 2 * cab + 2 * d * (sa - sb)) / 8; if (Math.abs(tmp0) > 1) return null;
-      tmp1 = Math.atan2(ca - cb, d - sa + sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(a - tmp1 + p / 2); q = mod2pi(a - b - t + p); return [t, p, q];
-    case 5: tmp0 = (6 - d * d + 2 * cab + 2 * d * (sb - sa)) / 8; if (Math.abs(tmp0) > 1) return null;
-      tmp1 = Math.atan2(ca - cb, d + sa - sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(-a - tmp1 + p / 2); q = mod2pi(b - a - t + p); return [t, p, q];
-  }
-  return null;
-}
 function advance(st, dir, len, R) {
   if (dir === 0) { st.e += Math.cos(st.th) * len * R; st.n += Math.sin(st.th) * len * R; }
   else if (dir > 0) { var ce = st.e - Math.sin(st.th) * R, cn = st.n + Math.cos(st.th) * R; st.th += len; st.e = ce + Math.sin(st.th) * R; st.n = cn - Math.cos(st.th) * R; }
   else { var ce2 = st.e + Math.sin(st.th) * R, cn2 = st.n - Math.cos(st.th) * R; st.th -= len; st.e = ce2 - Math.sin(st.th) * R; st.n = cn2 + Math.cos(st.th) * R; }
 }
-function dubinsAll(p0, h0, p1, h1, R) {
+// all Dubins paths, shortest first; maxLen: longer ones are left out (the caller would not take them)
+function dubinsAll(p0, h0, p1, h1, R, maxLen) {
   var th0 = toTheta(h0), th1 = toTheta(h1), dx = p1.e - p0.e, dy = p1.n - p0.n, d = Math.hypot(dx, dy) / R;
   var theta = d > 1e-9 ? mod2pi(Math.atan2(dy, dx)) : 0, a = mod2pi(th0 - theta), b = mod2pi(th1 - theta), out = [];
+  var sa = Math.sin(a), sb = Math.sin(b), ca = Math.cos(a), cb = Math.cos(b), cab = Math.cos(a - b), s0 = Math.sin(th0), c0 = Math.cos(th0), tol = 0.05 * Math.max(1, R);
   for (var type = 0; type < 6; type++) {
-    var w = dubWord(type, d, a, b); if (!w) continue;
-    for (var z = 0; z < 3; z++) if (w[z] > TAU - 1e-6 && (z !== 1 || type > 3)) w[z] = 0;   // never snap a straight segment
-    var st = { e: p0.e, n: p0.n, th: th0 };
-    for (var k = 0; k < 3; k++) advance(st, DTYPES[type][k], w[k], R);
-    if (Math.hypot(st.e - p1.e, st.n - p1.n) > 0.05 * Math.max(1, R) || Math.abs(angDiff(st.th, th1)) > 0.02) continue;
-    out.push({ type: type, w: w, len: (w[0] + w[1] + w[2]) * R });
+    var t, p, q, tmp0, tmp1, psq;
+    if (type === 0) {
+      psq = 2 + d * d - 2 * cab + 2 * d * (sa - sb); if (psq < 0) continue;
+      tmp1 = Math.atan2(cb - ca, d + sa - sb); t = mod2pi(tmp1 - a); p = Math.sqrt(psq); q = mod2pi(b - tmp1);
+    } else if (type === 1) {
+      psq = 2 + d * d - 2 * cab + 2 * d * (sb - sa); if (psq < 0) continue;
+      tmp1 = Math.atan2(ca - cb, d - sa + sb); t = mod2pi(a - tmp1); p = Math.sqrt(psq); q = mod2pi(tmp1 - b);
+    } else if (type === 2) {
+      psq = -2 + d * d + 2 * cab + 2 * d * (sa + sb); if (psq < 0) continue;
+      p = Math.sqrt(psq); tmp1 = Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p); t = mod2pi(tmp1 - a); q = mod2pi(tmp1 - b);
+    } else if (type === 3) {
+      psq = d * d - 2 + 2 * cab - 2 * d * (sa + sb); if (psq < 0) continue;
+      p = Math.sqrt(psq); tmp1 = Math.atan2(ca + cb, d - sa - sb) - Math.atan2(2, p); t = mod2pi(a - tmp1); q = mod2pi(b - tmp1);
+    } else if (type === 4) {
+      tmp0 = (6 - d * d + 2 * cab + 2 * d * (sa - sb)) / 8; if (Math.abs(tmp0) > 1) continue;
+      tmp1 = Math.atan2(ca - cb, d - sa + sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(a - tmp1 + p / 2); q = mod2pi(a - b - t + p);
+    } else {
+      tmp0 = (6 - d * d + 2 * cab + 2 * d * (sb - sa)) / 8; if (Math.abs(tmp0) > 1) continue;
+      tmp1 = Math.atan2(ca - cb, d + sa - sb); p = mod2pi(TAU - Math.acos(tmp0)); t = mod2pi(-a - tmp1 + p / 2); q = mod2pi(b - a - t + p);
+    }
+    if (t > TAU - 1e-6) t = 0; if (q > TAU - 1e-6) q = 0; if (p > TAU - 1e-6 && type > 3) p = 0;   // never snap a straight segment
+    var len = (t + p + q) * R; if (len > maxLen) continue;
+    // driven to its end: a word that does not arrive is no solution
+    var T = DTYPES[type], e = p0.e, n = p0.n, th = th0, si = s0, co = c0;
+    for (var k = 0; k < 3; k++) {
+      var l = k === 0 ? t : k === 1 ? p : q, ce, cn;
+      if (T[k] === 0) { e += co * l * R; n += si * l * R; }
+      else if (T[k] > 0) { ce = e - si * R; cn = n + co * R; th += l; si = Math.sin(th); co = Math.cos(th); e = ce + si * R; n = cn - co * R; }
+      else { ce = e + si * R; cn = n - co * R; th -= l; si = Math.sin(th); co = Math.cos(th); e = ce - si * R; n = cn + co * R; }
+    }
+    if (Math.hypot(e - p1.e, n - p1.n) > tol || Math.abs(angDiff(th, th1)) > 0.02) continue;
+    out.push({ type: type, w: [t, p, q], len: len });
   }
-  out.sort(function (x, y) { return x.len - y.len; });
+  if (out.length > 1) out.sort(function (x, y) { return x.len - y.len; });
   return out;
 }
 function dubinsLength(p0, h0, p1, h1, R) { var a = dubinsAll(p0, h0, p1, h1, R); return a.length ? a[0].len : 1e12; }
-function dubinsPoints(p0, h0, sol, R, spacing) {
-  var st = { e: p0.e, n: p0.n, th: toTheta(h0) }, pts = [], sn = spacing / R;
+// ok (optional): test of every new point (list, its index); null as soon as it says no
+function dubinsPoints(p0, h0, sol, R, spacing, ok) {
+  var e = p0.e, n = p0.n, th = toTheta(h0), si = Math.sin(th), co = Math.cos(th), pts = [], sn = spacing / R, ce, cn;
   for (var k = 0; k < 3; k++) {
-    var rem = sol.w[k];
-    while (rem > 1e-9) { var s = Math.min(sn, rem); advance(st, DTYPES[sol.type][k], s, R); rem -= s; pts.push({ e: st.e, n: st.n }); }
+    var rem = sol.w[k], dir = DTYPES[sol.type][k];
+    while (rem > 1e-9) {
+      var s = Math.min(sn, rem); rem -= s;
+      if (dir === 0) { e += co * s * R; n += si * s * R; }
+      else if (dir > 0) { ce = e - si * R; cn = n + co * R; th += s; si = Math.sin(th); co = Math.cos(th); e = ce + si * R; n = cn - co * R; }
+      else { ce = e + si * R; cn = n - co * R; th -= s; si = Math.sin(th); co = Math.cos(th); e = ce - si * R; n = cn + co * R; }
+      pts.push({ e: e, n: n }); if (ok && !ok(pts, pts.length - 1)) return null;
+    }
   }
   return pts;
 }
+// the nearest point of a line (the first one at the same distance)
+function nearestIx(P, p) {
+  var m = 1e300, n = P.length, i, x, y, d, bi = 0, bd = 1e18;
+  for (i = 0; i < n; i++) { x = P[i].e - p.e; y = P[i].n - p.n; d = x * x + y * y; if (d < m) m = d; }
+  m *= 1 + 1e-9;
+  for (i = 0; i < n; i++) { x = P[i].e - p.e; y = P[i].n - p.n; if (x * x + y * y <= m) { d = dist(p, P[i]); if (d < bd) { bd = d; bi = i; } } }
+  return bi;
+}
+// remembered values of whole-number cells (0 = none yet): one flat table over the field, a map for what lies outside
+function CellSet() { this.t = new Float64Array(1 << 12); this.n = 0; }   // set of whole numbers > 0
+CellSet.prototype.add = function (k) {   // false: it was in already
+  var t = this.t, m = t.length - 1, i = (k % 2147483629 * 40503 % 4294967296 >>> 7) & m;
+  while (t[i] !== 0) { if (t[i] === k) return false; i = (i + 1) & m; }
+  t[i] = k; if (++this.n * 2 > m) { this.t = new Float64Array(t.length * 4); this.n = 0; for (i = 0; i <= m; i++) if (t[i] !== 0) this.add(t[i]); }
+  return true;
+};
+function CellMemo(x0, y0, x1, y1) {
+  this.x0 = Math.floor(x0); this.y0 = Math.floor(y0); this.w = Math.ceil(x1) - this.x0 + 1; this.h = Math.ceil(y1) - this.y0 + 1;
+  if (!(this.w * this.h < 3e7)) this.w = this.h = 0;
+  this.t = new Uint8Array(this.w * this.h); this.m = new Map();
+}
+CellMemo.prototype.get = function (x, y) { var a = x - this.x0, b = y - this.y0; return a >= 0 && b >= 0 && a < this.w && b < this.h ? this.t[a * this.h + b] : this.m.get(x * 1e7 + y) || 0; };
+CellMemo.prototype.set = function (x, y, v) { var a = x - this.x0, b = y - this.y0; if (a >= 0 && b >= 0 && a < this.w && b < this.h) this.t[a * this.h + b] = v; else this.m.set(x * 1e7 + y, v); };
 function totalRotation(pts) {
   var t = 0;
   for (var i = 2; i < pts.length; i++) t += Math.abs(angDiff(headOf(pts[i - 1], pts[i]), headOf(pts[i - 2], pts[i - 1])));
@@ -579,15 +635,16 @@ function planLimited(boundary, o) {
   return x;
 }
 function bareArea(r) {   // m2 of the work area the implement never works
-  var c = 0.25, cov = new Set(), p = r.plan4, hw = r.o.W / 2 + 0.05, F = r.fence, n = 0;
+  var c = 0.25, p = r.plan4, hw = r.o.W / 2 + 0.05, F = r.fence, n = 0;
+  var x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (f) { x0 = Math.min(x0, f.e); x1 = Math.max(x1, f.e); y0 = Math.min(y0, f.n); y1 = Math.max(y1, f.n); });
+  var cx = Math.floor(x0 / c), cy = Math.floor(y0 / c), nx = Math.floor(x1 / c) - cx + 1, ny = Math.floor(y1 / c) - cy + 1, cov = new Uint8Array(nx * ny);
   for (var i = 1; i < p.length; i++) {
     var a = p[i - 1], b = p[i]; if (!a.work || !b.work) continue;
     var ae = a.me !== undefined ? a.me : a.e, an = a.me !== undefined ? a.mn : a.n, be = b.me !== undefined ? b.me : b.e, bn = b.me !== undefined ? b.mn : b.n;
     var ux = Math.cos(b.h), uy = -Math.sin(b.h), l = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / 0.12));
-    for (var q = 0; q < l; q++) for (var w = -hw; w <= hw; w += 0.12) cov.add(Math.floor((ae + (be - ae) * q / l + ux * w) / c) * 1e6 + Math.floor((an + (bn - an) * q / l + uy * w) / c));
+    for (var q = 0; q < l; q++) for (var w = -hw; w <= hw; w += 0.12) { var gx = Math.floor((ae + (be - ae) * q / l + ux * w) / c) - cx, gy = Math.floor((an + (bn - an) * q / l + uy * w) / c) - cy; if (gx >= 0 && gy >= 0 && gx < nx && gy < ny) cov[gx * ny + gy] = 1; }
   }
-  var x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (f) { x0 = Math.min(x0, f.e); x1 = Math.max(x1, f.e); y0 = Math.min(y0, f.n); y1 = Math.max(y1, f.n); });
-  for (var x = Math.floor(x0 / c); x <= x1 / c; x++) for (var y = Math.floor(y0 / c); y <= y1 / c; y++) if (!cov.has(x * 1e6 + y) && r.workOk({ e: (x + 0.5) * c, n: (y + 0.5) * c })) n++;
+  for (var x = 0; x < nx; x++) for (var y = 0; y < ny; y++) if (!cov[x * ny + y] && r.workOk({ e: (x + cx + 0.5) * c, n: (y + cy + 0.5) * c })) n++;
   return n * c * c;
 }
 function planSqueezed(boundary, o) {
@@ -700,12 +757,20 @@ function planFieldOnce(boundary, o) {
   var endGrid = endsOnly ? new SegGrid(endSegs, Math.max(5, headWidth)) : null;
   var halfClear = Math.max(0, W * 0.5 - 0.3);
   var inField = polyTester(fence);
+  var memoBox = function (k) { return new CellMemo((minE - 30) * k, (minN - 30) * k, (maxE + 30) * k, (maxN + 30) * k); };
+  var workC = memoBox(2), HC = 0.36;   // HC: more than from the middle of a 0.5 m cell to its corner
   function workOk(p) {
     if (o.sharpHead) return o.sharpHead(p);   // headland lines: the work area of the main plan
-    if (!inField(p)) return false;
-    if (fenceGrid.minDist(p, headWidth + W) < halfClear) return false;
-    var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
-    return d >= headWidth - 0.01;
+    // cells of 0.5 m that are work area (1) or not (2) as a whole, 3 = every point for itself
+    var x = Math.floor(p.e * 2), y = Math.floor(p.n * 2), v = workC.get(x, y);
+    if (!v) {
+      var c = { e: (x + 0.5) / 2, n: (y + 0.5) / 2 }, fd = fenceGrid.minDist(c, headWidth + W), ic = inField(c);
+      v = !ic && fd > HC || fd < halfClear - HC ? 2 : ic && fd > halfClear + HC && (endsOnly ? !endGrid.near(c, headWidth + HC) : fd > headWidth + HC) ? 1 : 3;
+      workC.set(x, y, v);
+    }
+    if (v < 3) return v === 1;
+    if (!inField(p) || fenceGrid.near(p, halfClear)) return false;
+    return !(endsOnly ? endGrid : fenceGrid).near(p, headWidth - 0.01, endsOnly);
   }
   // the work area up to the fence (the strip along the fence counts too: the section control of the fence pass uses it)
   function workIn(p) {
@@ -923,9 +988,9 @@ function planFieldOnce(boundary, o) {
   }
   if (edge2) {
     var E1 = resample(refEdge, 2, false), E2 = resample(outer2 ? extendOpen(edge2, diag, s) : edge2, 2, false);
-    // nearest of a row of points at most 2 m apart: from a point much farther than the best so far whole stretches are skipped
+    // nearest of a row of points at most 2 m apart: from a point much farther than the best so far whole stretches are skipped (first guess: the nearest one of the last call)
     var minTo = function (pts, p) {
-      var b = 1e18; for (var q = 0; q < pts.length;) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) b = d; q += Math.max(1, Math.floor((d - b) / 2.001)); }
+      var i0 = pts.last || 0, b = Math.hypot(pts[i0].e - p.e, pts[i0].n - p.n); for (var q = 0; q < pts.length;) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) { b = d; pts.last = q; } q += Math.max(1, Math.floor((d - b) / 2.001)); }
       return b;
     };
     // stepped side: the lanes follow the outermost edge as far as the step and the inner edge beyond it. base = the line at
@@ -1247,14 +1312,14 @@ function planFieldOnce(boundary, o) {
           band = [];
           for (var x = minE; x < maxE; x += cs) for (var y = minN; y < maxN; y += cs) {
             var q = { e: x, n: y };
-            if (gA.minDist(q, 3 * W) >= 2.5 * W || gB.minDist(q, 3 * W) >= 2.5 * W) continue;
+            if (!gA.near(q, 2.5 * W) || !gB.near(q, 2.5 * W)) continue;
             if (workOk(q) || inField(q) && [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.06, 1.06], [1.06, -1.06], [-1.06, 1.06], [-1.06, -1.06]].some(function (o2) { return workOk({ e: x + o2[0], n: y + o2[1] }); })) { q.u = pL.isU1(q) ? 0 : 1; q.near = pL.fromEnd(q) <= 25; band.push(q); }
           }
         }
         sc.ov = [0, 0]; sc.bare = [0, 0];
         band.forEach(function (q) {
-          var a = gA.minDist(q, W) <= h; if (a && !q.near) return;
-          var b = gB.minDist(q, W) <= h;
+          var a = gA.near(q, h, false, true); if (a && !q.near) return;
+          var b = gB.near(q, h, false, true);
           if (a && b) { if (q.near) sc.ov[q.u] += cs * cs; } else if (!a && !b) sc.bare[q.u] += cs * cs;
         });
         [0, 1].forEach(function (u) { sc[u] = sc.ov[u] + 10 * sc.bare[u]; });
@@ -1688,27 +1753,37 @@ function planFieldOnce(boundary, o) {
   }
 
   // ---------- turn helpers ----------
-  var clr = Math.max(0, W * 0.5 - 0.3), inCache = {}, clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
+  var clr = Math.max(0, W * 0.5 - 0.3), clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
   // beside a fence pass the turns keep off the fence at least as far as that pass does (its line is the outer limit)
   var fpD = W * 0.5 + (+o.clear || 0), fpSegs0 = []; passes.forEach(function (P) { if (P.boundary) fpSegs0 = fpSegs0.concat(segsOf(P.pts, false)); });
   var fpLim = fpSegs0.length ? new SegGrid(fpSegs0, 5) : null;
-  var farC = new Map(), farD = Math.max(clearGrid.cell, clr + 1, fpD) + 1.6;   // 1.6: more than from the middle of a 2 m cell to its corner
+  var farD = Math.max(clearGrid.cell, clr + 1, fpD) + 1.6;   // 1.6: more than from the middle of a 2 m cell to its corner
+  var farC = memoBox(0.5), nearC = memoBox(2), inC = memoBox(2);
   function clearOk(p) {   // point is inside the field and at least clr away from the fence
-    var fk = Math.floor(p.e / 2) * 65536 + Math.floor(p.n / 2), fv = farC.get(fk);
-    if (fv === undefined) { var fm = { e: Math.floor(p.e / 2) * 2 + 1, n: Math.floor(p.n / 2) * 2 + 1 }; farC.set(fk, fv = clearGrid.minDist(fm, farD) < farD ? 0 : inField(fm) ? 1 : 2); }
-    if (fv) return fv === 1;
+    var fx = Math.floor(p.e / 2), fy = Math.floor(p.n / 2), fv = farC.get(fx, fy);
+    if (!fv) { var fm = { e: fx * 2 + 1, n: fy * 2 + 1 }; farC.set(fx, fy, fv = clearGrid.minDist(fm, farD) < farD ? 3 : inField(fm) ? 1 : 2); }
+    if (fv < 3) return fv === 1;
+    if (clr > 0.8) {   // near the fence: cells of 0.5 m that are free (1) or not (2) as a whole, 3 = every point for itself
+      fx = Math.floor(p.e * 2); fy = Math.floor(p.n * 2); fv = nearC.get(fx, fy);
+      if (!fv) {
+        var fc = { e: (fx + 0.5) / 2, n: (fy + 0.5) / 2 }, fd = clearGrid.nearest(fc, clr + 2), dc = fd.d, sc = fd.side, ic = inField(fc);
+        fv = dc < clr - HC || !ic && dc > HC && sc <= 0 ? 2 : ic && sc >= 0 && dc > clr + HC && (!fpLim || dc > fpD - 0.15 + HC) ? 1 : 3;
+        nearC.set(fx, fy, fv);
+      }
+      if (fv < 3) return fv === 1;
+    }
     var nd = clearGrid.nearest(p, clr + 1);
     if (nd.d < clr) return false;
     if (fpLim && nd.d < fpD - 0.15 && fpLim.minDist(p, fpD + 1) < fpD + 0.5) return false;
     if (nd.side !== 0 && nd.d < clearGrid.cell) return nd.side > 0;   // side of the nearest segment decides
-    var key = Math.round(p.e * 2) + "," + Math.round(p.n * 2), v = inCache[key];   // far from the fence: cached test
-    if (v === undefined) v = inCache[key] = inField(p);
-    return v;
+    var kx = Math.round(p.e * 2), ky = Math.round(p.n * 2), v = inC.get(kx, ky);   // far from the fence: cached test
+    if (!v) inC.set(kx, ky, v = inField(p) ? 1 : 2);
+    return v === 1;
   }
   var trL = 0;   // step 4 (mounted): the tractor sits trL ahead of the machine point, so it must stay inside as well
-  function countOutside(pts, lim) {   // lim: more than that is not told apart (the count stops there)
-    var c = 0, i;
-    for (i = 0; i < pts.length; i++) if (!clearOk(pts[i])) { c++; if (c > lim) return c; }
+  function countOutside(pts, lim, c0) {   // lim: more than that is not told apart (the count stops there); c0: the points themselves are counted already
+    var c = c0 || 0, i;
+    if (c0 === undefined) for (i = 0; i < pts.length; i++) if (!clearOk(pts[i])) { c++; if (c > lim) return c; }
     if (trL > 0 && pts.length > 1) {   // tractor heading by the same backward integration as the final plan
       var n = pts.length, th = headOf(pts[n - 2], pts[n - 1]);
       for (i = n - 1; i >= 0; i--) {
@@ -1816,10 +1891,10 @@ function planFieldOnce(boundary, o) {
   // Turn in a strip too narrow for a forward turn: forward arc - reverse - forward (Dubins) into the next pass, all
   // of it inside the fence (step 4: with the tractor in front of the machine). A search over arc lengths, the shortest
   // one that fits wins; null when nothing fits. Used only where the normal turn leaves the field (see buildPlan).
-  var inMemo = new Map();
+  var inMemo = memoBox(5);
   function inFieldM(e, n) {   // inField on a 0.2 m raster (the search asks for the same spots many times)
-    var a = Math.round(e * 5), b = Math.round(n * 5), k = a * 1e6 + b, v = inMemo.get(k);
-    if (v === undefined) { v = inField({ e: a / 5, n: b / 5 }); inMemo.set(k, v); } return v;
+    var a = Math.round(e * 5), b = Math.round(n * 5), v = inMemo.get(a, b);
+    if (!v) inMemo.set(a, b, v = inField({ e: a / 5, n: b / 5 }) ? 1 : 2); return v === 1;
   }
   function shuttleTurn(A, aB, B, bB, Rt, full, any) {   // full: work the passes to their ends, turning deeper in the headland; any: the first one that fits will do
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), stp = 0.5, best = null;
@@ -1948,14 +2023,14 @@ function planFieldOnce(boundary, o) {
     var hw = far > 40 && !round ? 1.6 : 1.2;   // a long way: straight for the goal
     for (q = 2; q >= 1; q--) { var ge = b0.e + Math.sin(b0.h) * q, gn = b0.n + Math.cos(b0.h) * q; ge += Math.sin(bH) * La; gn += Math.cos(bH) * La; if (fits(ge, gn, bH)) goals.push({ e: ge, n: gn, h: bH, k: 0, c: q }); }
     for (i = 0; i < rb.length; i += 2) goals.push({ e: rb[i].e - Math.sin(rb[i].h) * La, n: rb[i].n - Math.cos(rb[i].h) * La, h: mod2pi(rb[i].h + Math.PI), k: i, c: i ? i * st * REV_K + 2 * SW_PEN : 0 });
-    var nodes = [], heap = [], seen = new Map(), best = null;
+    var nodes = [], heap = [], seen = new CellSet(), best = null;
     var push = function (id) { var k = heap.length; heap.push(id); while (k > 0) { var p = (k - 1) >> 1; if (nodes[heap[p]].f <= nodes[id].f) break; heap[k] = heap[p]; k = p; } heap[k] = id; };
     var pop = function () {
       var top = heap[0], x = heap.pop(), m = heap.length, k = 0; if (!m) return top;
       for (;;) { var c = 2 * k + 1; if (c >= m) break; if (c + 1 < m && nodes[heap[c + 1]].f < nodes[heap[c]].f) c++; if (nodes[heap[c]].f >= nodes[x].f) break; heap[k] = heap[c]; k = c; }
       heap[k] = x; return top;
     };
-    var add = function (e, n, h, dir, g, par, pts, bk) {   // bk: metres in reverse up to here without a stop
+    var add = function (e, n, h, dir, g, par, pts, bk) {   // bk: metres in reverse up to here without a stop; pts: points, or the steering of the move (see ptsOf)
       var hr = Math.max((geo ? geo(e, n) : Math.hypot(e - b0.e, n - b0.n)) - 6, Rt * Math.abs(angDiff(h, bH)), 0);
       nodes.push({ e: e, n: n, h: h, dir: dir, g: g, f: g + hw * hr, par: par, pts: pts, bk: bk || 0 }); push(nodes.length - 1);
     };
@@ -1965,25 +2040,29 @@ function planFieldOnce(boundary, o) {
     for (var pops = 0; heap.length && pops < maxPop; pops++) {
       var id = pop(), N = nodes[id]; if (best && (N.f >= best.sc || A.part && pops > best.at + 4000)) break;
       var key = ((Math.round(N.e / CELL) + 4096) * 8192 + Math.round(N.n / CELL) + 4096) * (2 * HB) + (Math.round(N.h / (2 * Math.PI) * HB) % HB) * 2 + (N.dir > 0 ? 1 : 0);
-      if (seen.has(key)) continue; seen.set(key, 1);
+      if (!seen.add(key)) continue;
       // forward straight into the next pass from here?
       if (Math.hypot(N.e - b0.e, N.n - b0.n) < 40) goals.forEach(function (G) {
         var gb = N.g + (N.dir < 0 ? SW_PEN : 0) + G.c; if (best && gb + Math.hypot(N.e - G.e, N.n - G.n) >= best.sc) return;
-        dubinsAll(N, N.h, G, G.h, Rt).forEach(function (sl) {
+        dubinsAll(N, N.h, G, G.h, Rt, best ? Math.min(45, best.sc - gb + 1e-6) : 45).forEach(function (sl) {
           var sc = gb + sl.len; if (best && sc >= best.sc || sl.len > 45 || arcRot(sl) > ROT_OK) return;
-          var d = dubinsPoints(N, N.h, sl, Rt, st), hd = N.h;
-          for (var z = 1; z < d.length; z++) { var hn = headOf(d[z - 1], d[z]); if (dist(d[z - 1], d[z]) > 0.05) hd = hn; if (dist(d[z], G) > 1.0 && !fits(d[z].e, d[z].n, hd)) return; d[z].h = hd; }
+          var hd = N.h, d = dubinsPoints(N, N.h, sl, Rt, st, function (P, z) {
+            if (!z) return true;
+            var a = P[z - 1], b = P[z], ge = b.e - G.e, gn = b.n - G.n, g2 = ge * ge + gn * gn; if (dist(a, b) > 0.05) hd = headOf(a, b); b.h = hd;
+            return !((g2 > 1.001 || g2 > 0.999 && dist(b, G) > 1.0) && !fits(b.e, b.n, hd));
+          });
+          if (!d) return;
           best = { sc: sc, id: id, d: d.slice(1), G: G, at: pops };
         });
       });
       for (var dir = 1; dir >= -1; dir -= 2) for (var sr = -1; sr <= 1; sr++) {
-        var e = N.e, n = N.n, h = N.h, ok = true, pp = [];
+        var e = N.e, n = N.n, h = N.h, ok = true;
         for (var u = 0; u < PL && ok; u++) {
           var dh = sr * dir * st / Rt, hm = h + dh / 2; e += Math.sin(hm) * dir * st; n += Math.cos(hm) * dir * st; h = mod2pi(h + dh);
-          ok = fits(e, n, h); pp.push(mp(e, n, h, dir < 0));
+          ok = fits(e, n, h);
         }
         if (!ok || Math.min(Math.hypot(e - a0.e, n - a0.n), Math.hypot(e - b0.e, n - b0.n)) > lim) continue;
-        add(e, n, h, dir, N.g + PL * st * (dir > 0 ? 1 : N.bk < REV_FREE ? REV_K : REV_LONG) + (dir !== N.dir ? SW_PEN : 0) + (sr ? 0.1 : 0), id, pp, dir < 0 ? N.bk + PL * st : 0);
+        add(e, n, h, dir, N.g + PL * st * (dir > 0 ? 1 : N.bk < REV_FREE ? REV_K : REV_LONG) + (dir !== N.dir ? SW_PEN : 0) + (sr ? 0.1 : 0), id, sr, dir < 0 ? N.bk + PL * st : 0);
       }
     }
     if (!best) return null;
@@ -2013,20 +2092,31 @@ function planFieldOnce(boundary, o) {
       }
       return out;
     }
-    var parts = [], all = []; for (i = best.id; i >= 0; i = nodes[i].par) parts.push(nodes[i].pts); parts.reverse().forEach(function (x) { all = all.concat(x); });
+    function ptsOf(N) {   // the points of a move, worked out again from the node before it
+      if (typeof N.pts !== "number") return N.pts;
+      var P = nodes[N.par], e = P.e, n = P.n, h = P.h, r = [];
+      for (var u = 0; u < PL; u++) { var dh = N.pts * N.dir * st / Rt, hm = h + dh / 2; e += Math.sin(hm) * N.dir * st; n += Math.cos(hm) * N.dir * st; h = mod2pi(h + dh); r.push(mp(e, n, h, N.dir < 0)); }
+      return r;
+    }
+    var parts = [], all = []; for (i = best.id; i >= 0; i = nodes[i].par) parts.push(ptsOf(nodes[i])); parts.reverse().forEach(function (x) { all = all.concat(x); });
     all = all.concat(best.d.map(function (p) { return mp(p.e, p.n, p.h, false); }));
     if (best.G.k) {   // joined the next pass inside it: back to just before its start, then work it from there
       for (i = best.G.k - 1; i >= 0; i--) all.push({ e: rb[i].e, n: rb[i].n, th: mod2pi(rb[i].h + Math.PI), rev: true });
       all.push({ e: b0.e + Math.sin(b0.h) * 0.6, n: b0.n + Math.cos(b0.h) * 0.6, th: bH, rev: true });
     }
     if (geo || far > 40) all = straighten(all);
+    // no way between these two ends can count less than this: all forward (without the fence), or with reversing (two changes
+    // of direction) at least the arc that turns the tractor round
+    var least = 1e9, rot0 = 1e9; for (q = 0; q < ra.length; q++) goals.forEach(function (G) { rot0 = Math.min(rot0, Math.abs(angDiff(G.h, ra[q].h))); });
+    goals.forEach(function (G) { if (!G.k) least = Math.min(least, G.c + dubinsLength({ e: a0.e + Math.sin(a0.h) * La, n: a0.n + Math.cos(a0.h) * La }, a0.h, G, G.h, Rt)); });
+    least = Math.min(least, 2 * SW_PEN + Rt * rot0) - 1;
     var len = 0, lp = a0; all.forEach(function (p) { len += dist(lp, p); lp = p; });
-    return { custom: true, shuttle: true, tight: lvl + 1, pts: all, len: len, sc: best.sc, cost: best.sc, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
+    return { custom: true, shuttle: true, tight: lvl + 1, pts: all, len: len, sc: best.sc, least: least, cost: best.sc, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
   }
   var tightC = {};
   function tightFor(A, aB, B, bB, Rt) {   // cached, so step 3 and step 4 drive the same one
     var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0].join("_"); if (!(k in tightC)) {
-      var t0 = tightTurn(A, aB, B, bB, Rt, 0, 16000), t1 = tightTurn(A, aB, B, bB, Rt, 1, 24000);
+      var t0 = tightTurn(A, aB, B, bB, Rt, 0, 16000), t1 = t0 && t0.sc <= t0.least + 25 ? null : tightTurn(A, aB, B, bB, Rt, 1, 24000);   // level 1 only where it could be 25 better
       tightC[k] = t0 && (!t1 || t0.sc <= t1.sc + 25) ? t0 : t1 || tightTurn(A, aB, B, bB, Rt, 2, 80000);
     }
     return tightC[k];
@@ -2239,7 +2329,9 @@ function planFieldOnce(boundary, o) {
           var s = sols[k], rot = arcRot(s), len = s.len + xa + xb;
           if (vi > 0) len -= 0.05 * (xa + xb);   // slight preference for turns on a common turn line
           var sc = len + (rot > ROT_OK && !loopOk ? 300 + (rot - Math.PI) * 30 : 0);
-          var out = countOutside(dubinsPoints(p0, ex.h, s, Rt, spacing), best ? Math.max(0, (best.sc - sc) / 20) : 1e9), ok = (loopOk || rot <= ROT_OK) && out === 0;   // counted only as far as it can still be the best one
+          var lim = best ? Math.max(0, (best.sc - sc) / 20) : 1e9, out = 0;
+          var dp = dubinsPoints(p0, ex.h, s, Rt, spacing, function (P, z) { return clearOk(P[z]) || ++out <= lim; }); if (dp) out = countOutside(dp, lim, out);
+          var ok = (loopOk || rot <= ROT_OK) && out === 0;   // counted only as far as it can still be the best one
           sc += out * 20;
           if (out) anyOut = true;
           if (!best || sc < best.sc) best = { sc: sc, len: len, rot: rot, out: out, clean: ok, sol: s, Rt: Rt, ex: ex, u: u, enO: enO, ub: ub, xa: xa, xb: xb, p0: p0 };
@@ -2269,7 +2361,7 @@ function planFieldOnce(boundary, o) {
   function lineTurn(A, aB, B, bB, Rt, D) {
     var ex = endPose(A, aB), enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), Pa = ex.p, Pb = enO.p;
     var M = { e: (Pa.e + Pb.e) / 2, n: (Pa.n + Pb.n) / 2 }, bi = -1, bd = 1e18, nf = fence.length, i;
-    for (i = 0; i < nf; i++) { var dd = dist(M, fence[i]); if (dd < bd) { bd = dd; bi = i; } }
+    bi = nearestIx(fence, M); bd = dist(M, fence[bi]);
     if (bd > headWidth + 4 * W + Rt) return null;   // not a boundary turn
     var F = fence[bi], fa = fence[(bi + 6) % nf], fb = fence[(bi - 6 + nf) % nf], dv = dirOf(fb, fa);
     var nIn = { e: -dv.n, n: dv.e };
@@ -2316,13 +2408,13 @@ function planFieldOnce(boundary, o) {
   }
   // ---------- no driving across the worked area ----------
   // crossLen: metres of a turn that run over the worked area (a plain turn stays in the headland)
-  var workMemo = {};
-  function workOkC(p) { var k = Math.round(p.e * 2) + "," + Math.round(p.n * 2), v = workMemo[k]; if (v === undefined) v = workMemo[k] = workOk(p); return v; }
+  var workMemo = memoBox(2);
+  function workOkC(p) { var x = Math.round(p.e * 2), y = Math.round(p.n * 2), v = workMemo.get(x, y); if (!v) workMemo.set(x, y, v = workOk(p) ? 1 : 2); return v === 1; }
   // only driving ACROSS the passes counts: along a pass (e.g. on the outermost one beside a side edge) is allowed
-  var passDir = {}, PD_CELL = 4;
-  passes.forEach(function (P) { for (var q = 1; q < P.pts.length; q++) { var a = P.pts[q - 1], b = P.pts[q]; passDir[Math.floor(b.e / PD_CELL) + "," + Math.floor(b.n / PD_CELL)] = headOf(a, b); } });
+  var passDir = new Map(), PD_CELL = 4, pdKey = function (p) { return Math.floor(p.e / PD_CELL) * 1e6 + Math.floor(p.n / PD_CELL); };
+  passes.forEach(function (P) { for (var q = 1; q < P.pts.length; q++) { var a = P.pts[q - 1], b = P.pts[q]; passDir.set(pdKey(b), headOf(a, b)); } });
   function acrossPasses(a, b) {
-    var h = passDir[Math.floor(a.e / PD_CELL) + "," + Math.floor(a.n / PD_CELL)]; if (h === undefined) return true;
+    var h = passDir.get(pdKey(a)); if (h === undefined) return true;
     var d = Math.abs(angDiff(headOf(a, b), h)); if (d > Math.PI / 2) d = Math.PI - d;
     return d > 15 * Math.PI / 180;
   }
@@ -2353,7 +2445,8 @@ function planFieldOnce(boundary, o) {
     return ringCS;
   }
   function pid(P) { if (P._id === undefined) P._id = passes.indexOf(P); return P._id; }
-  function ringNear(p) { var bi = 0, bd = 1e18; for (var q = 0; q < ring.length; q++) { var d = dist(p, ring[q]); if (d < bd) { bd = d; bi = q; } } return bi; }
+  var ringNearC = new Map();
+  function ringNear(p) { var k = p.e * 1e7 + p.n, c = ringNearC.get(k); if (!c || c.e !== p.e || c.n !== p.n) ringNearC.set(k, c = { e: p.e, n: p.n, i: nearestIx(ring, p) }); return c.i; }
   // free transit from a pose to a pose along the ring (no driving across worked ground): points + length + cross, or null
   function ringPath(p0, h0, p1, h1, Rt) {
     if (!ring) return null;
@@ -2528,6 +2621,11 @@ function planFieldOnce(boundary, o) {
   var doneBuf = new Uint8Array(np), ALONG_PEN = 20, ALONG_FREE = 15;   // a short run along the lanes is part of a normal turn
   function seqCost(seq, fb, lim) {   // lim: from there on the exact cost does not matter (every part is >= 0), the turns are only looked up
     var enterAtB = fb, sc = 0;
+    if (lim < 1e17) {   // the turns alone cost too much already: no need to look at the worked ground
+      for (var i0 = 0; i0 + 1 < seq.length; i0++) { var l0 = !enterAtB, c0 = costCache[(seq[i0] * 2 + (l0 ? 1 : 0)) * np + seq[i0 + 1]]; sc += c0 >= 0 ? c0 : turnCost(seq[i0], l0, seq[i0 + 1]); enterAtB = nearIxEnd(seq[i0], l0, seq[i0 + 1]); }
+      if (sc >= lim + 1e-3) return sc;
+      sc = 0; enterAtB = fb;
+    }
     doneBuf.fill(0); if (seq.length) doneBuf[seq[0]] = 1;
     for (var i = 0; i + 1 < seq.length; i++) {
       var leaveAtB = !enterAtB, ck = (seq[i] * 2 + (leaveAtB ? 1 : 0)) * np + seq[i + 1], tc = costCache[ck];
@@ -3003,7 +3101,7 @@ function planFieldOnce(boundary, o) {
       }
     };
     headD();
-    // short extra passes: whatever the machine path leaves bare in the work zone gets one short straight pass along the nearest pass
+    // what the machine path leaves bare
     (function () {
       var cs = 0.25, nx = Math.ceil((maxE - minE) / cs) + 2, ny = Math.ceil((maxN - minN) / cs) + 2, cov = new Uint8Array(nx * ny), hw = W / 2;
       for (var i = 0; i < nD; i++) {
@@ -3018,64 +3116,7 @@ function planFieldOnce(boundary, o) {
           }
         }
       }
-      var bare = {}, keys = [];
-      for (var jy = 0; jy < ny; jy++) for (var jx = 0; jx < nx; jx++) {
-        if (cov[jy * nx + jx]) continue;
-        var q = { e: minE + (jx + 0.5) * cs, n: minN + (jy + 0.5) * cs };
-        if (workOk(q)) { bare[jx + "," + jy] = q; keys.push(jx + "," + jy); }
-      }
-      var seenK = {}, clusters = [];
-      keys.forEach(function (k0) {
-        if (seenK[k0]) return;
-        var stack = [k0], cl = []; seenK[k0] = 1;
-        while (stack.length) {
-          var k1 = stack.pop(), xy = k1.split(","), cx = +xy[0], cy = +xy[1]; cl.push(bare[k1]);
-          for (var ddx = -1; ddx <= 1; ddx++) for (var ddy = -1; ddy <= 1; ddy++) {
-            var k2 = (cx + ddx) + "," + (cy + ddy);
-            if (bare[k2] && !seenK[k2]) { seenK[k2] = 1; stack.push(k2); }
-          }
-        }
-        if (cl.length >= 16) clusters.push(cl);   // only real gaps (>= 1 m2); small crumbs are left to the manual headland
-      });
-      res.extraPasses = 0;
-      clusters = [];   // no fix-up passes: the trip to a crumb is never worth it (the turns over it fill what they can)
-      clusters.forEach(function (cl) {
-        var cen = { e: 0, n: 0 }; cl.forEach(function (q) { cen.e += q.e / cl.length; cen.n += q.n / cl.length; });
-        var bd = 1e9, dir = null;   // direction of the nearest pass
-        passes.forEach(function (p) { for (var k = 0; k + 1 < p.pts.length; k += 2) { var d = dist(cen, p.pts[k]); if (d < bd) { bd = d; dir = dirOf(p.pts[k], p.pts[k + 1]); } } });
-        if (!dir) return;
-        var smin = 1e9, smax = -1e9, lmin = 1e9, lmax = -1e9;
-        cl.forEach(function (q) { var s1 = (q.e - cen.e) * dir.e + (q.n - cen.n) * dir.n, l1 = (q.e - cen.e) * dir.n - (q.n - cen.n) * dir.e; smin = Math.min(smin, s1); smax = Math.max(smax, s1); lmin = Math.min(lmin, l1); lmax = Math.max(lmax, l1); });
-        var lc = (lmin + lmax) / 2, base = { e: cen.e + dir.n * lc, n: cen.n - dir.e * lc }, s0 = smin - 1.0, s1x = smax + 1.0;
-        var A0 = { e: base.e + dir.e * s0, n: base.n + dir.n * s0 }, B0 = { e: base.e + dir.e * s1x, n: base.n + dir.n * s1x };
-        var lastP = dense[dense.length - 1], lastH = hd[hd.length - 1], best = null;
-        [[A0, B0, headOf(A0, B0)], [B0, A0, headOf(B0, A0)]].forEach(function (o2) {
-          var du = dirOf(o2[0], o2[1]);
-          [3 * Rm, 2 * Rm, Rm, 0.5 * Rm, 0].some(function (run) {   // straight run-in along the pass, so the entry is in line with it (not across)
-            var Ar = { e: o2[0].e - du.e * run, n: o2[0].n - du.n * run }, okRun = true;
-            for (var rr = 0; rr <= run && okRun; rr += 1) okRun = clearOk({ e: o2[0].e - du.e * rr, n: o2[0].n - du.n * rr });
-            if (!okRun) return false;
-            var sc2 = dubinsAll(lastP, lastH, Ar, o2[2], Rm).filter(function (s) { return s.type < 4 && s.len < 400 && countOutside(dubinsPoints(lastP, lastH, s, Rm, 1.0)) === 0; })[0];   // plain arc-line-arc only, no loops
-            var pts2 = sc2 ? dubinsPoints(lastP, lastH, sc2, Rm, 0.25) : null, cx2 = pts2 ? crossLen(pts2) : 1e9, cost2 = sc2 ? sc2.len + 20 * cx2 : 1e18;
-            if (cx2 > CROSS_MAX) {   // straight across worked ground: go round along the headland instead
-              var rp = ringPath(lastP, lastH, Ar, o2[2], Rm);
-              if (rp && rp.out === 0 && rp.len + 20 * rp.cross < cost2) { pts2 = rp.pts; cost2 = rp.len + 20 * rp.cross; }
-            }
-            if (!pts2) return false;
-            if (!best || cost2 + run < best.cost + best.run) best = { pts: pts2, cost: cost2, from: o2[0], to: o2[1], h: o2[2], Ar: Ar, run: run };
-            return true;
-          });
-        });
-        if (!best) return;
-        // worth the trip only for a real gap: up to 20 m of driving per m2 left bare (a crumb is not worth a crossing)
-        if (best.cost + best.run > 20 * cl.length * 0.0625) return;
-        resample(best.pts, 0.25, false).forEach(function (q) { dense.push({ e: q.e, n: q.n, work: false, step: steps.length }); });
-        if (best.run > 0) { var nr = Math.ceil(best.run / 0.25); for (var kr = 1; kr < nr; kr++) dense.push({ e: best.Ar.e + (best.from.e - best.Ar.e) * kr / nr, n: best.Ar.n + (best.from.n - best.Ar.n) * kr / nr, work: false, step: steps.length }); }
-        var ln = dist(best.from, best.to), nn2 = Math.max(1, Math.ceil(ln / 0.25));
-        for (var k = 0; k <= nn2; k++) dense.push({ e: best.from.e + (best.to.e - best.from.e) * k / nn2, n: best.from.n + (best.to.n - best.from.n) * k / nn2, work: true, step: steps.length });
-        res.extraPasses++;
-      });
-      if (res.extraPasses) { nD = dense.length; hd = new Array(nD); headD(); }
+      res.extraPasses = 0;   // no fix-up passes: the trip to a crumb is never worth it (the turns over it fill what they can)
       // the strip right along the fence (closer than the work area) that no pass reached (e.g. the corner of a notch the
       // fence pass has to round): a turn driving over it anyway switches the implement on there
       // ... and so is any bare spot of the work area a turn or transit drives over anyway (no extra trips to patch)
@@ -3836,8 +3877,14 @@ if (typeof document !== "undefined") (function () {
   function trackBlocks() {
     // only the first lap line of each field end: AgOpenGPS moves a curve track by the tool width itself (the further
     // laps), and after the recorded path it switches to the nearest track named uvratina1, uvratina2, ...
+    // AgOpenGPS takes a track as the edge between two passes and drives half a width beside it: the track is the lap line
+    // moved out by half a width (to the fence), so its first pass inside lies exactly on that lap line
+    var hw = res.o.W / 2, fg = new SegGrid(segsOf(res.fence, true), 5), off = function (l) {
+      var c = [1, -1].map(function (sd) { var q = offsetOpen(resample(l, 0.5, false), sd * hw, 0.5), v = 0; q.forEach(function (p) { v += fg.minDist(p, 50); }); return { q: q, v: q.length > 5 ? v / q.length : 1e9 }; });
+      return c[0].v <= c[1].v ? c[0].q : c[1].q;
+    };
     return (res.headLines || []).filter(function (l) { return !l.lap; }).map(function (l, i) {
-      var pts = resample(l, 1.0, false); if (pts.length < 3) return "";
+      var pts = resample(off(l), 1.0, false); if (pts.length < 3) return "";
       var hs = pts.map(function (p, k) { return headOf(pts[Math.max(0, k - 1)], pts[Math.min(pts.length - 1, k + 1)]); });
       var a = pts[0], b = pts[pts.length - 1], hAB = headOf(a, b);
       return ["uvratina" + (i + 1), hAB.toFixed(5), a.e.toFixed(3) + "," + a.n.toFixed(3), b.e.toFixed(3) + "," + b.n.toFixed(3), "0", "4", "True", String(pts.length)]
