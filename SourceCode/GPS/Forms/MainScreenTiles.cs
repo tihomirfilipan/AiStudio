@@ -55,8 +55,10 @@ namespace AgOpenGPS
                 foreach (Control c in p.Controls) MakeTile(c);
                 p.ControlAdded += (s, e) => MakeTile(e.Control);
                 // only the buttons are there, the map shows between them
-                p.Layout += (s, e) => CutToChildren(p);
-                CutToChildren(p);
+                bool card = p != panelBottom;
+                if (card) p.BackColor = TopBarBack;
+                p.Layout += (s, e) => CutToChildren(p, card);
+                CutToChildren(p, card);
             }
             foreach (FlowLayoutPanel bar in new[] { panelRight, panelBottom })
             {
@@ -64,7 +66,7 @@ namespace AgOpenGPS
                 bar.WrapContents = false;
                 bar.Padding = Padding.Empty;
             }
-            lblNumCu.BackColor = MapTile;
+            lblNumCu.BackColor = TopBarBack;
 
             foreach (Control card in new Control[] { panelLeft, panelSim, panelDrag, panelNavigation })
             {
@@ -284,16 +286,23 @@ namespace AgOpenGPS
             using (GraphicsPath path = RoundedPath(0, 0, c.Width, c.Height, radius)) SetRegion(c, new Region(path));
         }
 
-        /// <summary>The panel exists only where its visible controls are.</summary>
-        private static void CutToChildren(Control panel)
+        /// <summary>The panel exists only where its visible controls are, or (card) as one rounded plate behind them.</summary>
+        private static void CutToChildren(Control panel, bool card)
         {
             if (!panel.Visible) return;
             var region = new Region();
             region.MakeEmpty();
+            Rectangle all = Rectangle.Empty;
             foreach (Control c in panel.Controls)
             {
                 if (!c.Visible || c.Width < 8 || c.Height < 8) continue;
                 using (GraphicsPath path = RoundedPath(c.Left, c.Top, c.Width, c.Height, TileRadius(c))) region.Union(path);
+                all = all.IsEmpty ? c.Bounds : Rectangle.Union(all, c.Bounds);
+            }
+            if (card && !all.IsEmpty)
+            {
+                all.Inflate(3, 3);
+                using (GraphicsPath path = RoundedPath(all.X, all.Y, all.Width, all.Height, 14)) region.Union(path);
             }
             SetRegion(panel, region);
         }

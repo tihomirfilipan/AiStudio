@@ -25,6 +25,7 @@ jobs:
         Invoke-WebRequest $u -OutFile mesa.7z
         7z x mesa.7z -omesa | Out-Null
         Copy-Item mesa/x64/*.dll out/
+        Copy-Item out/AgOpenGPS.exe.config out/uicheck.exe.config -Force
     - name: Run
       shell: powershell
       run: |
