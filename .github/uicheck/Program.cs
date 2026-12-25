@@ -35,6 +35,13 @@ static class UiCheck
         }
     }
 
+    static void Later(string name)
+    {
+        var t = new Timer { Interval = 2000 };
+        t.Tick += (s, e) => { t.Dispose(); Shot(name); };
+        t.Start();
+    }
+
     [STAThread]
     static void Main()
     {
@@ -78,7 +85,7 @@ static class UiCheck
             case 1: Shot("1_nofield"); break;
             case 2:
                 f.currentFieldDirectory = "Test";
-                Set("displayFieldName", "Test");
+                Directory.CreateDirectory(Path.Combine(RegistrySettings.fieldsDirectory, "Test"));
                 f.JobNew();
                 double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing;
                 var b = new CBoundaryList();
@@ -95,8 +102,8 @@ static class UiCheck
                 break;
             case 3: Click("btnSectionMasterAuto"); Click("btnAutoSteer"); Click("btnAutoYouTurn"); break;
             case 4: Shot("2_field"); Click("btnLeftMenu"); break;
-            case 5: Shot("3_leftmenu"); Click("btnLeftMenu"); f.Size = new Size(1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); Click("btnTrack"); break;
-            case 6: ((Control)Get("flp1")).Visible = true; Shot("4_small"); f.isPanelBottomHidden = true; Call("PanelsAndOGLSize"); break;
+            case 5: Shot("3_leftmenu"); Click("btnLeftMenu"); f.Size = new Size(1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); Click("btnTrack"); Later("4_small"); break;
+            case 6: f.isPanelBottomHidden = true; Call("PanelsAndOGLSize"); break;
             case 7: Shot("5_hidden"); break;
             default: Environment.Exit(0); break;
         }
