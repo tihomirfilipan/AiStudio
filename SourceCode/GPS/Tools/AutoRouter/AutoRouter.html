@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v179</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v180</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -491,9 +491,12 @@ function planField(boundary, o) {
 }
 function planParts(parts, base, o) {
   var len = function (x) { var l = 0; for (var i = 1; i < x.plan4.length; i++) l += dist(x.plan4[i - 1], x.plan4[i]); return l; };
-  var with_ = function (w) { var q = {}; for (var k in o) q[k] = o[k]; q.split = false; q.wedge = w; return q; };
-  var R0 = [], i, La = o.behind > 0.05 ? o.behind : 0;
+  var with_ = function (w) { var q = {}; for (var k in o) q[k] = o[k]; q.split = false; q.wedge = w; q.isPart = true; q.vehicle = door; return q; };
+  var R0 = [], i, door, La = o.behind > 0.05 ? o.behind : 0;
   for (i = 0; i < parts.length; i++) {
+    // a part with one cut (a leg) starts at that cut: there the tractor comes in
+    var sh = parts[i].filter(function (p) { return parts.some(function (z, k) { return k !== i && z.indexOf(p) >= 0; }); });
+    door = sh.length === 2 && !o.startMid ? { e: (sh[0].e + sh[1].e) / 2, n: (sh[0].n + sh[1].n) / 2 } : null;
     var a = planPart(parts[i], with_(o.wedge));
     if (o.wedge === true && !a.error && !a.wedge) {
       var f = planPart(parts[i], with_("force"));
@@ -1982,12 +1985,39 @@ function planFieldOnce(boundary, o) {
       }
     }
     if (!best) return null;
+    // a long way comes out of the search as many short bends: every stretch forward becomes a few straight lines and arcs
+    // (the cheapest chain of Dubins paths over its own points: length + 4 m for each piece + 6 m for each radian turned)
+    function straighten(P) {
+      var out = [], k = 0;
+      while (k < P.length) {
+        var z = k; while (z + 1 < P.length && !!P[z + 1].rev === !!P[k].rev) z++;
+        var run = P.slice(k, z + 1); k = z + 1;
+        if (run[0].rev || openLength(run) < 15) { out = out.concat(run); continue; }
+        var ax = run.map(function (p) { return { e: p.e + Math.sin(p.th) * La, n: p.n + Math.cos(p.th) * La, h: p.th }; }), N = [], acc = 0;
+        ax.forEach(function (p, q) { if (q) acc += dist(ax[q - 1], p); if (!q || q === ax.length - 1 || acc >= 3) { N.push(q); acc = 0; } });
+        var C = N.map(function (x, q) { return { c: q ? 1e18 : 0 }; }), oldL = function (a, b) { var l = 0; for (var q = a + 1; q <= b; q++) l += dist(ax[q - 1], ax[q]); return l; };
+        for (var b = 1; b < N.length; b++) for (var a = 0; a < b; a++) {
+          if (C[a].c >= 1e18) continue; var A1 = ax[N[a]], B1 = ax[N[b]]; if (C[a].c + dist(A1, B1) + 4 >= C[b].c) continue;
+          if (a === b - 1) { var cs = C[a].c + oldL(N[a], N[b]) + 12; if (cs < C[b].c) C[b] = { c: cs, a: a, pts: ax.slice(N[a] + 1, N[b] + 1) }; }
+          dubinsAll(A1, A1.h, B1, B1.h, Rt).forEach(function (sl) {
+            var rot = arcRot(sl), sc = C[a].c + sl.len + 4 + 6 * rot; if (sc >= C[b].c || rot > ROT_OK) return;
+            var d = dubinsPoints(A1, A1.h, sl, Rt, st), hd = A1.h, v; for (v = 1; v < d.length; v++) { if (dist(d[v - 1], d[v]) > 0.05) hd = headOf(d[v - 1], d[v]); d[v].h = hd; }
+            for (v = 1; v < d.length; v++) if (dist(d[v], B1) > 1 && dist(d[v], A1) > 1 && !fits(d[v].e, d[v].n, d[v].h)) return;
+            d[d.length - 1].h = B1.h; C[b] = { c: sc, a: a, pts: d.slice(1) };
+          });
+        }
+        var seg = [], w = N.length - 1; while (w > 0) { seg.unshift(C[w].pts); w = C[w].a; }
+        out.push(run[0]); seg.forEach(function (x) { x.forEach(function (p) { out.push(mp(p.e, p.n, p.h, false)); }); });
+      }
+      return out;
+    }
     var parts = [], all = []; for (i = best.id; i >= 0; i = nodes[i].par) parts.push(nodes[i].pts); parts.reverse().forEach(function (x) { all = all.concat(x); });
     all = all.concat(best.d.map(function (p) { return mp(p.e, p.n, p.h, false); }));
     if (best.G.k) {   // joined the next pass inside it: back to just before its start, then work it from there
       for (i = best.G.k - 1; i >= 0; i--) all.push({ e: rb[i].e, n: rb[i].n, th: mod2pi(rb[i].h + Math.PI), rev: true });
       all.push({ e: b0.e + Math.sin(b0.h) * 0.6, n: b0.n + Math.cos(b0.h) * 0.6, th: bH, rev: true });
     }
+    if (geo || far > 40) all = straighten(all);
     var len = 0, lp = a0; all.forEach(function (p) { len += dist(lp, p); lp = p; });
     return { custom: true, shuttle: true, tight: lvl + 1, pts: all, len: len, sc: best.sc, cost: best.sc, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
   }
@@ -2488,7 +2518,7 @@ function planFieldOnce(boundary, o) {
   // is none, with one of the middle passes
   var anyMid = null, END_PEN = 5000;
   function startPen(i, fb) {
-    if (!o.startMid) return midEnd(i, fb) ? 400 : 0;
+    if (!o.startMid) return midEnd(i, fb) ? o.isPart ? END_PEN : 400 : 0;   // part of a field: the way in from the part before would end in a loop in its middle
     if (anyMid === null) { anyMid = false; for (var k = 0; k < np && !anyMid; k++) anyMid = midEnd(k, false) || midEnd(k, true); }
     if (anyMid) return midEnd(i, fb) ? 0 : 5000;
     return 1000 * Math.max(0, Math.floor(Math.abs(i - (np - 1) / 2) - np / 8));   // about the middle quarter of the passes
