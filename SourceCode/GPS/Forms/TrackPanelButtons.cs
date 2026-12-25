@@ -66,6 +66,7 @@ namespace AgOpenGPS
             return new List<Tuple<Control, string>>
             {
                 Tuple.Create<Control, string>(btnAutoPlan, T("Auto field plan", "Automatski plan parcele")),
+                Tuple.Create<Control, string>(btnAutoRouter, T("AutoRouter - plan of the whole field", "AutoRouter - plan cijelog polja")),
                 Tuple.Create<Control, string>(btnSnapToPivot, T("Snap to pivot - move the line to the vehicle", "Privuci liniju na traktor")),
                 Tuple.Create<Control, string>(btnAdjLeft, T("Move the line left", "Pomakni liniju lijevo")),
                 Tuple.Create<Control, string>(btnAdjRight, T("Move the line right", "Pomakni liniju desno")),

@@ -48,12 +48,14 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v180</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v181</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
  <button data-step="4">4 Optimizacija</button>
  <span style="flex:1"></span>
+ <span id="hostName" class="nm" hidden></span>
+ <button id="btnHost" class="on" hidden title="putanja i uvratine idu ravno u otvoreno polje">Spremi u AgOpen</button>
  <button id="btnLoad">Učitaj Boundary.txt / CSV</button>
  <input type="file" id="file" style="display:none">
 </header>
@@ -3824,10 +3826,11 @@ if (typeof document !== "undefined") (function () {
   // AgOpenGPS RecPath.txt (as its own auto field plan writes it): tractor pivot axle easting, northing, heading (rad),
   // speed (km/h: work 10, turn 6, reverse -4) and the section master Auto button state (True = work: AgOpenGPS then
   // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early)
-  $("exRec").onclick = function () {
-    if (!res) return; var plan = exportPlan(4);
-    dl("RecPath.txt", "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n");
-  };
+  function recText() {
+    var plan = exportPlan(4);
+    return "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n";
+  }
+  $("exRec").onclick = function () { if (res) dl("RecPath.txt", recText()); };
   // headland lines as AgOpenGPS curve tracks (TrackLines.txt, mode 4 = Curve), driven by hand on guidance. In a chosen
   // folder the tracks already there are kept (earlier headland tracks uvratinaN are replaced)
   function trackBlocks() {
@@ -3861,6 +3864,29 @@ if (typeof document !== "undefined") (function () {
   };
   $("exCsv").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.csv", "easting,northing,heading_deg,work\n" + plan.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + (p.h * 180 / Math.PI).toFixed(1) + "," + (wk(p, plan.st) ? 1 : 0); }).join("\n")); };
   $("exJson").onclick = function () { if (!res) return; var plan = exportPlan(); dl("plan.json", JSON.stringify({ order: res.order.map(function (i) { return i + 1; }), orderName: res.orderName, plan: plan.map(function (p) { return { e: +p.e.toFixed(3), n: +p.n.toFixed(3), h: +p.h.toFixed(3), work: wk(p, plan.st) }; }) })); };
+  // opened inside AgOpenGPS (WebView2): the program sends the open field and the implement, the plan goes straight back
+  var host = window.chrome && window.chrome.webview;
+  if (host) {
+    fieldLoaded = true;
+    ["exDir", "csv", "exRec", "cfgDir"].forEach(function (id) { $(id).closest("fieldset").hidden = true; });
+    $("btnLoad").hidden = true; $("hostName").hidden = false; $("btnHost").hidden = false;
+    host.addEventListener("message", function (ev) {
+      var m = ev.data; if (!m || m.type !== "field") return;
+      // a value of the program is taken over when it changed there: what was typed here stays otherwise
+      var last = {}, set = {}, any = false; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
+      for (var k in m.values) if (last[k] !== m.values[k]) { set[k] = m.values[k]; any = true; }
+      if (any) { cfgSet(set); cfgSave(); try { localStorage.setItem("autorouterHost", JSON.stringify(m.values)); } catch (e) {} }
+      $("hostName").textContent = m.name + (m.note ? " \u2013 " + m.note : "");
+      $("csv").value = m.boundary; $("btnParse").click();
+    });
+    $("btnHost").onclick = function () {
+      if (!res || res.error || !res.plan4) { alert("Prvo izra\u010dunaj plan."); return; }
+      if ($("btnPlan").style.background) { alert("Opcije su promijenjene, prvo ponovno izra\u010dunaj plan."); return; }
+      var t = trackBlocks();
+      host.postMessage({ type: "save", recPath: recText(), tracks: t ? "$TrackLines\r\n" + t : "" });
+    };
+    host.postMessage({ type: "ready" });
+  }
   // the example field only when no field folder is remembered (else it would cover the field loaded from the folder)
   setTimeout(function () {
     var demo = function () { if (!fieldLoaded) $("btnDemo").click(); };

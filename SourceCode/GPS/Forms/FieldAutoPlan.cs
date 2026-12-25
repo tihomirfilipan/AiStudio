@@ -46,6 +46,7 @@ namespace AgOpenGPS
             toolStripBtnFieldTools.DropDownItems.Insert(idx + 1, autoPlanStripMenu);
 
             AddAutoPlanBottomButton();
+            AddAutoRouter(idx + 2);
             AddPlanCardMenu();
         }
 
@@ -174,7 +175,7 @@ namespace AgOpenGPS
         }
 
         /// <summary>Icon: field with passes and a U-turn at the edge.</summary>
-        private static Bitmap AutoPlanIcon(int size)
+        private static Bitmap AutoPlanIcon(int size, string letter = "A")
         {
             var bmp = new Bitmap(size, size);
             using (Graphics g = Graphics.FromImage(bmp))
@@ -194,9 +195,22 @@ namespace AgOpenGPS
                 using (var b = new SolidBrush(Color.FromArgb(21, 101, 192))) g.FillEllipse(b, 26 * s, 26 * s, 20 * s, 20 * s);
                 using (var f = new Font("Tahoma", 9f * s, FontStyle.Bold))
                 using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    g.DrawString("A", f, Brushes.White, new RectangleF(26 * s, 26 * s, 20 * s, 20 * s), fmt);
+                    g.DrawString(letter, f, Brushes.White, new RectangleF(26 * s, 26 * s, 20 * s, 20 * s), fmt);
             }
             return bmp;
+        }
+
+        /// <summary>Distance of the machine behind the rear axle, from the hitch settings of the tool.</summary>
+        private double MachineBehindAxle()
+        {
+            double behind = 0;
+            if (tool.isToolRearFixed || tool.isToolTrailing || tool.isToolTBT)
+            {
+                behind = -tool.hitchLength;
+                if (tool.isToolTrailing) behind -= tool.trailingHitchLength;
+                if (tool.isToolTBT && tool.isToolTrailing) behind -= tool.tankTrailingHitchLength;
+            }
+            return Math.Max(0.0, behind);
         }
 
         private bool IsPlanCardShown => Properties.Settings.Default.setDisplay_planCard;
@@ -259,16 +273,9 @@ namespace AgOpenGPS
             FieldPlanResult plan;
             bool addTrack, guidanceMode;
             // the machine behind the tractor (from the hitch settings of the tool) and the wheelbase of the vehicle
-            double machineBehind = 0;
-            if (tool.isToolRearFixed || tool.isToolTrailing || tool.isToolTBT)
-            {
-                machineBehind = -tool.hitchLength;
-                if (tool.isToolTrailing) machineBehind -= tool.trailingHitchLength;
-                if (tool.isToolTBT && tool.isToolTrailing) machineBehind -= tool.tankTrailingHitchLength;
-            }
             using (var form = new Forms.Field.FormAutoPlanOptions(tool.width, tool.overlap, yt.youTurnRadius,
                 fence, new V2(start.E, start.N), start.Heading, refEdge,
-                Math.Max(0.0, machineBehind), Properties.VehicleSettings.Default.setVehicle_wheelbase,
+                MachineBehindAxle(), Properties.VehicleSettings.Default.setVehicle_wheelbase,
                 () => recPath.recList.Count > 0,
                 () =>
                 {
