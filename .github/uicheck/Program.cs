@@ -52,6 +52,7 @@ static class UiCheck
             RegistrySettings.Load();
             VehicleSettings.Default.Save("DefaultVehicle");
             RegistrySettings.Save(RegKeys.vehicleProfileName, "DefaultVehicle");
+            ToolSettings.Default.setVehicle_numSections = 9;
             ToolSettings.Default.Save("DefaultTool");
             RegistrySettings.Save(RegKeys.toolProfileName, "DefaultTool");
             RegistrySettings.Save(RegKeys.language, "hr");

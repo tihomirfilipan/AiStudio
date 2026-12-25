@@ -199,7 +199,7 @@ namespace AgOpenGPS
 
             int top = 140;
 
-            int buttonMaxWidth = 360, buttonHeight = 35;
+            int buttonMaxWidth = IsMapLayout ? 130 : 360, buttonHeight = 35;
 
             if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
             {
@@ -234,6 +234,7 @@ namespace AgOpenGPS
                     Button btn = this.Controls.Find("btnSection" + i.ToString() + "Man", true).First() as Button;
                     btn.Size = size;
                     btn.Top = top;
+                    StyleSectionButton(btn);
                     if (i == 1)
                     {
                         btnSection1Man.Left = (oglCenter) - (tool.numOfSections * btnSection1Man.Size.Width) / 2;
@@ -290,7 +291,7 @@ namespace AgOpenGPS
 
             int top = 130;
 
-            int buttonMaxWidth = 400, buttonHeight = 30;
+            int buttonMaxWidth = IsMapLayout ? 150 : 400, buttonHeight = 30;
 
 
             if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
@@ -323,6 +324,7 @@ namespace AgOpenGPS
                 btn.Visible = tool.zones > (i - 1);
                 btn.Top = top;
                 btn.Size = size;
+                StyleSectionButton(btn);
                 if (isJobStarted)
                 {
                     btn.BackColor = SectionOffColor;

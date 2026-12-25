@@ -57,7 +57,14 @@ namespace AgOpenGPS
                 // only the buttons are there, the map shows between them
                 bool card = p != panelBottom;
                 if (card) p.BackColor = TopBarBack;
-                p.Layout += (s, e) => CutToChildren(p, card);
+                // (the layout event comes before the buttons are moved, so the cut is done after it)
+                bool waiting = false;
+                p.Layout += (s, e) =>
+                {
+                    if (waiting || !IsHandleCreated) return;
+                    waiting = true;
+                    BeginInvoke(new Action(() => { waiting = false; if (!p.IsDisposed) CutToChildren(p, card); }));
+                };
                 CutToChildren(p, card);
             }
             foreach (FlowLayoutPanel bar in new[] { panelRight, panelBottom })
@@ -67,6 +74,9 @@ namespace AgOpenGPS
                 bar.Padding = Padding.Empty;
             }
             lblNumCu.BackColor = TopBarBack;
+            cboxpRowWidth.FlatStyle = FlatStyle.Flat;
+            cboxpRowWidth.BackColor = MapTile;
+            cboxpRowWidth.ForeColor = ModernTheme.Text;
 
             foreach (Control card in new Control[] { panelLeft, panelSim, panelDrag, panelNavigation })
             {
@@ -159,8 +169,10 @@ namespace AgOpenGPS
             if (BackColor != TopBarBack) BackColor = TopBarBack;
             if (lblCurrentField.ForeColor != TopBarFieldText) lblCurrentField.ForeColor = TopBarFieldText;
             if (lblNumCu.ForeColor != ModernTheme.Text) lblNumCu.ForeColor = ModernTheme.Text;
-            foreach (Control c in new Control[] { btnLeftMenu, btnFlag, btnChangeMappingColor, btnAutoSteerConfig })
+            foreach (Control c in new Control[] { btnLeftMenu, btnFlag, btnChangeMappingColor })
                 if (c.ForeColor != ModernTheme.Text) c.ForeColor = ModernTheme.Text;
+            // this text stands on a light picture
+            if (btnAutoSteerConfig.ForeColor != TopBarBack) btnAutoSteerConfig.ForeColor = TopBarBack;
             if (btnSimTime != null)
                 foreach (Button b in btnSimTime)
                     if (b.ForeColor != ModernTheme.Text) b.ForeColor = ModernTheme.Text;
@@ -241,6 +253,8 @@ namespace AgOpenGPS
                 int free = panelRight.Height - (lblNumCu.Visible ? lblNumCu.Height + gap : 0);
                 int h = Math.Max(36, Math.Min(84, free / right.Count - gap));
                 foreach (Control c in right) c.Size = new Size(72, h);
+                panelRight.PerformLayout();
+                CutToChildren(panelRight, true);
             }
 
             if (!panelBottom.Visible) return;
@@ -259,7 +273,20 @@ namespace AgOpenGPS
             foreach (Control c in bottom) c.Size = new Size(w, 58);
             int total = bottom.Count * (w + gap) + others;
             panelBottom.Bounds = new Rectangle((Width - total) / 2, Height - 66, total, 64);
+            panelBottom.PerformLayout();
+            CutToChildren(panelBottom, false);
         }
+
+        /// <summary>Dark lines between the section buttons, which make one strip.</summary>
+        private static void StyleSectionButton(Button b)
+        {
+            if (!IsMapLayout) return;
+            b.FlatAppearance.BorderSize = 2;
+            b.FlatAppearance.BorderColor = TopBarBack;
+            b.Font = SectionFont;
+        }
+
+        private static readonly Font SectionFont = new Font("Segoe UI", 12F, FontStyle.Bold);
 
         private static GraphicsPath RoundedPath(float x, float y, float w, float h, float r)
         {
