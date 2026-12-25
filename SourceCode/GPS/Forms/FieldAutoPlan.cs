@@ -572,6 +572,39 @@ namespace AgOpenGPS
             return true;
         }
 
+        // Is a point of the ground on the screen, at least 'margin' metres from its edges (twice that from the upper one,
+        // where the light bar is)?
+        private bool IsOnScreen(double e, double n, double margin)
+        {
+            // the planes of the view: right, left, bottom, top
+            for (int k = 0; k < 4; k++)
+            {
+                int p = k == 0 ? 0 : k == 1 ? 4 : k == 2 ? 16 : 20;
+                double length = Math.Sqrt(frustum[p] * frustum[p] + frustum[p + 1] * frustum[p + 1] + frustum[p + 2] * frustum[p + 2]);
+                if (length < 1e-12) return true;      // no view yet
+                double inside = (frustum[p] * e + frustum[p + 1] * n + frustum[p + 3]) / length;
+                if (inside < (p == 20 ? 2 * margin : margin)) return false;
+            }
+            return true;
+        }
+
+        // The point of a pass that is on the screen, nearest to the wanted place of its number
+        private bool NearestPointOnScreen(int from, int to, double margin, ref double e, ref double n)
+        {
+            var list = recPath.recList;
+            double best = double.MaxValue;
+            int bestK = -1;
+            for (int k = Math.Max(0, from); k <= Math.Min(list.Count - 1, to); k++)
+            {
+                double de = list[k].easting - e, dn = list[k].northing - n, d = de * de + dn * dn;
+                if (d < best && IsOnScreen(list[k].easting, list[k].northing, margin)) { best = d; bestK = k; }
+            }
+            if (bestK < 0) return false;
+            e = list[bestK].easting;
+            n = list[bestK].northing;
+            return true;
+        }
+
         private void DrawRecPathPassNumbers()
         {
             if (!UpdateRecPathLabels()) return;
@@ -592,9 +625,11 @@ namespace AgOpenGPS
             // the current pass is labelled a bit ahead of the vehicle (on the pass), the others at
             // the start of their pass
             int ahead = Math.Max(0, Math.Min(recPath.recList.Count - 1, idx));
-            int aheadIdx = ahead;
-            double ahead30 = recPathCumLength[ahead] + 30.0;
-            while (aheadIdx < recPath.recList.Count - 1 && recPathCumLength[aheadIdx] < ahead30) aheadIdx++;
+            // 30 m ahead of the vehicle, nearer when the view is zoomed in and that place is off the screen
+            double margin = minSep * 0.6, rowAhead = 30.0;
+            CRecPathPt at = recPath.recList[ahead];
+            while (rowAhead > 4.0 && !IsOnScreen(at.easting + Math.Sin(at.heading) * rowAhead, at.northing + Math.Cos(at.heading) * rowAhead, margin))
+                rowAhead -= 2.0;
 
             var shown = new List<RunLabel>(recPathLabels.Count);
             foreach (int i in order)
@@ -602,7 +637,7 @@ namespace AgOpenGPS
                 RunLabel label = recPathLabels[i];
                 // every pass ahead gets its number at the same distance ahead of the vehicle, so
                 // the numbers form one line across the screen ahead of the tractor
-                if (recPath.isDrivingRecordedPath && RowPoint(label.StartIndex, label.EndIndex, idx, 30.0, out double rowE, out double rowN))
+                if (recPath.isDrivingRecordedPath && RowPoint(label.StartIndex, label.EndIndex, idx, rowAhead, out double rowE, out double rowN))
                 {
                     label.E = rowE;
                     label.N = rowN;
@@ -612,6 +647,16 @@ namespace AgOpenGPS
                     int st = Math.Min(label.StartIndex + 2, recPath.recList.Count - 1);
                     label.E = recPath.recList[st].easting;
                     label.N = recPath.recList[st].northing;
+                }
+                // still off the screen: the number moves along the pass to the part that can be seen
+                if (!IsOnScreen(label.E, label.N, margin))
+                {
+                    double seenE = label.E, seenN = label.N;
+                    if (NearestPointOnScreen(label.StartIndex, label.EndIndex, margin, ref seenE, ref seenN))
+                    {
+                        label.E = seenE;
+                        label.N = seenN;
+                    }
                 }
                 bool free = true;
                 foreach (RunLabel o in shown)
