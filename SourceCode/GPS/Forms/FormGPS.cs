@@ -530,31 +530,8 @@ namespace AgOpenGPS
             oglZoom.Left = 100;
             oglZoom.Top = 100;
 
-            if (RegistrySettings.vehicleProfileName != "" && Properties.Settings.Default.setDisplay_isAutoStartAgIO)
-            {
-                //Start AgIO process
-                Process[] processName = Process.GetProcessesByName("AgIO");
-                if (processName.Length == 0)
-                {
-                    //Start application here
-                    string strPath = Path.Combine(Application.StartupPath, "AgIO.exe");
-                    try
-                    {
-                        ProcessStartInfo processInfo = new ProcessStartInfo
-                        {
-                            FileName = strPath,
-                            WorkingDirectory = Path.GetDirectoryName(strPath)
-                        };
-                        Process proc = Process.Start(processInfo);
-                        Log.EventWriter("AgIO Started");
-                    }
-                    catch
-                    {
-                        TimedMessageBox(2000, "No File Found", "Can't Find AgIO");
-                        Log.EventWriter("Can't Find AgIO, File not Found");
-                    }
-                }
-            }
+            //not while the simulator is on (AgIO starts when the simulator is switched off)
+            AutoStartAgIO();
 
             //nmea limiter
             udpWatch.Start();

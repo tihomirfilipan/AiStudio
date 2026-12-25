@@ -586,6 +586,8 @@ namespace AgOpenGPS
                 timerSim.Enabled = false;
             }
 
+            UpdateAgIOForSim();
+
             if (timerSim.Enabled) gpsHz = 10;
 
             //set the flag mark button to red dot

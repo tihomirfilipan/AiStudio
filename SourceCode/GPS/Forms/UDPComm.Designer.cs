@@ -341,6 +341,7 @@ namespace AgOpenGPS
             startCounter = 0;
             panelSim.Visible = false;
             timerSim.Enabled = false;
+            UpdateAgIOForSim();
             simulatorOnToolStripMenuItem.Checked = false;
             // Lock SIM off for the rest of this session — no runtime path may re-enable.
             isSimDisabledLocked = true;

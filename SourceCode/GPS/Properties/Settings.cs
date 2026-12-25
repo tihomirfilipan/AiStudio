@@ -56,6 +56,7 @@ namespace AgOpenGPS.Properties
         public string setFert_product = "";
         public double setFert_rate = 0;
         public bool setFert_colorCoverage = false;
+        public bool setFert_isSavingOff = false;     // the operations are not saved in the folder Radnje
         public bool setAutoPlan_forwardTurns = false;   // false: a saved reversing choice from before stays reversing only
         public bool setAutoPlan_kkTurn = true;
         public bool setAutoPlan_kTurn = true;

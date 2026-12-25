@@ -325,6 +325,11 @@ namespace AgOpenGPS
                 var btnOk = new Button { Text = T("OK", "U redu"), Left = 20, Top = 550, Width = 150, Height = 60, DialogResult = DialogResult.OK };
                 var btnSave = new Button { Text = T("Save the operation", "Spremi radnju"), Left = 185, Top = 550, Width = 200, Height = 60 };
                 var btnCancel = new Button { Text = T("Cancel", "Odustani"), Left = 400, Top = 550, Width = 140, Height = 60, DialogResult = DialogResult.Cancel };
+                // no files in the folder Radnje, neither with the button nor when the field is closed
+                var chkNoSave = new CheckBox { Left = 20, Top = 475, Width = 520, Height = 40, Text = T("Do not save operations", "Onemogući spremanje radnji"), Checked = set.setFert_isSavingOff };
+                btnSave.Enabled = !chkNoSave.Checked;
+                chkNoSave.CheckedChanged += (s, e) => btnSave.Enabled = !chkNoSave.Checked;
+                form.Controls.Add(chkNoSave);
                 form.Controls.Add(btnOk);
                 form.Controls.Add(btnSave);
                 form.Controls.Add(btnCancel);
@@ -352,6 +357,7 @@ namespace AgOpenGPS
                         set.setFert_rate = (double)nudRate.Value;
                     }
                     set.setFert_colorCoverage = chkColor.Checked;
+                    set.setFert_isSavingOff = chkNoSave.Checked;
                     // a new operation: its coverage starts with the patches made from now on
                     string keyNow = FertOperationKey(set);
                     if (keyNow != keyApplied) { keyApplied = keyNow; NoteFertilisingStart(); }
@@ -445,6 +451,7 @@ namespace AgOpenGPS
             try
             {
                 var set = Properties.Settings.Default;
+                if (set.setFert_isSavingOff) { Log.EventWriter("Operation not saved: saving is switched off"); return; }
                 if (onClose && string.IsNullOrEmpty(set.setFert_type)) { Log.EventWriter("Operation not saved on close: no operation chosen"); return; }
                 // no field open: nothing to save (the choice itself is kept in the settings), no question asked
                 if (!isJobStarted) { if (onClose) Log.EventWriter("Operation not saved on close: no field is open"); return; }

@@ -1246,8 +1246,50 @@ namespace AgOpenGPS
             else btnGrid.Enabled = false;
 
         }
+        /// <summary>AgIO is not used while the simulator is on: its button is off.</summary>
+        private void UpdateAgIOForSim()
+        {
+            btnStartAgIO.Enabled = !timerSim.Enabled;
+        }
+
+        /// <summary>Starts AgIO when that is chosen in the settings, it is not running yet and the simulator is off.</summary>
+        private void AutoStartAgIO()
+        {
+            if (timerSim.Enabled) return;
+            if (RegistrySettings.vehicleProfileName == "" || !Settings.Default.setDisplay_isAutoStartAgIO) return;
+            if (Process.GetProcessesByName("AgIO").Length > 0) return;
+
+            string strPath = Path.Combine(Application.StartupPath, "AgIO.exe");
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = strPath,
+                    WorkingDirectory = Path.GetDirectoryName(strPath)
+                });
+                Log.EventWriter("AgIO Started");
+            }
+            catch
+            {
+                TimedMessageBox(2000, "No File Found", "Can't Find AgIO");
+                Log.EventWriter("Can't Find AgIO, File not Found");
+            }
+        }
+
+        private void CloseAgIO()
+        {
+            try
+            {
+                Process[] agio = Process.GetProcessesByName("AgIO");
+                if (agio.Length > 0) agio[0].CloseMainWindow();
+            }
+            catch (Exception ex) { Log.EventWriter("Closing AgIO: " + ex.Message); }
+        }
+
         private void btnStartAgIO_Click(object sender, EventArgs e)
         {
+            if (timerSim.Enabled) return;
+
             Log.EventWriter("AgIO Manually Started");
 
             Process[] processName = Process.GetProcessesByName("AgIO");
@@ -1719,6 +1761,12 @@ namespace AgOpenGPS
             }
 
             timerSim.Enabled = panelSim.Visible = simulatorOnToolStripMenuItem.Checked;
+
+            // AgIO is closed while the simulator is on and comes back when it is switched off
+            UpdateAgIOForSim();
+            if (timerSim.Enabled) CloseAgIO();
+            else AutoStartAgIO();
+
             isFirstFixPositionSet = false;
             isGPSPositionInitialized = false;
             isFirstHeadingSet = false;
