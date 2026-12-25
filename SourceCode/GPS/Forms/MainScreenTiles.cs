@@ -97,6 +97,11 @@ namespace AgOpenGPS
                 RoundCorners(p, 12);
             }
             panelSim.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
+            // these are larger than their pictures now
+            foreach (Control c in panelSim.Controls)
+                if (c is Button) c.BackgroundImageLayout = ImageLayout.Center;
+            foreach (Button b in new[] { btnMinimizeMainForm, btnMaximizeMainForm, btnShutdown }) b.BackgroundImageLayout = ImageLayout.Center;
+            btnSimSetSpeedToZero.Dock = DockStyle.Fill;
             if (btnSimTime != null)
             {
                 foreach (Button b in btnSimTime) MakeTile(b);
