@@ -1273,7 +1273,7 @@ namespace AgOpenGPS
 
                             //k turn or u turn
                             middle += 140;
-                            if (point.X > middle - 25 && point.X < middle + 25)
+                            if (point.X > middle - 45 && point.X < middle + 45)
                             {
                                 yt.uTurnStyle++;
                                 if (yt.uTurnStyle > 1) yt.uTurnStyle = 0;
@@ -1371,9 +1371,9 @@ namespace AgOpenGPS
                     }
 
                     //pan and hide menus
-                    if (point.X > 30 && point.X < 60)
+                    if (IsPanIcon(point.X, point.Y) || IsHideBarIcon(point.X, point.Y))
                     {
-                        if (point.Y > 50 && point.Y < 80)
+                        if (IsPanIcon(point.X, point.Y))
                         {
                             isPanFormVisible = true;
                             Form f = Application.OpenForms["FormPan"];
@@ -1393,7 +1393,7 @@ namespace AgOpenGPS
 
                         if (isJobStarted)
                         {
-                            if (point.Y > HudHeight - 60 && point.Y < HudHeight - 30)
+                            if (IsHideBarIcon(point.X, point.Y))
                             {
                                 isPanelBottomHidden = !isPanelBottomHidden;
                                 PanelsAndOGLSize();

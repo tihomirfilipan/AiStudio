@@ -30,7 +30,18 @@ namespace AgOpenGPS
         // The part of the map that is not under the buttons, in map pixels: the instruments and touch
         // buttons drawn in the map live there. Both sides are equal, so its middle is the middle of the map.
         private int HudSide => IsMapLayout ? 84 : 0;
-        private int HudBottom => IsMapLayout && isJobStarted && !isPanelBottomHidden ? 68 : 0;
+        private int HudBottom => !IsMapLayout ? 0
+            : MapBarHeight + (panelSim.Visible ? MapSimHeight + 6 : 0) + (isJobStarted ? MapSectionHeight + 6 : 0);
+
+        // sizes for fingers on a 1024 x 768 tablet
+        private const int MapTileHeight = 68, MapSimHeight = 52, MapSectionHeight = 48, MapTouchIcon = 54;
+        private int MapBarHeight => isJobStarted && !isPanelBottomHidden ? MapTileHeight + 10 : 4;
+
+        // touch areas of the pan and hide icons on the left side of the map
+        private bool IsPanIcon(int x, int y) => IsMapLayout ? x > 0 && x < 84 && y > 40 && y < 114 : x > 30 && x < 60 && y > 50 && y < 80;
+        private bool IsHideBarIcon(int x, int y) => IsMapLayout
+            ? x > 0 && x < 84 && y > HudHeight - 78 && y < HudHeight
+            : x > 30 && x < 60 && y > oglMain.Height - 60 && y < oglMain.Height - 30;
         private int HudWidth => Math.Max(200, oglMain.Width - 2 * HudSide);
         private int HudHeight => Math.Max(200, oglMain.Height - HudBottom);
 
@@ -39,7 +50,7 @@ namespace AgOpenGPS
 
         private Button btnLeftMenu;
         private TopInfoBar topInfoBar;
-        private bool isLeftMenuOpen;
+        private bool isLeftMenuOpen, simShown;
         private Timer mapLayoutTimer;
         private readonly Dictionary<ButtonBase, Func<bool>> tileStates = new Dictionary<ButtonBase, Func<bool>>();
         private readonly Dictionary<ButtonBase, bool> tileShown = new Dictionary<ButtonBase, bool>();
@@ -109,8 +120,8 @@ namespace AgOpenGPS
             btnLeftMenu = new Button
             {
                 Name = "btnLeftMenu",
-                Size = new Size(64, 46),
-                Location = new Point(6, TopBarHeight + 6),
+                Size = new Size(72, 60),
+                Location = new Point(4, TopBarHeight + 6),
                 Font = new Font("Segoe UI Symbol", 17F),
                 Visible = false
             };
@@ -141,9 +152,11 @@ namespace AgOpenGPS
             btnGPSData.Visible = false;
 
             int x = 0;
+            panelControlBox.Bounds = new Rectangle(panelControlBox.Left, 1, panelControlBox.Width, TopBarHeight - 2);
             foreach (Control c in new Control[] { btnFieldStats, btnChargeStatus, btnMinimizeMainForm, btnMaximizeMainForm, btnShutdown })
             {
                 c.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                if (c == btnMinimizeMainForm || c == btnMaximizeMainForm || c == btnShutdown) c.Size = new Size(58, panelControlBox.Height);
                 c.Location = new Point(x, (panelControlBox.Height - c.Height) / 2);
                 x += c.Width + 10;
             }
@@ -189,6 +202,12 @@ namespace AgOpenGPS
         {
             if (IsDisposed || topInfoBar == null || trk == null || recPath == null) return;
             ApplyMapLayoutColors();
+            if (simShown != panelSim.Visible)
+            {
+                // the section strip moves up or down with the simulator bar
+                simShown = panelSim.Visible;
+                PanelsAndOGLSize();
+            }
 
             foreach (var t in tileStates)
             {
@@ -237,6 +256,7 @@ namespace AgOpenGPS
                 foreach (Button b in btnSimTime) timeWidth += b.Width + 2;
             timeWidth += 6;
             panelSim.Width = Math.Min(700, HudWidth - timeWidth);
+            panelSim.Height = MapSimHeight;
             panelSim.Left = (Width - panelSim.Width - timeWidth) / 2 + timeWidth;
         }
 
@@ -270,11 +290,24 @@ namespace AgOpenGPS
             }
             if (bottom.Count == 0) return;
             int w = Math.Max(40, Math.Min(92, (HudWidth - others) / bottom.Count - gap));
-            foreach (Control c in bottom) c.Size = new Size(w, 58);
+            foreach (Control c in bottom) c.Size = new Size(w, MapTileHeight);
             int total = bottom.Count * (w + gap) + others;
-            panelBottom.Bounds = new Rectangle((Width - total) / 2, Height - 66, total, 64);
+            panelBottom.Bounds = new Rectangle((Width - total) / 2, Height - MapTileHeight - 8, total, MapTileHeight + 6);
             panelBottom.PerformLayout();
             CutToChildren(panelBottom, false);
+        }
+
+        /// <summary>The strip of section buttons and the simulator above the bottom bar. Returns the top of the strip.</summary>
+        private int PlaceSectionStrip()
+        {
+            int y = Height - MapBarHeight;
+            if (panelSim.Visible)
+            {
+                y -= MapSimHeight;
+                panelSim.Top = y;
+                y -= 6;
+            }
+            return y - MapSectionHeight;
         }
 
         /// <summary>Dark lines between the section buttons, which make one strip.</summary>

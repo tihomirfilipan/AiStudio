@@ -62,7 +62,7 @@ static class UiCheck
             Settings.Default.setMenu_isSimulatorOn = true;
             Settings.Default.setWindow_Maximized = false;
             Settings.Default.setWindow_Location = new Point(0, 0);
-            Settings.Default.setWindow_Size = new Size(1920, 1080);
+            Settings.Default.setWindow_Size = new Size(1024, 768);
             System.Threading.Thread.CurrentThread.CurrentUICulture = new System.Globalization.CultureInfo("hr");
             Application.EnableVisualStyles();
             f = new FormGPS();
@@ -82,7 +82,7 @@ static class UiCheck
     {
         switch (step)
         {
-            case 0: f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1920, 1080); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
+            case 0: f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
             case 1: Shot("1_nofield"); break;
             case 2:
                 f.currentFieldDirectory = "Test";
@@ -103,7 +103,7 @@ static class UiCheck
                 break;
             case 3: Click("btnSectionMasterAuto"); Click("btnAutoSteer"); Click("btnAutoYouTurn"); break;
             case 4: Shot("2_field"); Click("btnLeftMenu"); break;
-            case 5: Shot("3_leftmenu"); Click("btnLeftMenu"); f.Size = new Size(1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); Click("btnTrack"); Later("4_small"); break;
+            case 5: Shot("3_leftmenu"); Click("btnLeftMenu"); Click("btnTrack"); Later("4_small"); break;
             case 6: f.isPanelBottomHidden = true; Call("PanelsAndOGLSize"); break;
             case 7: Shot("5_hidden"); break;
             default: Environment.Exit(0); break;

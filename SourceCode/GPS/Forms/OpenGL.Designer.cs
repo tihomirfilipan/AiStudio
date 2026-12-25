@@ -2453,6 +2453,13 @@ namespace AgOpenGPS
             XyCoord zoomInCoord = new XyCoord(center, 50);
             XyCoord zoomOutCoord = new XyCoord(center, 200);
             XyDelta sizeDelta = new XyDelta(32, 32);
+            if (IsMapLayout)
+            {
+                center = HudWidth / 2 - 14 - MapTouchIcon;
+                zoomInCoord = new XyCoord(center, 48);
+                zoomOutCoord = new XyCoord(center, 188);
+                sizeDelta = new XyDelta(MapTouchIcon, MapTouchIcon);
+            }
 
             ScreenTextures.ZoomIn.Draw(zoomInCoord, zoomInCoord + sizeDelta);
             ScreenTextures.ZoomOut.Draw(zoomOutCoord, zoomOutCoord + sizeDelta);
@@ -2460,7 +2467,7 @@ namespace AgOpenGPS
             //Pan
             if (isJobStarted)
             {
-                center = HudWidth / -2 + 30;
+                center = HudWidth / -2 + (IsMapLayout ? 14 : 30);
                 if (!isPanFormVisible)
                 {
                     XyCoord panCoord = new XyCoord(center, 50);
@@ -2469,7 +2476,7 @@ namespace AgOpenGPS
 
                 //hide show bottom menu
                 int hite = HudHeight - 30;
-                XyCoord menuShowHideCoord = new XyCoord(center, hite - 32);
+                XyCoord menuShowHideCoord = new XyCoord(center, IsMapLayout ? HudHeight - 12 - MapTouchIcon : hite - 32);
                 ScreenTextures.MenuShowHide.Draw(menuShowHideCoord, menuShowHideCoord + sizeDelta);
 
                 center += 50;

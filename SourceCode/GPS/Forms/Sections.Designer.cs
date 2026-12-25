@@ -199,9 +199,13 @@ namespace AgOpenGPS
 
             int top = 140;
 
-            int buttonMaxWidth = IsMapLayout ? 130 : 360, buttonHeight = 35;
+            int buttonMaxWidth = IsMapLayout ? 130 : 360, buttonHeight = IsMapLayout ? MapSectionHeight : 35;
 
-            if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
+            if (IsMapLayout)
+            {
+                top = PlaceSectionStrip();
+            }
+            else if ((Height - oglMain.Height) < 80) //max size - buttons hid
             {
                 top = Height - 85;
                 if (panelSim.Visible == true)
@@ -291,10 +295,14 @@ namespace AgOpenGPS
 
             int top = 130;
 
-            int buttonMaxWidth = IsMapLayout ? 150 : 400, buttonHeight = 30;
+            int buttonMaxWidth = IsMapLayout ? 150 : 400, buttonHeight = IsMapLayout ? MapSectionHeight : 30;
 
 
-            if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
+            if (IsMapLayout)
+            {
+                top = PlaceSectionStrip();
+            }
+            else if ((Height - oglMain.Height) < 80) //max size - buttons hid
             {
                 top = Height - 70;
                 if (panelSim.Visible == true)

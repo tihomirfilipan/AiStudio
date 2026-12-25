@@ -557,7 +557,7 @@ namespace AgOpenGPS
         private bool IsReservedScreenArea(Point p)
         {
             int x = p.X - HudSide;
-            return x > HudWidth - 80 && x < HudWidth || (x > 30 && x < 60 && p.Y > 50 && p.Y < 80);
+            return x > HudWidth - 80 && x < HudWidth || IsPanIcon(x, p.Y);
         }
 
         /// <summary>
