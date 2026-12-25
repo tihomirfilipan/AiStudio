@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v175</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v176</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -449,7 +449,31 @@ function planField(boundary, o) {
   if (!h.error && h.headLines && h.headLines.length) { r.headLines = h.headLines; r.fence = h.fence; }
   return r;
 }
+// Wedge on "auto": where the two families of the wedge plan leave ground unworked and the plan without a wedge leaves
+// clearly less, the plan without is taken. Switched on by hand ("force") the wedge stays.
 function planLimited(boundary, o) {
+  var r = planSqueezed(boundary, o);
+  if (r.error || o.wedge !== true || !r.wedge || !r.plan4) return r;
+  var b = bareArea(r); if (b < 10) return r;
+  var q = {}; for (var k in o) q[k] = o[k]; q.wedge = false;
+  var x = planSqueezed(boundary, q); if (x.error || !x.plan4) return r;
+  var bx = bareArea(x); if (bx > 0.5 * b) return r;
+  x.wedgeOff = { from: b, to: bx };
+  return x;
+}
+function bareArea(r) {   // m2 of the work area the implement never works
+  var c = 0.25, cov = new Set(), p = r.plan4, hw = r.o.W / 2 + 0.05, F = r.fence, n = 0;
+  for (var i = 1; i < p.length; i++) {
+    var a = p[i - 1], b = p[i]; if (!a.work || !b.work) continue;
+    var ae = a.me !== undefined ? a.me : a.e, an = a.me !== undefined ? a.mn : a.n, be = b.me !== undefined ? b.me : b.e, bn = b.me !== undefined ? b.mn : b.n;
+    var ux = Math.cos(b.h), uy = -Math.sin(b.h), l = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / 0.12));
+    for (var q = 0; q < l; q++) for (var w = -hw; w <= hw; w += 0.12) cov.add(Math.floor((ae + (be - ae) * q / l + ux * w) / c) * 1e6 + Math.floor((an + (bn - an) * q / l + uy * w) / c));
+  }
+  var x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (f) { x0 = Math.min(x0, f.e); x1 = Math.max(x1, f.e); y0 = Math.min(y0, f.n); y1 = Math.max(y1, f.n); });
+  for (var x = Math.floor(x0 / c); x <= x1 / c; x++) for (var y = Math.floor(y0 / c); y <= y1 / c; y++) if (!cov.has(x * 1e6 + y) && r.workOk({ e: (x + 0.5) * c, n: (y + 0.5) * c })) n++;
+  return n * c * c;
+}
+function planSqueezed(boundary, o) {
   var r = planFieldOnce(boundary, o);
   if (r.error || !r.plan4) return r;
   var used = r.edgeU ? Math.max(r.edgeU.U1, r.edgeU.U2) / 100 : 0;
@@ -1746,6 +1770,95 @@ function planFieldOnce(boundary, o) {
     var keep = trL; trL = o.behind > 0.05 ? o.behind + 3.8 : 0;
     var t = shuttleTurn(A, aB, B, bB, Rt, false, true); trL = keep; return shuttleC[k + "?"] = !!t;
   }
+  // Several forward / reverse moves (as ReverseManeuver.Find in AgOpenGPS) where one shuttle does not fit: Hybrid A* over
+  // arcs of the turning radius and straight pieces. Both passes are worked to their ends: the way out may lead back over
+  // the pass just driven and the way in may join the next pass inside it and reverse to its start.
+  // lvl 0: tractor and machine inside with their clearance, 1: the nose may hang over the fence by 1.5 m, 2: only the
+  // tractor axle and the machine point have to stay inside.
+  // The search drives the rear axle (that is what steers and reverses on an arc), the machine hangs La behind it; the
+  // points are those of the machine and carry the heading of the tractor (th).
+  var SW_PEN = 11, REV_K = 1.3;   // a change of direction counts as 11 m, a metre in reverse as 1.3 m
+  function tightTurn(A, aB, B, bB, Rt, lvl, maxPop) {
+    var La = o.behind > 0.05 ? o.behind : 0, st = 0.5, PL = 3, CELL = 0.75, HB = 40, q, i;
+    var front = lvl === 0 ? 4.2 : 2.7, box = lvl === 2 ? [[0, 0]] : [[front, 1.3], [front, -1.3], [-1.0, 1.3], [-1.0, -1.3]];
+    var fits = function (e, n, h) {
+      var sn = Math.sin(h), cs = Math.cos(h), ax = e, an = n, me = e - sn * La, mn = n - cs * La;
+      if (lvl === 0 ? !clearOk({ e: me, n: mn }) : !inFieldM(me, mn)) return false;
+      for (var c = 0; c < box.length; c++) if (!inFieldM(ax + sn * box[c][0] + cs * box[c][1], an + cs * box[c][0] - sn * box[c][1])) return false;
+      return true;
+    };
+    var mp = function (e, n, h, rev) { var r = { e: e - Math.sin(h) * La, n: n - Math.cos(h) * La, th: mod2pi(h) }; if (rev) r.rev = true; return r; };   // axle pose -> machine point
+    // poses of the machine along a pass from its end back into it, facing out of the pass, every 0.5 m
+    var along = function (P, atB) {
+      var pts = atB ? P.pts.slice().reverse() : P.pts, en = endPose(P, atB), r = [{ e: en.p.e, n: en.p.n, h: en.h }], acc = 0, nx = st;
+      for (var k = 1; k < pts.length && nx <= 14; k++) {
+        var a = pts[k - 1], b = pts[k], d = dist(a, b), hh = headOf(b, a);
+        while (acc + d >= nx && nx <= 14) { var f = (nx - acc) / d; r.push({ e: a.e + (b.e - a.e) * f, n: a.n + (b.n - a.n) * f, h: hh }); nx += st; }
+        acc += d;
+      }
+      return r;
+    };
+    var ra = along(A, aB), rb = along(B, bB), a0 = ra[0], b0 = rb[0], bH = mod2pi(b0.h + Math.PI), far = Math.hypot(a0.e - b0.e, a0.n - b0.n), goals = [];
+    if (far > 400) return null;
+    var hw = far > 40 ? 1.6 : 1.2;   // a long way: straight for the goal
+    for (q = 2; q >= 1; q--) { var ge = b0.e + Math.sin(b0.h) * q, gn = b0.n + Math.cos(b0.h) * q; ge += Math.sin(bH) * La; gn += Math.cos(bH) * La; if (fits(ge, gn, bH)) goals.push({ e: ge, n: gn, h: bH, k: 0, c: q }); }
+    for (i = 0; i < rb.length; i += 2) goals.push({ e: rb[i].e - Math.sin(rb[i].h) * La, n: rb[i].n - Math.cos(rb[i].h) * La, h: mod2pi(rb[i].h + Math.PI), k: i, c: i ? i * st * REV_K + 2 * SW_PEN : 0 });
+    var nodes = [], heap = [], seen = new Map(), best = null;
+    var push = function (id) { var k = heap.length; heap.push(id); while (k > 0) { var p = (k - 1) >> 1; if (nodes[heap[p]].f <= nodes[id].f) break; heap[k] = heap[p]; k = p; } heap[k] = id; };
+    var pop = function () {
+      var top = heap[0], x = heap.pop(), m = heap.length, k = 0; if (!m) return top;
+      for (;;) { var c = 2 * k + 1; if (c >= m) break; if (c + 1 < m && nodes[heap[c + 1]].f < nodes[heap[c]].f) c++; if (nodes[heap[c]].f >= nodes[x].f) break; heap[k] = heap[c]; k = c; }
+      heap[k] = x; return top;
+    };
+    var add = function (e, n, h, dir, g, par, pts) {
+      var hr = Math.max(Math.hypot(e - b0.e, n - b0.n) - 6, Rt * Math.abs(angDiff(h, bH)), 0);
+      nodes.push({ e: e, n: n, h: h, dir: dir, g: g, f: g + hw * hr, par: par, pts: pts }); push(nodes.length - 1);
+    };
+    add(a0.e + Math.sin(a0.h) * La, a0.n + Math.cos(a0.h) * La, a0.h, 1, 0, -1, []);
+    for (i = 2; i < ra.length; i += 2) add(ra[i].e + Math.sin(ra[i].h) * La, ra[i].n + Math.cos(ra[i].h) * La, ra[i].h, -1, SW_PEN + i * st * REV_K, -1, ra.slice(1, i + 1).map(function (x) { return { e: x.e, n: x.n, th: mod2pi(x.h), rev: true }; }));
+    var lim = 30 + far;
+    for (var pops = 0; heap.length && pops < maxPop; pops++) {
+      var id = pop(), N = nodes[id]; if (best && N.f >= best.sc) break;
+      var key = ((Math.round(N.e / CELL) + 4096) * 8192 + Math.round(N.n / CELL) + 4096) * (2 * HB) + (Math.round(N.h / (2 * Math.PI) * HB) % HB) * 2 + (N.dir > 0 ? 1 : 0);
+      if (seen.has(key)) continue; seen.set(key, 1);
+      // forward straight into the next pass from here?
+      if (Math.hypot(N.e - b0.e, N.n - b0.n) < 40) goals.forEach(function (G) {
+        var gb = N.g + (N.dir < 0 ? SW_PEN : 0) + G.c; if (best && gb + Math.hypot(N.e - G.e, N.n - G.n) >= best.sc) return;
+        dubinsAll(N, N.h, G, G.h, Rt).forEach(function (sl) {
+          var sc = gb + sl.len; if (best && sc >= best.sc || sl.len > 45 || arcRot(sl) > ROT_OK) return;
+          var d = dubinsPoints(N, N.h, sl, Rt, st), hd = N.h;
+          for (var z = 1; z < d.length; z++) { var hn = headOf(d[z - 1], d[z]); if (dist(d[z - 1], d[z]) > 0.05) hd = hn; if (dist(d[z], G) > 1.0 && !fits(d[z].e, d[z].n, hd)) return; d[z].h = hd; }
+          best = { sc: sc, id: id, d: d.slice(1), G: G };
+        });
+      });
+      for (var dir = 1; dir >= -1; dir -= 2) for (var sr = -1; sr <= 1; sr++) {
+        var e = N.e, n = N.n, h = N.h, ok = true, pp = [];
+        for (var u = 0; u < PL && ok; u++) {
+          var dh = sr * dir * st / Rt, hm = h + dh / 2; e += Math.sin(hm) * dir * st; n += Math.cos(hm) * dir * st; h = mod2pi(h + dh);
+          ok = fits(e, n, h); pp.push(mp(e, n, h, dir < 0));
+        }
+        if (!ok || Math.min(Math.hypot(e - a0.e, n - a0.n), Math.hypot(e - b0.e, n - b0.n)) > lim) continue;
+        add(e, n, h, dir, N.g + PL * st * (dir < 0 ? REV_K : 1) + (dir !== N.dir ? SW_PEN : 0) + (sr ? 0.1 : 0), id, pp);
+      }
+    }
+    if (!best) return null;
+    var parts = [], all = []; for (i = best.id; i >= 0; i = nodes[i].par) parts.push(nodes[i].pts); parts.reverse().forEach(function (x) { all = all.concat(x); });
+    all = all.concat(best.d.map(function (p) { return mp(p.e, p.n, p.h, false); }));
+    if (best.G.k) {   // joined the next pass inside it: back to just before its start, then work it from there
+      for (i = best.G.k - 1; i >= 0; i--) all.push({ e: rb[i].e, n: rb[i].n, th: mod2pi(rb[i].h + Math.PI), rev: true });
+      all.push({ e: b0.e + Math.sin(b0.h) * 0.6, n: b0.n + Math.cos(b0.h) * 0.6, th: bH, rev: true });
+    }
+    var len = 0, lp = a0; all.forEach(function (p) { len += dist(lp, p); lp = p; });
+    return { custom: true, shuttle: true, tight: lvl + 1, pts: all, len: len, sc: best.sc, cost: best.sc, rot: Math.PI, xa: 0, xb: 0, out: 0, clean: true, cross: 0 };
+  }
+  var tightC = {};
+  function tightFor(A, aB, B, bB, Rt) {   // cached, so step 3 and step 4 drive the same one
+    var k = [pid(A), aB ? 1 : 0, pid(B), bB ? 1 : 0].join("_"); if (!(k in tightC)) {
+      var t0 = tightTurn(A, aB, B, bB, Rt, 0, 16000), t1 = tightTurn(A, aB, B, bB, Rt, 1, 24000);
+      tightC[k] = t0 && (!t1 || t0.sc <= t1.sc + 25) ? t0 : t1 || tightTurn(A, aB, B, bB, Rt, 2, 80000);
+    }
+    return tightC[k];
+  }
   // Wide forward turn (step 4) for a turn that would end the work early on an arc and leave bare triangles: a swing
   // away from the next pass, deep round through the headland and in line into the next pass on a gentler last arc.
   // Both passes are worked to their ends. The search weighs the length against how far the tractor nose hangs over
@@ -1861,6 +1974,9 @@ function planFieldOnce(boundary, o) {
   }
   // how far the points run out over the fence (0 = all inside)
   function overFence(pts) { var m = 0; pts.forEach(function (p) { if (!inField(p)) m = Math.max(m, fenceGrid.minDist(p, 20)); }); return m; }
+  // a turn whose tractor axle runs further over the fence than this is replaced by one with reversing; on a narrow field
+  // (mean width under 20 m) that is nearly at once, on a wide one only where the turn is far outside
+  var NARROW = 2 * Math.abs(signedArea(fence)) / openLength(fence.concat([fence[0]])) < 20, TIGHT_OVER = NARROW ? 0.5 : 3;
   var KTURN_PEN = 40;   // a turn with reversing (gear changes, slow) counts as this many metres longer: only where nothing else fits
   // the turn actually used: the plain one, unless it drives over the worked passes or loops; then a three point turn
   // or the way round along the field edge, whichever is best (cost: length + reversing + 20 per metre over worked ground)
@@ -2592,9 +2708,17 @@ function planFieldOnce(boundary, o) {
         turnKind = kinds ? (kinds[si] === "shuttle" ? "plain" : kinds[si]) : null;
         var t = solveTurnRun(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, shift, run);
         turnKind = null;
+        // narrow field: every turn with reversing is one of these (both passes worked to their ends)
+        if (NARROW && t && (kinds && kinds[si] === "shuttle" || t.kturn || overFence(turnPoints(t)) > TIGHT_OVER)) {
+          var tn = tightFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (tn) t = tn;
+        }
         // the turn runs well out over the fence (a strip narrower than the turn): shuttle inside the field instead
-        if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
+        if (t && t.tight) { /* done */ } else if (kinds ? kinds[si] === "shuttle" : t && overFence(turnPoints(t)) > 3) {
           var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
+        }
+        // still over the fence (or a shuttle of step 3 that was found this way): several short moves inside the field
+        if (t && !t.shuttle && (kinds && kinds[si] === "shuttle" || overFence(turnPoints(t)) > TIGHT_OVER)) {
+          var tg = tightFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (tg) t = tg;
         }
         // step 4 drives the very turn of the plan (step 3) where the tractor axle stays inside the fence; the turn worked out
         // for the whole tractor body only where the nose would hang over the fence more than in any turn along the fence
@@ -2626,7 +2750,7 @@ function planFieldOnce(boundary, o) {
         if (t && t.xb < 0) { var pts1 = steps[si + 1].pts, k1 = 0; while (k1 < pts1.length - 2 && dist(pts1[k1], nx) < -t.xb) k1++; steps[si + 1].skip = k1; }
         tp.forEach(function (p) {   // drop duplicate points (they would give wrong headings)
           if (dist(p, plan[plan.length - 1]) < 0.05 || dist(p, nx) < 0.05) return;
-          plan.push({ e: p.e, n: p.n, work: false, step: si, rev: !!p.rev });
+          plan.push({ e: p.e, n: p.n, work: false, step: si, rev: !!p.rev, th: p.th });
         });
         out.turns.push([t0, plan.length]);
       }
@@ -2680,7 +2804,7 @@ function planFieldOnce(boundary, o) {
       var pa4 = mach[di - 1], pb4 = mach[di], nn = Math.max(1, Math.ceil(dist(pa4, pb4) / 0.25));
       for (var dk = 1; dk <= nn; dk++) {
         var tt = dk / nn, last = dk === nn;
-        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step, rev: !!pb4.rev });
+        dense.push({ e: pa4.e + (pb4.e - pa4.e) * tt, n: pa4.n + (pb4.n - pa4.n) * tt, work: last ? pb4.work : pa4.work, step: last ? pb4.step : pa4.step, rev: !!pb4.rev, th: pb4.th === undefined ? undefined : pa4.th === undefined ? pb4.th : mod2pi(pa4.th + angDiff(pb4.th, pa4.th) * tt) });
       }
     }
     var nD = dense.length, hd = new Array(nD);
@@ -2691,6 +2815,7 @@ function planFieldOnce(boundary, o) {
         while (hi < nD - 1 && hi - q < 8 && !!dense[hi + 1].rev === !!dense[q].rev) hi++;
         if (lo === hi) { lo = Math.max(0, q - 1); hi = Math.min(nD - 1, q + 1); }
         hd[q] = headOf(dense[lo], dense[hi]); if (dense[q].rev) hd[q] = mod2pi(hd[q] + Math.PI);
+        if (dense[q].th !== undefined) hd[q] = dense[q].th;
       }
     };
     headD();
@@ -2795,7 +2920,7 @@ function planFieldOnce(boundary, o) {
     })();
     var plan4 = new Array(nD), thv = hd[nD - 1];
     for (di = nD - 1; di >= 0; di--) {
-      if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = dense[di].rev || dense[di + 1].rev ? hd[di] : thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }   // reversing: the tractor faces as the machine
+      if (di < nD - 1) { var dsx = dist(dense[di], dense[di + 1]); thv = dense[di].th !== undefined || dense[di].rev || dense[di + 1].rev ? hd[di] : thv - Math.sin(angDiff(thv, hd[di])) / L * dsx; }   // reversing: the tractor faces as the machine
       plan4[di] = { e: dense[di].e + Math.sin(thv) * L, n: dense[di].n + Math.cos(thv) * L, h: thv, work: dense[di].work, rev: dense[di].rev, mwork: dense[di].work, step: dense[di].step, me: dense[di].e, mn: dense[di].n, edgeFill: !!dense[di].edgeFill };
     }
     // the plan ends where the tractor still stays inside the fence (the last pass may end close to a side)
@@ -3293,6 +3418,7 @@ if (typeof document !== "undefined") (function () {
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
+        (res.wedgeOff ? "\nKlin auto: isključen (s klinom bi ostalo " + res.wedgeOff.from.toFixed(0) + " m² neobrađeno, bez njega " + res.wedgeOff.to.toFixed(0) + " m²)" : "") +
         (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" + (+$("seamShift").value ? ", spoj pomaknut " + (+$("seamShift").value > 0 ? "+" : "") + (+$("seamShift").value) : "") : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
