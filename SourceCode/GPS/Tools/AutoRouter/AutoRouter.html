@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v182</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v183</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -574,6 +574,7 @@ function planParts(parts, base, o) {
   go([], R0.map(function (x, k) { return k; }), 0); if (!best) return null;
   var res = { error: null, o: o, parts: parts, fence: base.fence, refEdge: base.refEdge, laps: base.laps, headWidth: base.headWidth, endsOnly: base.endsOnly, passes: [], steps: [], order: [], headLines: [], plan3: [], plan4: [], turns3: [], turns4: [], kinds3: [], kinds4: [], wedge: false, orderName: "dio po dio" };
   res.workOk = function (p) { return R0.some(function (x) { return x.workOk(p); }); };
+  res.workIn = function (p) { return R0.some(function (x) { return x.workIn(p); }); };
   best.seq.forEach(function (k, z) {
     var x = R0[k], np0 = res.passes.length, ns0 = res.steps.length;
     if (z) {
@@ -778,7 +779,18 @@ function planFieldOnce(boundary, o) {
     var d = endsOnly ? endGrid.minDistStrip(p, headWidth + 1) : fenceGrid.minDist(p, headWidth + 1);
     return d >= headWidth - 0.01;
   }
-  res.workOk = workOk; res.endsOnly = endsOnly; res.isEnd = isEnd;
+  res.workOk = workOk; // the same with the headland run straight on to the side of the field at a blunt corner (no thin tongue of work area
+  // beside the end); for the headland line of AgOpenGPS
+  res.workIn = function (p) {
+    return workIn(p) && !(endsOnly && endSegs.some(function (g) {
+      return [0, 1].some(function (z) {
+        if (z ? g[2].cb : g[2].ca) return false;   // the end goes on here
+        var c = g[z], u = dirOf(g[1 - z], c), a = (p.e - c.e) * u.e + (p.n - c.n) * u.n;
+        return a > 0 && a < headWidth && Math.abs((p.e - c.e) * u.n - (p.n - c.n) * u.e) < headWidth - 0.01 && !inField({ e: c.e + u.e * 0.5, n: c.n + u.n * 0.5 });
+      });
+    }));
+  };
+  res.endsOnly = endsOnly; res.isEnd = isEnd;
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
   var lap0 = null;   // the pieces of the first lap line (ends only): the further laps are offsets of it
@@ -3891,6 +3903,73 @@ if (typeof document !== "undefined") (function () {
         .concat(pts.map(function (p, k) { return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + hs[k].toFixed(5); })).join("\r\n") + "\r\n";
     }).join("");
   }
+  // the inner edge of the headland as one closed line (the work area up to the fence), for the headland of AgOpenGPS:
+  // the outline found on a 1 m grid, every point then worked out to about a centimetre. The pieces of a divided field are
+  // joined by a double line between their nearest points, as AgOpenGPS has only one headland line
+  function headlandRing() {
+    var f = res.fence, inW = res.workIn; if (!inW || !f) return [];
+    var a = 1e18, b = -1e18, c = 1e18, d = -1e18; f.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
+    var g = Math.max(1, Math.max(b - a, d - c) / 1500); a -= 1.37 * g; c -= 1.37 * g;
+    var nx = Math.ceil((b - a) / g) + 2, ny = Math.ceil((d - c) / g) + 2, v = new Uint8Array(nx * ny), x, y;
+    var at = function (i, j) { return { e: a + i * g, n: c + j * g }; };
+    for (y = 1; y < ny - 1; y++) for (x = 1; x < nx - 1; x++) if (inW(at(x, y))) v[y * nx + x] = 1;
+    // edges of the grid that the outline crosses: key 2 * node (to the right) or 2 * node + 1 (up); the work area on the left
+    var next = new Map(), R = function (i, j) { return 2 * (j * nx + i); }, U = function (i, j) { return 2 * (j * nx + i) + 1; };
+    for (y = 0; y < ny - 1; y++) for (x = 0; x < nx - 1; x++) {
+      var s = v[y * nx + x] | v[y * nx + x + 1] << 1 | v[(y + 1) * nx + x + 1] << 2 | v[(y + 1) * nx + x] << 3; if (!s || s === 15) continue;
+      var B = R(x, y), Rt = U(x + 1, y), T = R(x, y + 1), Lf = U(x, y);
+      ({ 1: [[B, Lf]], 2: [[Rt, B]], 3: [[Rt, Lf]], 4: [[T, Rt]], 5: [[B, Lf], [T, Rt]], 6: [[T, B]], 7: [[T, Lf]], 8: [[Lf, T]], 9: [[B, T]], 10: [[Rt, B], [Lf, T]], 11: [[Rt, T]], 12: [[Lf, Rt]], 13: [[B, Rt]], 14: [[Lf, B]] })[s].forEach(function (q) { next.set(q[0], q[1]); });
+    }
+    var pt = function (k) {
+      var nd = k >> 1, i = nd % nx, j = (nd - i) / nx, p = at(i, j), q = k & 1 ? at(i, j + 1) : at(i + 1, j), t;
+      if (!v[nd]) { t = p; p = q; q = t; }   // p inside, q outside
+      for (var z = 0; z < 8; z++) { t = { e: (p.e + q.e) / 2, n: (p.n + q.n) / 2 }; if (inW(t)) p = t; else q = t; }
+      return p;
+    };
+    var rings = [];
+    while (next.size) {
+      var k0 = next.keys().next().value, k = k0, ks = [];
+      while (next.has(k)) { ks.push(k); var kn = next.get(k); next.delete(k); k = kn; }
+      if (ks.length < 8) continue;
+      var ring = ks.map(pt), ar = signedArea(ring); if (ar > 100) rings.push({ a: ar, p: ring });
+    }
+    rings = rings.sort(function (p, q) { return q.a - p.a; }).filter(function (r) { return r.a > 0.02 * rings[0].a; }).map(function (r) { return ringCorners(r.p, g); });
+    if (!rings.length) return [];
+    var out = rings.shift();
+    while (rings.length) {
+      var bd = 1e18, bi, bj, bk;
+      rings.forEach(function (r, i) { r.forEach(function (p, j) { out.forEach(function (q, l) { var z = dist(p, q); if (z < bd && !pointInPoly(f, { e: (p.e + q.e) / 2, n: (p.n + q.n) / 2 })) z += 1000; if (z < bd) { bd = z; bi = i; bj = j; bk = l; } }); }); });
+      var rg = rings.splice(bi, 1)[0]; rg = rg.slice(bj).concat(rg.slice(0, bj + 1));
+      out = out.slice(0, bk + 1).concat(rg, out.slice(bk));
+    }
+    return out;
+  }
+  // an outline from the grid: straight parts keep only their ends, corners are sharp again, at most 5 m between the points
+  function ringCorners(best, g) {
+    var x, keep = new Uint8Array(best.length + 1), P = best.concat([best[0]]), far = 0, fd = 0;
+    P.forEach(function (p, i) { var q = dist(p, P[0]); if (q > fd) { fd = q; far = i; } });
+    var stack = [[0, far], [far, P.length - 1]]; keep[0] = keep[far] = 1;
+    while (stack.length) {
+      var sg = stack.pop(), A = P[sg[0]], Z = P[sg[1]], l = dist(A, Z) || 1, m = 0.05, mi = -1;
+      for (x = sg[0] + 1; x < sg[1]; x++) { var h = Math.abs((Z.e - A.e) * (P[x].n - A.n) - (Z.n - A.n) * (P[x].e - A.e)) / l; if (h > m) { m = h; mi = x; } }
+      if (mi > 0) { keep[mi] = 1; stack.push([sg[0], mi], [mi, sg[1]]); }
+    }
+    var S = best.filter(function (p, i) { return keep[i]; }), out = [], n = S.length;
+    // the grid cuts off the corners: the two sides are run on to where they meet
+    for (x = 0; x < n; x++) {
+      var p0 = S[(x - 1 + n) % n], p1 = S[x], p2 = S[(x + 1) % n], p3 = S[(x + 2) % n], done = false;
+      if (n > 5 && dist(p1, p2) < 1.6 * g && dist(p0, p1) > 2 * g && dist(p2, p3) > 2 * g) {
+        var ue = p1.e - p0.e, un = p1.n - p0.n, we = p3.e - p2.e, wn = p3.n - p2.n, cr = ue * wn - un * we;
+        if (Math.abs(cr) > 0.05 * dist(p0, p1) * dist(p2, p3)) {
+          var t1 = ((p2.e - p1.e) * wn - (p2.n - p1.n) * we) / cr, C = { e: p1.e + ue * t1, n: p1.n + un * t1 };
+          if (t1 >= 0 && dist(C, p1) < 2 * g && dist(C, p2) < 2 * g) { out.push(C); if (x === n - 1) out.shift(); x++; done = true; }
+        }
+      }
+      if (!done) out.push(p1);
+    }
+    // at most 5 m between the points
+    return out.reduce(function (r, p, i) { var q = out[(i + 1) % out.length], m2 = Math.max(1, Math.ceil(dist(p, q) / 5)); for (var z = 0; z < m2; z++) r.push({ e: p.e + (q.e - p.e) * z / m2, n: p.n + (q.n - p.n) * z / m2 }); return r; }, []);
+  }
   function keepOtherTracks(text) {   // the blocks of an existing TrackLines.txt that are not ours
     var L = text.split(/\r?\n/), out = "", i = 1, twol = (L[0] || "").trim() === "$TwolTracks";
     while (i < L.length) {
@@ -3930,7 +4009,8 @@ if (typeof document !== "undefined") (function () {
       if (!res || res.error || !res.plan4) { alert("Prvo izra\u010dunaj plan."); return; }
       if ($("btnPlan").style.background) { alert("Opcije su promijenjene, prvo ponovno izra\u010dunaj plan."); return; }
       var t = trackBlocks();
-      host.postMessage({ type: "save", recPath: recText(), tracks: t ? "$TrackLines\r\n" + t : "" });
+      host.postMessage({ type: "save", recPath: recText(), tracks: t ? "$TrackLines\r\n" + t : "",
+        headland: headlandRing().map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join("\n") });
     };
     host.postMessage({ type: "ready" });
   }

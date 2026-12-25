@@ -21,6 +21,7 @@ namespace AgOpenGPS.Forms.Field
 
         public string RecPathText { get; private set; }
         public string TracksText { get; private set; }
+        public string HeadlandText { get; private set; }
 
         public FormAutoRouter(object field)
         {
@@ -88,6 +89,7 @@ namespace AgOpenGPS.Forms.Field
                 {
                     RecPathText = (string)m["recPath"];
                     TracksText = (string)m["tracks"];
+                    HeadlandText = (string)m["headland"];
                     DialogResult = DialogResult.OK;
                 }
             }

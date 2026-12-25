@@ -1,4 +1,5 @@
 using AgLibrary.Logging;
+using AgOpenGPS.AutoPlan;
 using AgOpenGPS.Core.Translations;
 using AgOpenGPS.Forms;
 using AgOpenGPS.IO;
@@ -101,11 +102,27 @@ namespace AgOpenGPS
                 if (form.ShowDialog(this) != DialogResult.OK) return;
                 // the field may have been closed meanwhile
                 if (!isJobStarted) return;
-                ApplyAutoRouterPlan(form.RecPathText, form.TracksText);
+                ApplyAutoRouterPlan(form.RecPathText, form.TracksText, form.HeadlandText);
             }
         }
 
-        private void ApplyAutoRouterPlan(string recText, string tracksText)
+        // lines "easting,northing"; empty when anything in it cannot be read
+        private static List<V2> ReadHeadlandText(string text)
+        {
+            var points = new List<V2>();
+            foreach (string line in (text ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] p = line.Split(',');
+                if (p.Length != 2
+                    || !double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double e)
+                    || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
+                    return new List<V2>();
+                points.Add(new V2(e, n));
+            }
+            return points;
+        }
+
+        private void ApplyAutoRouterPlan(string recText, string tracksText, string headlandText)
         {
             List<CRecPathPt> path;
             List<CTrk> tracks;
@@ -150,6 +167,19 @@ namespace AgOpenGPS
                 cboxIsSectionControlled.Checked = false;
                 cboxIsSectionControlled_Click(cboxIsSectionControlled, EventArgs.Empty);
                 Log.EventWriter("AutoRouter: section control by headland switched off (the plan switches the sections)");
+            }
+
+            // the headland line of the plan replaces the one that is there (left from an earlier plan or drawn by hand)
+            List<V2> headland = ReadHeadlandText(headlandText);
+            if (headland.Count >= 10)
+            {
+                planHeadlandDashed = false;
+                planDashCache = null;
+                if (SetHeadlandLine(headland))
+                {
+                    if (!bnd.isHeadlandOn) btnHeadlandOnOff.PerformClick();
+                    Log.EventWriter("AutoRouter: headland line of the plan, " + headland.Count + " points");
+                }
             }
 
             recPath.StopDrivingRecordedPath();
