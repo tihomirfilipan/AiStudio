@@ -6,10 +6,10 @@ namespace AgOpenGPS
     /// <summary>Following a planned path (auto field plan, AutoRouter). Pure functions without the main form, so they can be tested.</summary>
     public static class RecPathTracking
     {
-        private const double PreviewSeconds = 0.5;      // the wheels need about this long to follow
-        private const double TurnFactor = 0.6;          // share of the set look ahead distance used in and after a turn
-        private const double MinTurnDistance = 2.5;
-        private const double AfterTurn = 12.0;          // the shorter distance is kept this far after a turn
+        private const double PreviewSeconds = 0.3;      // the wheels need about this long to follow
+        private const double TurnFactor = 0.5;          // share of the set look ahead distance used in and after a turn
+        private const double MinTurnDistance = 2.2;
+        private const double AfterTurn = 20.0;          // the shorter distance is kept this far after a turn
         private const double BeforeTurn = 4.0;
         private const double TurnCurvature = 0.05;      // 1/m, a radius under 20 m is a turn
 
