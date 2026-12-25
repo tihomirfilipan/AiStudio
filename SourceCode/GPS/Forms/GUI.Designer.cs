@@ -323,12 +323,12 @@ namespace AgOpenGPS
                 //statusbar flash red undefined headland
                 if (timerSim.Enabled)
                 {
-                    if (mc.isOutOfBounds && panelSim.BackColor == Color.Transparent
+                    if (mc.isOutOfBounds && panelSim.BackColor == SimPanelBack
                         || !mc.isOutOfBounds && panelSim.BackColor == Color.Tomato)
                     {
                         if (!mc.isOutOfBounds)
                         {
-                            panelSim.BackColor = Color.Transparent;
+                            panelSim.BackColor = SimPanelBack;
                         }
                         else
                         {
@@ -937,6 +937,13 @@ namespace AgOpenGPS
 
         public void PanelSizeRightAndBottom()
         {
+            if (IsMapLayout)
+            {
+                SizeMapTiles();
+                btnFlag.Text = isStanleyUsed ? "S" : "P";
+                return;
+            }
+
             btnResetToolHeading.Visible = false;
             int viz = 0;
             for (int i = 0; i < panelRight.Controls.Count; i++)
@@ -993,7 +1000,11 @@ namespace AgOpenGPS
 
         private void PanelsAndOGLSize()
         {
-            if (!isJobStarted)
+            if (IsMapLayout)
+            {
+                PlaceMapLayout();
+            }
+            else if (!isJobStarted)
             {
                 panelBottom.Visible = false;
                 panelRight.Visible = false;
@@ -1144,6 +1155,8 @@ namespace AgOpenGPS
                 LineUpAllZoneButtons();
             }
 
+            ApplyMapLayoutColors();
+
             Properties.Settings.Default.setDisplay_isDayMode = isDay;
             Properties.Settings.Default.Save();
         }
@@ -1228,7 +1241,7 @@ namespace AgOpenGPS
 
             if (e.Button == MouseButtons.Left)
             {
-                int centerX = oglMain.Width / 2;
+                int centerX = HudWidth / 2;
                 int centerY = oglMain.Height / 2;
 
                 //0 at bottom for opengl, 0 at top for windows, so invert Y value
@@ -1236,6 +1249,10 @@ namespace AgOpenGPS
 
                 //free map view drag or click on a saved field (no field open)
                 if (!isJobStarted && FieldBrowserCapturesClick(point)) return;
+
+                //the touch buttons are drawn in the part of the map beside the side buttons
+                Point mapPoint = point;
+                point.X -= HudSide;
 
                 if (isJobStarted)
                 {
@@ -1245,7 +1262,7 @@ namespace AgOpenGPS
                         if (point.Y < 150 && point.Y > 90 && (trk.idx > -1))
                         {
 
-                            int middle = oglMain.Width / 2 + oglMain.Width / 5;
+                            int middle = HudWidth / 2 + HudWidth / 5;
                             if (point.X > middle - 80 && point.X < middle + 80)
                             {
                                 SwapDirection();
@@ -1271,7 +1288,7 @@ namespace AgOpenGPS
                             if (!isStanleyUsed)
                             {
                                 //manual uturn triggering
-                                middle = oglMain.Width / 2 - oglMain.Width / 4;
+                                middle = HudWidth / 2 - HudWidth / 4;
                                 if (point.X > middle - 100 && point.X < middle && isUTurnOn)
                                 {
                                     if (yt.isYouTurnTriggered)
@@ -1320,7 +1337,7 @@ namespace AgOpenGPS
                         //lateral
                         if (point.Y < 240 && point.Y > 170 && (trk.idx > -1))
                         {
-                            int middle = oglMain.Width / 2 - oglMain.Width / 4;
+                            int middle = HudWidth / 2 - HudWidth / 4;
                             if (point.X > middle - 100 && point.X < middle && isLateralOn)
                             {
                                 if (vehicle.functionSpeedLimit > avgSpeed)
@@ -1376,7 +1393,7 @@ namespace AgOpenGPS
 
                         if (isJobStarted)
                         {
-                            if (point.Y > oglMain.Height - 60 && point.Y < oglMain.Height - 30)
+                            if (point.Y > HudHeight - 60 && point.Y < HudHeight - 30)
                             {
                                 isPanelBottomHidden = !isPanelBottomHidden;
                                 PanelsAndOGLSize();
@@ -1386,7 +1403,7 @@ namespace AgOpenGPS
                     }
 
                     //tram override
-                    int bottomSide = oglMain.Height / 5 + 25;
+                    int bottomSide = HudHeight / 5 + 25;
 
                     if (tool.isDisplayTramControl && (point.Y > (bottomSide - 50) && point.Y < bottomSide))
                     {
@@ -1404,7 +1421,7 @@ namespace AgOpenGPS
                 }
 
                 //zoom buttons
-                if (point.X > oglMain.Width - 80)
+                if (point.X > HudWidth - 80)
                 {
                     // --
                     if (point.Y < 260 && point.Y > 170)
@@ -1438,7 +1455,7 @@ namespace AgOpenGPS
                 }
 
                 //prevent flag selection if clicking on UI areas (left side, bottom, or bottom-left where version text is)
-                if (point.X < 80 || point.Y > oglMain.Height - 60 || (point.X < 300 && point.Y > oglMain.Height - 100))
+                if (point.X < 80 || point.Y > HudHeight - 60 || (point.X < 300 && point.Y > HudHeight - 100))
                 {
                     return;
                 }
@@ -1448,8 +1465,8 @@ namespace AgOpenGPS
                 if (fc != null)
                 {
                     fc.Focus();
-                    mouseX = point.X;
-                    mouseY = oglMain.Height - point.Y;
+                    mouseX = mapPoint.X;
+                    mouseY = oglMain.Height - mapPoint.Y;
                     leftMouseDownOnOpenGL = true;
                 }
 

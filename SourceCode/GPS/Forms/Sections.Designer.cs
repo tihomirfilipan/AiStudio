@@ -154,17 +154,17 @@ namespace AgOpenGPS
             switch (state)
             {
                 case btnStates.Off:
-                    button.BackColor = isDay ? Color.Red : Color.Crimson;
+                    button.BackColor = IsMapLayout ? SectionOffColor : isDay ? Color.Red : Color.Crimson;
                     break;
                 case btnStates.Auto:
-                    button.BackColor = isDay ? Color.Lime : Color.ForestGreen;
+                    button.BackColor = IsMapLayout ? Color.FromArgb(104, 204, 52) : isDay ? Color.Lime : Color.ForestGreen;
                     break;
 
                 case btnStates.On:
-                    button.BackColor = isDay ? Color.Yellow : Color.DarkGoldenrod;
+                    button.BackColor = IsMapLayout ? Color.FromArgb(246, 200, 56) : isDay ? Color.Yellow : Color.DarkGoldenrod;
                     break;
             }
-            button.ForeColor = isDay ? Color.Black : Color.White;
+            button.ForeColor = isDay || IsMapLayout ? Color.Black : Color.White;
         }
 
         private void IndividualSectionAndButonToState(btnStates state, int sectNumber, Button btn)
@@ -195,13 +195,13 @@ namespace AgOpenGPS
             }
             HideZones();
 
-            int oglCenter = isPanelBottomHidden ? oglCenter = oglMain.Width / 2 + 30 : statusStripLeft.Width + oglMain.Width / 2;
+            int oglCenter = IsMapLayout ? Width / 2 : isPanelBottomHidden ? oglMain.Width / 2 + 30 : statusStripLeft.Width + oglMain.Width / 2;
 
             int top = 140;
 
             int buttonMaxWidth = 360, buttonHeight = 35;
 
-            if ((Height - oglMain.Height) < 80) //max size - buttons hid
+            if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
             {
                 top = Height - 85;
                 if (panelSim.Visible == true)
@@ -224,7 +224,7 @@ namespace AgOpenGPS
             {
                 //if (!isJobStarted) top = Height - 40;
 
-                int oglButtonWidth = oglMain.Width * 3 / 4;
+                int oglButtonWidth = HudWidth * 3 / 4;
 
                 int buttonWidth = Math.Min(oglButtonWidth / tool.numOfSections, buttonMaxWidth);
 
@@ -286,14 +286,14 @@ namespace AgOpenGPS
                 return;
             }
 
-            int oglCenter = isPanelBottomHidden ? oglCenter = oglMain.Width / 2 + 30 : statusStripLeft.Width + oglMain.Width / 2;
+            int oglCenter = IsMapLayout ? Width / 2 : isPanelBottomHidden ? oglMain.Width / 2 + 30 : statusStripLeft.Width + oglMain.Width / 2;
 
             int top = 130;
 
             int buttonMaxWidth = 400, buttonHeight = 30;
 
 
-            if ((Height - oglMain.Height) < 80) //max size - buttons hid
+            if (IsMapLayout ? isPanelBottomHidden : (Height - oglMain.Height) < 80) //max size - buttons hid
             {
                 top = Height - 70;
                 if (panelSim.Visible == true)
@@ -313,7 +313,7 @@ namespace AgOpenGPS
             }
 
             //if (tool.zones == 0) return;
-            int oglButtonWidth = oglMain.Width * 3 / 4;
+            int oglButtonWidth = HudWidth * 3 / 4;
             int buttonWidth = Math.Min(oglButtonWidth / tool.zones, buttonMaxWidth);
             Size size = new System.Drawing.Size(buttonWidth, buttonHeight);
 
@@ -325,7 +325,7 @@ namespace AgOpenGPS
                 btn.Size = size;
                 if (isJobStarted)
                 {
-                    btn.BackColor = Color.Red;
+                    btn.BackColor = SectionOffColor;
                 }
                 else
                 {

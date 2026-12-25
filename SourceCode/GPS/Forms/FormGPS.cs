@@ -1126,22 +1126,22 @@ namespace AgOpenGPS
             autoBtnState = btnStates.Off;
             btnSectionMasterAuto.Image = Properties.Resources.SectionMasterOff;
 
-            btnSection1Man.BackColor = Color.Red;
-            btnSection2Man.BackColor = Color.Red;
-            btnSection3Man.BackColor = Color.Red;
-            btnSection4Man.BackColor = Color.Red;
-            btnSection5Man.BackColor = Color.Red;
-            btnSection6Man.BackColor = Color.Red;
-            btnSection7Man.BackColor = Color.Red;
-            btnSection8Man.BackColor = Color.Red;
-            btnSection9Man.BackColor = Color.Red;
-            btnSection10Man.BackColor = Color.Red;
-            btnSection11Man.BackColor = Color.Red;
-            btnSection12Man.BackColor = Color.Red;
-            btnSection13Man.BackColor = Color.Red;
-            btnSection14Man.BackColor = Color.Red;
-            btnSection15Man.BackColor = Color.Red;
-            btnSection16Man.BackColor = Color.Red;
+            btnSection1Man.BackColor = SectionOffColor;
+            btnSection2Man.BackColor = SectionOffColor;
+            btnSection3Man.BackColor = SectionOffColor;
+            btnSection4Man.BackColor = SectionOffColor;
+            btnSection5Man.BackColor = SectionOffColor;
+            btnSection6Man.BackColor = SectionOffColor;
+            btnSection7Man.BackColor = SectionOffColor;
+            btnSection8Man.BackColor = SectionOffColor;
+            btnSection9Man.BackColor = SectionOffColor;
+            btnSection10Man.BackColor = SectionOffColor;
+            btnSection11Man.BackColor = SectionOffColor;
+            btnSection12Man.BackColor = SectionOffColor;
+            btnSection13Man.BackColor = SectionOffColor;
+            btnSection14Man.BackColor = SectionOffColor;
+            btnSection15Man.BackColor = SectionOffColor;
+            btnSection16Man.BackColor = SectionOffColor;
 
             btnSection1Man.Enabled = true;
             btnSection2Man.Enabled = true;
@@ -1160,14 +1160,14 @@ namespace AgOpenGPS
             btnSection15Man.Enabled = true;
             btnSection16Man.Enabled = true;
 
-            btnZone1.BackColor = Color.Red;
-            btnZone2.BackColor = Color.Red;
-            btnZone3.BackColor = Color.Red;
-            btnZone4.BackColor = Color.Red;
-            btnZone5.BackColor = Color.Red;
-            btnZone6.BackColor = Color.Red;
-            btnZone7.BackColor = Color.Red;
-            btnZone8.BackColor = Color.Red;
+            btnZone1.BackColor = SectionOffColor;
+            btnZone2.BackColor = SectionOffColor;
+            btnZone3.BackColor = SectionOffColor;
+            btnZone4.BackColor = SectionOffColor;
+            btnZone5.BackColor = SectionOffColor;
+            btnZone6.BackColor = SectionOffColor;
+            btnZone7.BackColor = SectionOffColor;
+            btnZone8.BackColor = SectionOffColor;
 
             btnZone1.Enabled = true;
             btnZone2.Enabled = true;

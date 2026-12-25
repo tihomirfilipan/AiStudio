@@ -65,7 +65,9 @@ namespace AgOpenGPS
             simTimeFactor = factor;
             if (btnSimTime == null) return;
             for (int i = 0; i < btnSimTime.Length; i++)
-                btnSimTime[i].BackColor = SimFactors[i] == factor ? Color.Orange : Color.WhiteSmoke;
+                btnSimTime[i].BackColor = SimFactors[i] == factor
+                    ? (IsMapLayout ? Color.FromArgb(214, 116, 28) : Color.Orange)
+                    : (IsMapLayout ? MapTile : Color.WhiteSmoke);
         }
     }
 }

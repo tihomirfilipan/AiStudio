@@ -474,12 +474,14 @@ namespace AgOpenGPS
                     #region 2D Ortho
 
                     // 2D Ortho ---------------------------------------////////-------------------------------------------------
+                    // the instruments stay clear of the buttons that lie on the map
+                    GL.Viewport(HudSide, HudBottom, HudWidth, HudHeight);
                     GL.MatrixMode(MatrixMode.Projection);
                     GL.PushMatrix();
                     GL.LoadIdentity();
 
                     //negative and positive on width, 0 at top to bottom ortho view
-                    GL.Ortho(-(double)oglMain.Width / 2, (double)oglMain.Width / 2, (double)oglMain.Height, 0, -1, 1);
+                    GL.Ortho(-(double)HudWidth / 2, (double)HudWidth / 2, (double)HudHeight, 0, -1, 1);
 
                     //  Create the appropriate modelview matrix.
                     GL.MatrixMode(MatrixMode.Modelview);
@@ -606,6 +608,7 @@ namespace AgOpenGPS
                     GL.Disable(EnableCap.LineStipple);
 
                     GL.PopMatrix();//  Pop the modelview.
+                    GL.Viewport(0, 0, oglMain.Width, oglMain.Height);
 
                     ////-------------------------------------------------ORTHO END---------------------------------------
 
@@ -720,7 +723,7 @@ namespace AgOpenGPS
 
                 GL.Color3(0.98f, 0.98f, 0.70f);
 
-                int edge = -oglMain.Width / 2 + 10;
+                int edge = -oglMain.Width / 2 + 10 + HudSide;
 
                 font.DrawText(edge, oglMain.Height - 80, "<-- AgIO ?");
 
@@ -1773,7 +1776,7 @@ namespace AgOpenGPS
         private void DrawManUTurnBtn()
         {
             int bottomSide = 90;
-            int two3 = -oglMain.Width / 4;
+            int two3 = -HudWidth / 4;
 
             if (!isStanleyUsed && isUTurnOn)
             {
@@ -1816,7 +1819,7 @@ namespace AgOpenGPS
 
             Texture2D turnTexture = !yt.isYouTurnTriggered ? ScreenTextures.Turn : ScreenTextures.TurnCancel;
             //int bottom = 90;
-            int two3 = oglMain.Width / 5;
+            int two3 = HudWidth / 5;
             XyCoord turnTextureCenter = new XyCoord(two3, 120);
             turnTexture.DrawCentered(turnTextureCenter, !yt.isTurnLeft ? new XyDelta(62, 30) : new XyDelta(-62, 30));
 
@@ -1858,14 +1861,14 @@ namespace AgOpenGPS
 
         private void DrawSteerCircle()
         {
-            int sizer = oglMain.Width / 15;
-            int center = oglMain.Width / 2 - sizer;
-            int bottomSide = oglMain.Height - sizer / 2;
+            int sizer = HudWidth / 15;
+            int center = HudWidth / 2 - sizer;
+            int bottomSide = HudHeight - sizer / 2;
             XyDelta textureDelta = new XyDelta(sizer, sizer);
 
             //draw the clock
             GL.Color4(0.9752f, 0.80f, 0.3f, 0.98);
-            font.DrawText(center - 210, oglMain.Height - 26, DateTime.Now.ToString("T"), 0.8);
+            font.DrawText(center - 210, HudHeight - 26, DateTime.Now.ToString("T"), 0.8);
 
             GL.PushMatrix();
 
@@ -1921,7 +1924,7 @@ namespace AgOpenGPS
         private void DrawTramMarkers()
         {
             //int sizer = 60;
-            int bottomSide = oglMain.Height / 5;
+            int bottomSide = HudHeight / 5;
             XyCoord leftDotCenter = new XyCoord(-50, bottomSide);
             XyCoord rightDotCenter = new XyCoord(+50, bottomSide);
             XyDelta dotDelta = new XyDelta(24, 24);
@@ -2155,12 +2158,12 @@ namespace AgOpenGPS
                 double avgPivotDistance = avgPivDistance * (isMetric ? 0.1 : 0.03937);
 
                 // Keep geometry identical to SteerBarText
-                double textSize = (100.0 + (oglMain.Height - 600.0)) * 0.0012;
-                int wide = (int)(oglMain.Width / 18.0);
+                double textSize = (100.0 + (HudHeight - 600.0)) * 0.0012;
+                int wide = (int)(HudWidth / 18.0);
                 if (wide < 64) wide = 64;
 
                 // Draw the dot-rail LightBar using the same sizing
-                if (isLightbarOn) DrawLightBar(oglMain.Width, oglMain.Height, avgPivotDistance);
+                if (isLightbarOn) DrawLightBar(HudWidth, HudHeight, avgPivotDistance);
 
                 // Clamp display range for the main label
                 if (avgPivotDistance > 999) avgPivotDistance = 999;
@@ -2229,16 +2232,16 @@ namespace AgOpenGPS
             if (ct.isContourBtnOn || trk.idx > -1 || recPath.isDrivingRecordedPath)
             {
                 GL.Disable(EnableCap.DepthTest);
-                int spacing = oglMain.Width / 50;
+                int spacing = HudWidth / 50;
                 if (spacing < 28) spacing = 28;
-                int offset = (int)((double)oglMain.Height / 40);
+                int offset = (int)((double)HudHeight / 40);
                 int line = 12;
                 int line2 = 8;
 
-                //int down = (int)((double)oglMain.Height/38);
-                int down = 58 + (int)((double)(oglMain.Height - 600) / 17);
+                //int down = (int)((double)HudHeight/38);
+                int down = 58 + (int)((double)(HudHeight - 600) / 17);
 
-                double textSize = (100 + (double)(oglMain.Height - 600)) * 0.0012;
+                double textSize = (100 + (double)(HudHeight - 600)) * 0.0012;
                 int pointy = 24;
 
                 double alphaBar = 1.0;
@@ -2253,7 +2256,7 @@ namespace AgOpenGPS
                 if (isBtnAutoSteerOn)
                 {
                     if (Math.Abs(err) < 0.5) err = 0;
-                    offset = (int)((double)oglMain.Height / 60);
+                    offset = (int)((double)HudHeight / 60);
                     line /= 2;
                     line2 /= 2;
                 }
@@ -2347,7 +2350,7 @@ namespace AgOpenGPS
                     center = (int)(-40 * (1 + textSize));
                 }
 
-                int wide = (int)((double)oglMain.Width / 18);
+                int wide = (int)((double)HudWidth / 18);
                 if (wide < 64) wide = 64;
 
                 double green = Math.Abs(avgPivDistance);
@@ -2415,10 +2418,10 @@ namespace AgOpenGPS
             int start = -(int)(((double)(dire.Length) * 0.45) * (22 * (1.0)));
             int down = 0;
             int baseDown = (bnd.isHeadlandOn && isHeadlandDistanceOn) ? 175 : 70;
-            int offset = (int)((oglMain.Height - 600) / 12.0);
+            int offset = (int)((HudHeight - 600) / 12.0);
             down = baseDown + offset;
 
-            double textSize = (300 + (double)(oglMain.Height - 600)) * 0.0012 + 1;
+            double textSize = (300 + (double)(HudHeight - 600)) * 0.0012 + 1;
 
             GL.Color4(0.9, 0.9, 0.9, 0.8);
 
@@ -2434,7 +2437,7 @@ namespace AgOpenGPS
 
             double size = 1.0;
             int width = (int)(18 * size * name.Length);
-            int x = oglMain.Width / 2 - 75 - width;
+            int x = HudWidth / 2 - 75 - width;
             int y = isDebugOn ? 32 : 8;
 
             GL.Color3(0.98f, 0.92f, 0.45f);
@@ -2445,7 +2448,7 @@ namespace AgOpenGPS
         {
             GL.Color3(0.90f, 0.90f, 0.93f);
 
-            int center = oglMain.Width / 2 - 60;
+            int center = HudWidth / 2 - 60;
 
             XyCoord zoomInCoord = new XyCoord(center, 50);
             XyCoord zoomOutCoord = new XyCoord(center, 200);
@@ -2457,7 +2460,7 @@ namespace AgOpenGPS
             //Pan
             if (isJobStarted)
             {
-                center = oglMain.Width / -2 + 30;
+                center = HudWidth / -2 + 30;
                 if (!isPanFormVisible)
                 {
                     XyCoord panCoord = new XyCoord(center, 50);
@@ -2465,7 +2468,7 @@ namespace AgOpenGPS
                 }
 
                 //hide show bottom menu
-                int hite = oglMain.Height - 30;
+                int hite = HudHeight - 30;
                 XyCoord menuShowHideCoord = new XyCoord(center, hite - 32);
                 ScreenTextures.MenuShowHide.Draw(menuShowHideCoord, menuShowHideCoord + sizeDelta);
 
@@ -2474,7 +2477,7 @@ namespace AgOpenGPS
                     font.DrawText(center - 56, hite - 72, "x" + gridToolSpacing.ToString(), 1);
             }
 
-            center = oglMain.Width / -2 + 10;
+            center = HudWidth / -2 + 10;
             double deg = glm.toDegrees(fixHeading);
             if (deg > 359.9) deg = 359.9;
             string strHeading = (deg).ToString("N1");
@@ -2484,7 +2487,7 @@ namespace AgOpenGPS
             if (isDebugOn)
             {
                 GL.Color3(0.9852f, 0.982f, 0.983f);
-                font.DrawText(oglMain.Width / 2 - lenth, 10, strHeading, 1);
+                font.DrawText(HudWidth / 2 - lenth, 10, strHeading, 1);
 
                 //GPS Step
                 if (distanceCurrentStepFixDisplay < 0.03 * 100)
@@ -2495,14 +2498,14 @@ namespace AgOpenGPS
             if (isMaxAngularVelocity)
             {
                 GL.Color3(0.98f, 0.4f, 0.4f);
-                font.DrawText(center - 10, oglMain.Height - 260, "*", 2);
+                font.DrawText(center - 10, HudHeight - 260, "*", 2);
             }
         }
 
         private void DrawCompass()
         {
             //Heading text
-            int center = oglMain.Width / 2 - 55;
+            int center = HudWidth / 2 - 55;
             font.DrawText(center - 8, 40, "^", 0.8);
 
             GL.PushMatrix();
@@ -2527,7 +2530,7 @@ namespace AgOpenGPS
 
                 ScreenTextures.Lift.Bind();
 
-                GL.Translate(-oglMain.Width / 12, oglMain.Height / 2 - 20, 0);
+                GL.Translate(-HudWidth / 12, HudHeight / 2 - 20, 0);
                 GL.Rotate(180, 0, 0, 1);
 
                 GL.Begin(PrimitiveType.Quads);              // Build Quad From A Triangle Strip
@@ -2558,7 +2561,7 @@ namespace AgOpenGPS
 
                 ScreenTextures.Lift.Bind();
 
-                GL.Translate(-oglMain.Width / 12, oglMain.Height / 2 - 20, 0);
+                GL.Translate(-HudWidth / 12, HudHeight / 2 - 20, 0);
 
                 if (isChangingDirection) GL.Rotate(90, 0, 0, 1);
                 else GL.Rotate(180, 0, 0, 1);
@@ -2581,7 +2584,7 @@ namespace AgOpenGPS
         {
             GL.PushMatrix();
 
-            GL.Translate(oglMain.Width / 2 - 35, oglMain.Height / 2, 0);
+            GL.Translate(HudWidth / 2 - 35, HudHeight / 2, 0);
 
             if (p_239.pgn[p_239.hydLift] == 2)
             {
@@ -2603,7 +2606,7 @@ namespace AgOpenGPS
 
             GL.Color4(0.952f, 0.980f, 0.98f, 0.99);
 
-            GL.Translate(oglMain.Width / 2 - 130, 65, 0);
+            GL.Translate(HudWidth / 2 - 130, 65, 0);
 
             ScreenTextures.Speedo.DrawCenteredAroundOrigin(new XyDelta(58, 58));
 
@@ -2624,19 +2627,19 @@ namespace AgOpenGPS
         private void DrawLostRTK()
         {
             GL.Color3(0.9752f, 0.752f, 0.40f);
-            font.DrawText(-oglMain.Width / 3, oglMain.Height / 3, "RTK Fix Lost", 2);
+            font.DrawText(-HudWidth / 3, HudHeight / 3, "RTK Fix Lost", 2);
         }
 
         private void DrawVersion(string version)
         {
             GL.Color3(1f, 1f, 1f);
-            font.DrawText(-oglMain.Width / 2.1, oglMain.Height / 1.2, version, 0.8);
+            font.DrawText(-HudWidth / 2.1, HudHeight / 1.2, version, 0.8);
         }
 
         private void DrawAge()
         {
             GL.Color3(0.9752f, 0.52f, 0.0f);
-            font.DrawText(oglMain.Width / 4, 60, "Age:" + pn.age.ToString("N1"), 1.5);
+            font.DrawText(HudWidth / 4, 60, "Age:" + pn.age.ToString("N1"), 1.5);
         }
 
         private void DrawGuidanceLineText()
@@ -2675,11 +2678,11 @@ namespace AgOpenGPS
 
             // === Scaling rules (match LightBar style) ===
             // LightBar uses: textSize = (100 + (Height - 600)) * 0.0012 and then font scale = (1.0 + textSize)
-            double textSize = (100.0 + (oglMain.Height - 600.0)) * 0.0006;
+            double textSize = (100.0 + (HudHeight - 600.0)) * 0.0006;
             double labelScale = 1.0 + textSize;
 
             // General pixel scale against a 600 px baseline; clamp to keep sane extremes
-            double scale = oglMain.Height / 600.0;
+            double scale = HudHeight / 600.0;
             if (scale < 0.6) scale = 0.6;
             if (scale > 2.0) scale = 2.0;
 
@@ -2899,16 +2902,16 @@ namespace AgOpenGPS
 
             // OpenGL's ReadPixels origin is bottom-left; convert from top-origin coordinates
             int readX = Math.Max(0, centerX - sampleSize / 2);
-            int readY = Math.Max(0, oglMain.Height - centerY_TopOrigin - sampleSize / 2);
-            int maxW = Math.Min(sampleSize, oglMain.Width - readX);
-            int maxH = Math.Min(sampleSize, oglMain.Height - readY);
+            int readY = Math.Max(0, HudHeight - centerY_TopOrigin - sampleSize / 2);
+            int maxW = Math.Min(sampleSize, HudWidth - readX);
+            int maxH = Math.Min(sampleSize, HudHeight - readY);
             if (maxW <= 0 || maxH <= 0) return false; // fallback: assume light background → use dark icon
 
             // Read pixels (BGRA order when using PixelFormat.Bgra)
             byte[] buffer = new byte[maxW * maxH * 4];
             // If you have a System.Drawing.PixelFormat in scope, fully qualify the OpenGL one:
             // using GLPixelFormat = OpenTK.Graphics.OpenGL.PixelFormat;
-            GL.ReadPixels(readX, readY, maxW, maxH,
+            GL.ReadPixels(readX + HudSide, readY + HudBottom, maxW, maxH,
                           OpenTK.Graphics.OpenGL.PixelFormat.Bgra,
                           PixelType.UnsignedByte, buffer);
 

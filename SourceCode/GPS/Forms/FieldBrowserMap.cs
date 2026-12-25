@@ -556,7 +556,8 @@ namespace AgOpenGPS
         // Screen areas that keep their own meaning (zoom buttons, pan button)
         private bool IsReservedScreenArea(Point p)
         {
-            return p.X > oglMain.Width - 80 || (p.X > 30 && p.X < 60 && p.Y > 50 && p.Y < 80);
+            int x = p.X - HudSide;
+            return x > HudWidth - 80 && x < HudWidth || (x > 30 && x < 60 && p.Y > 50 && p.Y < 80);
         }
 
         /// <summary>

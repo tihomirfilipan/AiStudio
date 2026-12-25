@@ -764,7 +764,7 @@ namespace AgOpenGPS
             int lineH = 30;
             int width = 210;
             int height = lineH * lines.Length + 16;
-            double left = oglMain.Width / 2.0 - 75 - width;
+            double left = HudWidth / 2.0 - 75 - width;
             double top = 36;
 
             GL.Color4(0.12, 0.14, 0.17, 0.85);
@@ -820,7 +820,7 @@ namespace AgOpenGPS
             double size = 2.2;
             double w = text.Length * AgOpenGPS.Core.DrawLib.Font.CharXSpacing * size + 30;
             double h = AgOpenGPS.Core.DrawLib.Font.GlyphHeight * size + 16;
-            double left = -w / 2, top = oglMain.Height * 0.22;
+            double left = -w / 2, top = HudHeight * 0.22;
             GL.Enable(EnableCap.Blend);
             if (now) GL.Color4(0.75, 0.1, 0.1, 0.85); else GL.Color4(0.85, 0.55, 0.05, 0.85);
             GL.Begin(PrimitiveType.Quads);
@@ -839,8 +839,8 @@ namespace AgOpenGPS
         private Point miniMapDragOffset;
 
         // Mini map position in map pixels (left/top), kept inside the map
-        private int MiniMapX => Math.Max(0, Math.Min(oglMain.Width - MiniMapWidth, Properties.Settings.Default.setDisplay_miniMapX));
-        private int MiniMapY => Math.Max(0, Math.Min(oglMain.Height - MiniMapHeight, Properties.Settings.Default.setDisplay_miniMapY));
+        private int MiniMapX => Math.Max(0, Math.Min(HudWidth - MiniMapWidth, Properties.Settings.Default.setDisplay_miniMapX));
+        private int MiniMapY => Math.Max(0, Math.Min(HudHeight - MiniMapHeight, Properties.Settings.Default.setDisplay_miniMapY));
         private int MiniMapLeftOffset => MiniMapX;
         private int MiniMapTop => MiniMapY;
 
@@ -886,7 +886,7 @@ namespace AgOpenGPS
             int x = MiniMapX, y = MiniMapY;
 
             // background (in the normal 2D overlay coordinates)
-            double left = -oglMain.Width / 2.0 + x;
+            double left = -HudWidth / 2.0 + x;
             GL.Color4(0.12, 0.14, 0.17, 0.88);
             GL.Begin(PrimitiveType.Quads);
             GL.Vertex2(left, y);
@@ -896,7 +896,7 @@ namespace AgOpenGPS
             GL.End();
 
             // own viewport and projection: field fitted, vehicle heading up
-            GL.Viewport(x, oglMain.Height - y - MiniMapHeight, MiniMapWidth, MiniMapHeight);
+            GL.Viewport(HudSide + x, HudBottom + HudHeight - y - MiniMapHeight, MiniMapWidth, MiniMapHeight);
             GL.MatrixMode(MatrixMode.Projection);
             GL.PushMatrix();
             GL.LoadIdentity();
@@ -962,7 +962,7 @@ namespace AgOpenGPS
             GL.MatrixMode(MatrixMode.Projection);
             GL.PopMatrix();
             GL.MatrixMode(MatrixMode.Modelview);
-            GL.Viewport(0, 0, oglMain.Width, oglMain.Height);
+            GL.Viewport(HudSide, HudBottom, HudWidth, HudHeight);
 
             DrawMiniMapRotateButton(left, y);
         }
@@ -1029,21 +1029,22 @@ namespace AgOpenGPS
             oglMain.MouseDown += (s, e) =>
             {
                 if (e.Button != MouseButtons.Left || !IsMiniMapShown) return;
-                if (MiniMapRotateButtonRect.Contains(e.Location))
+                if (MiniMapRotateButtonRect.Contains(e.X - HudSide, e.Y))
                 {
                     ToggleMiniMapRotate();
                     return;
                 }
-                if (e.X >= MiniMapX && e.X <= MiniMapX + MiniMapWidth && e.Y >= MiniMapY && e.Y <= MiniMapY + MiniMapHeight)
+                int hx = e.X - HudSide;
+                if (hx >= MiniMapX && hx <= MiniMapX + MiniMapWidth && e.Y >= MiniMapY && e.Y <= MiniMapY + MiniMapHeight)
                 {
                     miniMapDragging = true;
-                    miniMapDragOffset = new Point(e.X - MiniMapX, e.Y - MiniMapY);
+                    miniMapDragOffset = new Point(hx - MiniMapX, e.Y - MiniMapY);
                 }
             };
             oglMain.MouseMove += (s, e) =>
             {
                 if (!miniMapDragging) return;
-                Properties.Settings.Default.setDisplay_miniMapX = e.X - miniMapDragOffset.X;
+                Properties.Settings.Default.setDisplay_miniMapX = e.X - HudSide - miniMapDragOffset.X;
                 Properties.Settings.Default.setDisplay_miniMapY = e.Y - miniMapDragOffset.Y;
                 oglMain.Invalidate();
             };

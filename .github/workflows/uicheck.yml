@@ -1,0 +1,43 @@
+# TEMPORARY: starts the program on Windows and takes pictures of the main screen
+name: UI check
+on:
+  push:
+    branches: ['claude/agopengps-projekt-pi616w']
+    paths: ['.github/uicheck/**', '.github/workflows/uicheck.yml']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/setup-dotnet@v4
+    - name: Build
+      run: dotnet build SourceCode/GPS/AgOpenGPS.csproj -c Debug -o out -v q
+    - name: Build check
+      run: dotnet build .github/uicheck/uicheck.csproj -o out -v q
+    - name: Software OpenGL
+      shell: pwsh
+      run: |
+        $r = Invoke-RestMethod https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest -Headers @{Authorization='Bearer ${{ github.token }}'}
+        $u = ($r.assets | Where-Object name -like '*release-msvc.7z').browser_download_url
+        Invoke-WebRequest $u -OutFile mesa.7z
+        7z x mesa.7z -omesa | Out-Null
+        Copy-Item mesa/x64/*.dll out/
+    - name: Run
+      shell: powershell
+      run: |
+        try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host $_ }
+        $env:GALLIUM_DRIVER = 'llvmpipe'
+        $p = Start-Process out/uicheck.exe -WorkingDirectory out -PassThru
+        if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Host 'killed' }
+        Get-Content out/uicheck.log
+    - name: Pictures
+      if: always()
+      shell: pwsh
+      run: |
+        Get-ChildItem out/shot*.jpg | ForEach-Object {
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ("IMG " + $_.BaseName + " " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+        }
