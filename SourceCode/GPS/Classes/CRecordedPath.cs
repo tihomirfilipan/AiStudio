@@ -84,6 +84,8 @@ namespace AgOpenGPS
         private double simSpeedFactor = 1.0;
         private bool lastPathReverse;
         private bool pathHasPlannedReverse;
+        private bool isPlannedPath;
+        private double segmentPosition;     // how far the vehicle is along the segment A - B (0..1)
         private int cuspHoldTicks;
         private double lastSimStep = double.NaN;
 
@@ -103,6 +105,8 @@ namespace AgOpenGPS
             lastSimStep = double.NaN;
             lastPathReverse = false;
             pathHasPlannedReverse = recList.Exists(q => q.speed < 0);
+            // a plan has whole speeds (10, 8, 6, -4), a path recorded by driving has measured ones
+            isPlannedPath = recList.TrueForAll(q => Math.Abs(q.speed - Math.Round(q.speed)) < 1e-6);
             cuspHoldTicks = 0;
             //create the dubins path based on start and goal to start of recorded path
             A = B = C = 0;
@@ -311,7 +315,18 @@ namespace AgOpenGPS
                     double leadOff = mps * (mf.tool.lookAheadOffSetting > 0
                         ? mf.tool.lookAheadOffSetting + 4.0 / mf.gpsHz
                         : mf.tool.turnOffDelay);
-                    bool wanted = autoBtn ? WorkFlagAhead(C, leadOff) : WorkFlagAhead(C, leadOn);
+                    bool wanted;
+                    if (isPlannedPath)
+                    {
+                        // measured from the vehicle, not from the nearest point: the points are about a
+                        // metre apart, which left the ends of the passes that much too short or too long
+                        double along = segmentPosition * glm.Distance(recList[A].easting, recList[A].northing, recList[B].easting, recList[B].northing);
+                        // after a stop (cusp) the speed is still near zero: at least a metre ahead
+                        wanted = RecPathTracking.WorkFlagAhead(recList, A, along + Math.Max(leadOn, 1.0))
+                            // off a little later than the look ahead says: it leaves no strip before the headland
+                            || (autoBtn && RecPathTracking.WorkFlagAhead(recList, A, along + leadOff - 0.35));
+                    }
+                    else wanted = autoBtn ? WorkFlagAhead(C, leadOff) : WorkFlagAhead(C, leadOn);
                     if (autoBtn != wanted) mf.btnSectionMasterAuto.PerformClick();
                 }
                 else
@@ -553,6 +568,7 @@ namespace AgOpenGPS
 
             rEastRP = recList[A].easting + (U * dx);
             rNorthRP = recList[A].northing + (U * dz);
+            segmentPosition = U;
 
             //update base on autosteer settings and distance from line
             double goalPointDistance = mf.vehicle.UpdateGoalPointDistance();
@@ -662,6 +678,15 @@ namespace AgOpenGPS
             steerAngleRP = glm.toDegrees(Math.Atan(2 * (((goalPointRP.easting - pivotAxlePosRP.easting) * Math.Cos(localHeading))
                 + ((goalPointRP.northing - pivotAxlePosRP.northing) * Math.Sin(localHeading))) * mf.vehicle.VehicleConfig.Wheelbase / goalPointDistanceSquared));
             if (reverseDrive) steerAngleRP = -steerAngleRP;
+
+            // a planned path: the wheels follow the curve of the path itself and only the error is steered out by
+            // pure pursuit. The goal point some 5 m ahead alone cut the end of every turn, so the implement went
+            // into the ground turned and up to a metre beside the pass.
+            if (isPlannedPath)
+            {
+                steerAngleRP = RecPathTracking.SteerAngle(recList, A, U, distanceFromCurrentLinePivot, mf.fixHeading - inty,
+                    goalPointDistance, mf.avgSpeed, mf.vehicle.VehicleConfig.Wheelbase);
+            }
 
             if (steerAngleRP < -mf.vehicle.maxSteerAngle) steerAngleRP = -mf.vehicle.maxSteerAngle;
             if (steerAngleRP > mf.vehicle.maxSteerAngle) steerAngleRP = mf.vehicle.maxSteerAngle;
