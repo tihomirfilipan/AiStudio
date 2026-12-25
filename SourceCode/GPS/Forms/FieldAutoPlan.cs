@@ -546,27 +546,23 @@ namespace AgOpenGPS
 
         private const double PassNumberSize = 2.0;
 
-        // Point of a pass (run from..to of the path) that lies the given distance ahead of the
-        // vehicle, measured along its heading: the one nearest to that distance
-        private bool RowPoint(int from, int to, int vehicleIdx, double ahead, out double e, out double n)
+        // Point of a pass (run from..to of the path) in front of the tractor and on the screen, nearest to the place the
+        // given distance straight ahead of it. For passes side by side these points form one line across the screen.
+        private bool RowPoint(int from, int to, double ahead, double margin, out double e, out double n)
         {
             e = n = 0;
             var list = recPath.recList;
-            if (list.Count == 0) return false;
-            int v = Math.Max(0, Math.Min(list.Count - 1, vehicleIdx));
-            double h = list[v].heading;
-            double de = Math.Sin(h), dn = Math.Cos(h);
-            double ve = list[v].easting, vn = list[v].northing;
+            double de = Math.Sin(pivotAxlePos.heading), dn = Math.Cos(pivotAxlePos.heading);
             double best = double.MaxValue;
             int bestK = -1;
-            int lo = Math.Max(0, Math.Min(from, to)), hi = Math.Min(list.Count - 1, Math.Max(from, to));
-            for (int k = lo; k <= hi; k++)
+            for (int k = Math.Max(0, from); k <= Math.Min(list.Count - 1, to); k++)
             {
-                double fwd = (list[k].easting - ve) * de + (list[k].northing - vn) * dn;
-                double d = Math.Abs(fwd - ahead);
-                if (d < best) { best = d; bestK = k; }
+                double x = list[k].easting - pivotAxlePos.easting, y = list[k].northing - pivotAxlePos.northing;
+                double fwd = x * de + y * dn, side = x * dn - y * de;
+                double d = (fwd - ahead) * (fwd - ahead) + side * side;
+                if (fwd > 3.0 && d < best && IsOnScreen(list[k].easting, list[k].northing, margin)) { best = d; bestK = k; }
             }
-            if (bestK < 0 || best > 10.0) return false;
+            if (bestK < 0) return false;
             e = list[bestK].easting;
             n = list[bestK].northing;
             return true;
@@ -622,22 +618,18 @@ namespace AgOpenGPS
             var order = new List<int>(8);
             for (int i = Math.Max(0, current); i < recPathLabels.Count && order.Count < 6; i++)
                 if (!recPathLabels[i].IsHeadland) order.Add(i);
-            // the current pass is labelled a bit ahead of the vehicle (on the pass), the others at
-            // the start of their pass
-            int ahead = Math.Max(0, Math.Min(recPath.recList.Count - 1, idx));
-            // 30 m ahead of the vehicle, nearer when the view is zoomed in and that place is off the screen
-            double margin = minSep * 0.6, rowAhead = 30.0;
-            CRecPathPt at = recPath.recList[ahead];
-            while (rowAhead > 4.0 && !IsOnScreen(at.easting + Math.Sin(at.heading) * rowAhead, at.northing + Math.Cos(at.heading) * rowAhead, margin))
-                rowAhead -= 2.0;
+            // 30 m ahead of the vehicle (farther when zoomed out, clear of the tractor), nearer when the view is zoomed in and that place is off the screen
+            double margin = minSep * 0.6, rowAhead = Math.Max(30.0, minSep * 1.5);
+            while (rowAhead > 4.0 && !IsOnScreen(pivotAxlePos.easting + Math.Sin(pivotAxlePos.heading) * rowAhead,
+                pivotAxlePos.northing + Math.Cos(pivotAxlePos.heading) * rowAhead, margin))
+                rowAhead *= 0.93;
 
             var shown = new List<RunLabel>(recPathLabels.Count);
             foreach (int i in order)
             {
                 RunLabel label = recPathLabels[i];
-                // every pass ahead gets its number at the same distance ahead of the vehicle, so
-                // the numbers form one line across the screen ahead of the tractor
-                if (recPath.isDrivingRecordedPath && RowPoint(label.StartIndex, label.EndIndex, idx, rowAhead, out double rowE, out double rowN))
+                // the numbers form one line across the screen ahead of the tractor, at any zoom
+                if (RowPoint(label.StartIndex, label.EndIndex, rowAhead, margin, out double rowE, out double rowN))
                 {
                     label.E = rowE;
                     label.N = rowN;
@@ -648,7 +640,7 @@ namespace AgOpenGPS
                     label.E = recPath.recList[st].easting;
                     label.N = recPath.recList[st].northing;
                 }
-                // still off the screen: the number moves along the pass to the part that can be seen
+                // nothing of the pass in front of the tractor: the number moves along the pass to the part that can be seen
                 if (!IsOnScreen(label.E, label.N, margin))
                 {
                     double seenE = label.E, seenN = label.N;
