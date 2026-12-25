@@ -183,8 +183,17 @@ namespace AgOpenGPS
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 float s = size / 48f;
                 var field = new[] { new PointF(4 * s, 44 * s), new PointF(4 * s, 8 * s), new PointF(32 * s, 4 * s), new PointF(44 * s, 44 * s) };
-                using (var b = new SolidBrush(Color.FromArgb(56, 142, 60))) g.FillPolygon(b, field);
-                using (var p = new Pen(Color.FromArgb(255, 112, 67), 2.5f * s)) g.DrawPolygon(p, field);
+                // lit from the top left with a soft shadow, like the other icons
+                for (int i = 3; i >= 1; i--)
+                    using (var p = new Pen(Color.FromArgb(28, 0, 0, 0), (1.5f + i) * s))
+                    {
+                        g.TranslateTransform(0.8f * s, 1.4f * s);
+                        g.DrawPolygon(p, field);
+                        g.ResetTransform();
+                    }
+                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, 0, size, size), Color.FromArgb(124, 204, 118), Color.FromArgb(27, 94, 32), 60f)) g.FillPolygon(b, field);
+                using (var p = new Pen(Color.FromArgb(191, 54, 12), 3f * s)) g.DrawPolygon(p, field);
+                using (var p = new Pen(Color.FromArgb(255, 158, 110), 1.3f * s)) g.DrawPolygon(p, field);
                 using (var p = new Pen(Color.FromArgb(255, 224, 102), 2.2f * s))
                     for (int i = 0; i < 4; i++) g.DrawLine(p, (11 + i * 8) * s, 40 * s, (11 + i * 8) * s, (16 - i) * s);
                 using (var p = new Pen(Color.White, 2.6f * s))
@@ -192,7 +201,9 @@ namespace AgOpenGPS
                     g.DrawArc(p, 11 * s, 9 * s, 8 * s, 10 * s, 180, 180);
                     g.DrawArc(p, 27 * s, 7 * s, 8 * s, 10 * s, 180, 180);
                 }
-                using (var b = new SolidBrush(Color.FromArgb(21, 101, 192))) g.FillEllipse(b, 26 * s, 26 * s, 20 * s, 20 * s);
+                using (var b = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillEllipse(b, 26.8f * s, 27.4f * s, 20 * s, 20 * s);
+                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(25 * s, 25 * s, 22 * s, 22 * s), Color.FromArgb(100, 181, 246), Color.FromArgb(13, 71, 161), 60f)) g.FillEllipse(b, 26 * s, 26 * s, 20 * s, 20 * s);
+                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(28 * s, 26 * s, 16 * s, 10 * s), Color.FromArgb(150, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f)) g.FillEllipse(b, 29 * s, 27 * s, 14 * s, 8 * s);
                 using (var f = new Font("Tahoma", 9f * s, FontStyle.Bold))
                 using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                     g.DrawString(letter, f, Brushes.White, new RectangleF(26 * s, 26 * s, 20 * s, 20 * s), fmt);
