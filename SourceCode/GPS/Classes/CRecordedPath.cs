@@ -431,27 +431,42 @@ namespace AgOpenGPS
             mf.btnResumePath.Enabled = true;
         }
 
-        private void GetDubinsPath(vec3 goal)
+        private List<vec3> ApproachCurve(vec3 goal, double radius, double straight)
         {
-            CDubins.turningRadius = mf.yt.youTurnRadius * 1.2;
-            CDubins dubPath = new CDubins();
-
-            // current psition
-            pivotAxlePosRP = mf.pivotAxlePos;
+            CDubins.turningRadius = radius;
+            vec3 p = mf.pivotAxlePos;
 
             //bump it forward
-            vec3 pt2 = new vec3
-            {
-                easting = pivotAxlePosRP.easting + (Math.Sin(pivotAxlePosRP.heading) * 3),
-                northing = pivotAxlePosRP.northing + (Math.Cos(pivotAxlePosRP.heading) * 3),
-                heading = pivotAxlePosRP.heading
-            };
+            vec3 from = new vec3(p.easting + (Math.Sin(p.heading) * straight), p.northing + (Math.Cos(p.heading) * straight), p.heading);
+            return new CDubins().GenerateDubins(from, goal);
+        }
+
+        private static double LengthOf(List<vec3> line)
+        {
+            double length = 0;
+            for (int i = 1; i < line.Count; i++) length += glm.Distance(line[i - 1], line[i]);
+            return length;
+        }
+
+        private void GetDubinsPath(vec3 goal)
+        {
+            // current psition
+            pivotAxlePosRP = mf.pivotAxlePos;
 
             //get the dubins path vec3 point coordinates of turn
             shortestDubinsList.Clear();
             shuttleDubinsList.Clear();
 
-            shortestDubinsList = dubPath.GenerateDubins(pt2, goal);
+            double radius = mf.yt.youTurnRadius;
+            shortestDubinsList = ApproachCurve(goal, radius * 1.2, 3);
+
+            // close to the goal the wide curve can have no room and makes a full circle: with the turning radius itself and
+            // a shorter straight piece it often goes without the circle
+            foreach (double wide in new[] { 1.2, 1.0 })
+            {
+                List<vec3> tight = ApproachCurve(goal, radius * wide, 0.5);
+                if (tight.Count > 0 && LengthOf(tight) + (3 * radius) < LengthOf(shortestDubinsList)) shortestDubinsList = tight;
+            }
 
             //if Dubins returns 0 elements, there is an unavoidable blockage in the way.
             if (shortestDubinsList.Count > 0)

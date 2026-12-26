@@ -1,3 +1,6 @@
+• Mali ekran (tablet): prozor koji je veći od ekrana, npr. Konfiguracija, sam se smanji zajedno s tipkama, pa se vide i Spremi i Izlaz.
+• Prilaz traci: traktor više ne napravi puni krug kad stoji malo sa strane ispred početka, ako ima mjesta za blagu krivulju.
+• Prikaz tipki (Uredi): ponovno uključene tipke donje trake pojave se odmah, bez ponovnog pokretanja.
 • Tipka R (AutoRouter) je siva dok je uključena linija vođenja. Klik na sivu prebacuje na spremljenu putanju i gasi liniju, AutoRouter se ne otvara. AutoRouter se otvara kad je R u boji ili kad putanje nema.
 • Kontura i putanja također više nisu uključene zajedno.
 • Plan bez suvišnih petlji: gdje bi traktor vozio puni krug, okrene se s vožnjom unatrag ako ima mjesta. Za to treba ponovno izračunati plan.

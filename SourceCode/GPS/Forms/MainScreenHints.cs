@@ -19,6 +19,7 @@ namespace AgOpenGPS
             hintTexts = BuildHintTexts();
             buttonHints = new ButtonHints(FindButtonHint);
             Application.AddMessageFilter(buttonHints);
+            FormFit.Watch(this);
             FormClosed += (s, e) => { Application.RemoveMessageFilter(buttonHints); buttonHints.Dispose(); };
         }
 
