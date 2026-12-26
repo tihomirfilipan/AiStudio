@@ -1,3 +1,6 @@
+• Popravljeno: prozori s pitanjem (brisanje obrađenog, promjena vozila i priključka, zatvaranje polja) zatvarali su se sami i sve je bilo prekinuto.
+
+Verzija 0.1.197
 • AutoRouter: broj prolaza uvratine bira se tipkama 1, 2, 3, 4 i auto, a brojevi imaju velike tipke − i +. Računanje više ne blokira prozor i novi izbor odmah prekida staro računanje.
 • Mali ekran (tablet): glavni prozor stane iznad trake Windowsa pa se vide i donje tipke, a dugački izbornici imaju manja slova da stanu cijeli. Tipke putanje više nisu nabijene ni odrezane kad je lijevi izbornik otvoren.
 • Svi prozori s tipkama imaju X gore desno. X radi isto što i tipka za izlaz u tom prozoru.

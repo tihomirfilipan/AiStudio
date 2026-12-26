@@ -49,7 +49,8 @@ namespace AgOpenGPS.Helpers
             form.MinimizeBox = false;
             form.MaximizeBox = false;
             form.ShowIcon = false;
-            if (isBare) form.Text = "";
+            // never empty: that makes Windows build the window anew, and a question on the screen then closes as cancelled
+            if (isBare) form.Text = " ";
             // the title bar of a tool window is too low for a finger
             if (isBare || form.FormBorderStyle == FormBorderStyle.FixedToolWindow) form.FormBorderStyle = FormBorderStyle.FixedDialog;
             else if (form.FormBorderStyle == FormBorderStyle.SizableToolWindow) form.FormBorderStyle = FormBorderStyle.Sizable;
