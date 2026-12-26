@@ -725,6 +725,11 @@ namespace AgOpenGPS
                 }
             }
 
+            // never over the tractor; when it reaches the line on its new pass, the level row in front of it takes over
+            Predicate<KeyValuePair<int, PointF>> onTractor = p => Math.Abs(p.Value.X - tractorX) < 35 && p.Value.Y > tractorY - 85 && p.Value.Y < tractorY + 50;
+            if (places.Exists(p => passes[p.Key] == current && onTractor(p))) places.Clear();
+            places.RemoveAll(onTractor);
+
             // the level row, also when the line of the turn is not on the screen
             if (places.Count < Math.Min(2, passes.Count))
             {
