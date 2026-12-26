@@ -611,7 +611,7 @@ namespace AgOpenGPS
             bool mini = IsMapLayout && IsMiniMapShown;
             Func<double, double, bool> allowed = (x, y) =>
                 Math.Abs(x) < halfW - 18 && y >= top - 1 && y < bottom
-                && !(mini && x < -halfW - HudSide + MiniMapWidth + 16 && y < PanIconY + MapTouchIcon + 16)
+                && !(mini && x < -halfW + 90 && y > PanIconY - 16 && y < PanIconY + MapTouchIcon + 16)   // pan icon; the mini map itself is only background
                 && !(x > halfW - 90 && y > 170 && y < 262)            // zoom button
                 && !(x < -halfW + 90 && y > HudHeight - 90);           // button that hides the bars
 
