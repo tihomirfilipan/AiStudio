@@ -110,13 +110,15 @@ static class UiCheck
                 string rec = string.Join("\r\n", File.ReadAllLines("rec.txt").Select((l, i) => { if (i < 2 || l == "") return l; var p = l.Split(','); p[0] = (e + double.Parse(p[0], inv)).ToString("F3", inv); p[1] = (n + double.Parse(p[1], inv)).ToString("F3", inv); return string.Join(",", p); }));
                 Call("ApplyAutoRouterPlan", rec, "", "");
                 f.camera.PitchInDegrees = 0;
-                f.recPath.isFollowingRecPath = true; f.recPath.currentPositonIndex = 1416;
+                f.recPath.isFollowingRecPath = true; f.recPath.currentPositonIndex = 856;
                 f.sim.stepDistance = 0;
                 break;
             case 2: Shot("a_2d"); f.camera.PitchInDegrees = -65; break;
-            case 3: Shot("b_3d"); f.camera.PitchInDegrees = 0; for (int z = 0; z < 7; z++) f.camera.ZoomOut(); Call("SetZoom"); break;
-            case 4: Shot("c_far"); for (int z = 0; z < 14; z++) f.camera.ZoomIn(); Call("SetZoom"); Click("btnLeftMenu"); break;
-            case 5: Environment.Exit(0); break;
+            case 3: Shot("b_3d"); f.camera.PitchInDegrees = 0; for (int z = 0; z < 4; z++) f.camera.ZoomOut(); Call("SetZoom"); break;
+            case 4: Shot("c_mid"); for (int z = 0; z < 3; z++) f.camera.ZoomOut(); Call("SetZoom"); break;
+            case 5: Shot("d_far"); for (int z = 0; z < 3; z++) f.camera.ZoomIn(); Call("SetZoom"); f.panelDrag.Visible = false; f.recPath.isDrivingRecordedPath = false; break;
+            case 6: Shot("e_nomini"); f.panelDrag.Visible = true; AgOpenGPS.Properties.Settings.Default.setDisplay_planMiniMap = false; f.sim.headingTrue = 1.2; f.sim.stepDistance = 0.3; break;
+            case 7: f.sim.stepDistance = 0; Shot("f_turned"); break;
             default: Environment.Exit(0); break;
         }
     }
