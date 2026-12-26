@@ -23,14 +23,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Models, Services, ViewModels, RemoteServer]
+        include:
+          - { project: Models, args: '' }
+          - { project: ViewModels, args: '' }
+          - { project: RemoteServer, args: '' }
+          - { project: Services, args: '--filter TestCategory!=HotPath&TestCategory!=Corpus' }
+          # Work per GPS cycle, slow in Debug.
+          - { project: Services, args: '-c Release --filter TestCategory=HotPath' }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/sharpisoterm-cache
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-      - run: dotnet test Tests/AgOpenWeb.${{ matrix.project }}.Tests -p:DesktopOnly=true --logger "console;verbosity=minimal"
+      - run: dotnet test Tests/AgOpenWeb.${{ matrix.project }}.Tests -p:DesktopOnly=true --logger "console;verbosity=minimal" $ARGS
+        env:
+          ARGS: ${{ matrix.args }}
+
+  # Hours of turn planning over many fields; the release does not wait for it.
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/sharpisoterm-cache
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet test Tests/AgOpenWeb.Services.Tests -p:DesktopOnly=true --filter TestCategory=Corpus --logger "console;verbosity=minimal"
 
   apk:
     runs-on: ubuntu-latest
