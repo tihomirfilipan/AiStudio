@@ -2436,10 +2436,14 @@ function planFieldOnce(boundary, o) {
     for (var i = 1; i < q.length; i++) {
       if (dist(q[i - 1], q[i]) < 0.02) continue;
       h = headOf(q[i - 1], q[i]);
-      if (p !== null) { d = h - p; a += Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(a) > 4.5) return true; }
+      if (p !== null) { d = Math.atan2(Math.sin(h - p), Math.cos(h - p)); if (Math.abs(d) < 1) a += d; if (Math.abs(a) > 4.5) return true; }   // a bigger step is the joint with the pass, not a turn
       p = h;
     }
     return false;
+  }
+  // only for a plan turned round, with the added middle pass, or at a pass end inside the field: other plans stay as they are
+  function loopFree(sa, sb) {
+    return !!(o.from || res.seamFill || midEnd(passes.indexOf(sa.pass), !sa.rev) || midEnd(passes.indexOf(sb.pass), !!sb.rev));
   }
   function withoutLoop(sa, sb, Rt, t) {
     var over = Math.max(TIGHT_OVER, overFence(turnPoints(t))), best = null, axle = Math.max(0.3, axleOver(turnPoints(t)));
@@ -3186,8 +3190,8 @@ function planFieldOnce(boundary, o) {
             if (lt4 && lt4.bare <= 0.7 * bare) t = lt4;
           }
         }
-        // a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
-        if (t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
+        // step 4: a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
+        if (kinds && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
         out.sol.push(t);
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
