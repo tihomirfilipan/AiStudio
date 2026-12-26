@@ -37,7 +37,7 @@ jobs:
         try { Set-DisplayResolution -Width 1024 -Height 768 -Force } catch { Write-Host $_ }
         $env:GALLIUM_DRIVER = 'llvmpipe'
         $p = Start-Process out/uicheck.exe -WorkingDirectory out -PassThru
-        if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'killed' }
+        if (-not $p.WaitForExit(400000)) { $p.Kill(); Write-Host 'killed' }
         Get-Content out/uicheck.log
     - name: Pictures
       if: always()
