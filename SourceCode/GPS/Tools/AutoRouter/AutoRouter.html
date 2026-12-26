@@ -651,10 +651,15 @@ function bareArea(r) {   // m2 of the work area the implement never works
 function planSqueezed(boundary, o) {
   var r = planFieldOnce(boundary, o);
   if (r.error || !r.plan4) return r;
+  var revs = function (x) { var c = 0; for (var i = 1; i < x.plan4.length; i++) if (x.plan4[i].rev && !x.plan4[i - 1].rev) c++; return c; };
+  if (r.edgeL && r.edgeL.through && revs(r)) {   // the seam pass from headland to headland must not cost reversing turns either
+    var qt = {}; for (var kt in o) qt[kt] = o[kt]; qt.edgeThrough = false;
+    var rt = planFieldOnce(boundary, qt);
+    if (!rt.error && rt.plan4 && revs(rt) < revs(r)) { r = rt; o = qt; }
+  }
   var used = r.edgeU ? Math.max(r.edgeU.U1, r.edgeU.U2) / 100 : 0;
   if (!o.edgeAuto) used = o.edgeN > 0 ? o.edgeSq || 0 : 0;
   if (!(used > 0.0005)) return r;
-  var revs = function (x) { var c = 0; for (var i = 1; i < x.plan4.length; i++) if (x.plan4[i].rev && !x.plan4[i - 1].rev) c++; return c; };
   var at = function (f) {
     var q = {}; for (var k in o) q[k] = o[k];
     q.edgeSq = Math.min(o.edgeSq || 0, used) * f; q.edgeZ1 = (o.edgeZ1 || 0) * f; q.edgeZ2 = (o.edgeZ2 || 0) * f;
@@ -1402,7 +1407,7 @@ function planFieldOnce(boundary, o) {
         if (cur) search();
         // the seam pass ends in the middle of the field, not more than L before the headland: tried also from headland to
         // headland, with the compression searched for it (a little double work, but no turn in the middle)
-        if (cur && curS.mids[0] + curS.mids[1] > 0) {
+        if (cur && o.edgeThrough !== false && curS.mids[0] + curS.mids[1] > 0) {
           var keep = [cur, curS, RP.z1, RP.z2];
           RP.z1 = RP.z2 = 0; through = true;
           var rt = tryG(1, 1), good = false;
