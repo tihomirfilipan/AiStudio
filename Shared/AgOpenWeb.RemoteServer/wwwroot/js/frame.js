@@ -14,7 +14,8 @@ function renderSkia(canvas, rp) {
   drawImagerySk(canvas); // imagery overlays the ground where present
   drawCoverageSk(canvas);
   drawCoverageEdgeSk(canvas); // crisp vector perimeter over the raster (server-fed)
-  drawGridSk(canvas);
+  if (!FieldMap.satOn()) drawGridSk(canvas);
+  FieldMap.draw(canvas); // no field open: the saved fields
   const outOfBounds = !!(tick && tick.op && tick.op.outOfBounds); // #494
   if (scene) {
     for (let bi = 0; bi < scene.boundaries.length; bi++)
@@ -101,6 +102,7 @@ function skFrame(ts) {
   if (_fpsT0 === 0) _fpsT0 = _now;
   else { _fpsFrames++; const dt = _now - _fpsT0; if (dt >= 500) { fps = _fpsFrames * 1000 / dt; _fpsFrames = 0; _fpsT0 = _now; } }
   noteFrameStart(_now);      // where the frame's time goes, for the bug report dump (alerts.js)
+  FieldMap.frame();          // no field open: origin, outlines
   const rp = updateCamera(); // follow mode + rotation + perspM, once per frame
   maybeSaveView();           // persist tilt/zoom changes (debounced) — issue #35
   sampleCurveMark();         // drop record-curve path dots as the vehicle drives

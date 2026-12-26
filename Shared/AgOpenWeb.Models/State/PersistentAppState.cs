@@ -121,6 +121,13 @@ public class PersistentAppState : ObservableObject
     private string _lastOpenedField = string.Empty;
     public string LastOpenedField { get => _lastOpenedField; set => SetProperty(ref _lastOpenedField, value); }
 
+    // ---- GPS offset fix (metres), kept until it is set to zero ----
+    private double _driftEasting;
+    public double DriftEasting { get => _driftEasting; set => SetProperty(ref _driftEasting, double.IsFinite(value) ? value : 0); }
+
+    private double _driftNorthing;
+    public double DriftNorthing { get => _driftNorthing; set => SetProperty(ref _driftNorthing, double.IsFinite(value) ? value : 0); }
+
     // ---- App lifecycle / migration ----
     private bool _isFirstRun = true;
     public bool IsFirstRun { get => _isFirstRun; set => SetProperty(ref _isFirstRun, value); }

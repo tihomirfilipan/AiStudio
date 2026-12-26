@@ -160,6 +160,12 @@ public sealed class RemoteServerHost
     {
         if (_tileCache.TryGetValue(quadkey, out var cached))
             return cached.Length == 0 ? (TileReply.NoTile, null) : (TileReply.Tile, cached);
+        if (SatTileStore.Read(quadkey) is { } kept)
+        {
+            if (_tileCache.Count > 1024) _tileCache.Clear();
+            _tileCache[quadkey] = kept;
+            return kept.Length == 0 ? (TileReply.NoTile, null) : (TileReply.Tile, kept);
+        }
         TileReply reply;
         byte[]? bytes = null;
         try
@@ -176,6 +182,7 @@ public sealed class RemoteServerHost
         if (reply == TileReply.Failed) return (reply, null);
         if (_tileCache.Count > 1024) _tileCache.Clear();
         _tileCache[quadkey] = reply == TileReply.Tile ? bytes! : Array.Empty<byte>();
+        SatTileStore.Write(quadkey, _tileCache.TryGetValue(quadkey, out var tile) ? tile : Array.Empty<byte>());
         return reply == TileReply.Tile ? (reply, bytes) : (reply, null);
     }
 
@@ -202,6 +209,9 @@ public sealed class RemoteServerHost
     /// in memory has fewer points); empty without one. For the AutoRouter page: the same boundary
     /// gives the same plan as in the Windows program.</summary>
     public Func<string>? FieldBoundaryProvider { get; set; }
+
+    /// <summary>The outer boundaries of all saved fields: name and latitude, longitude pairs.</summary>
+    public Func<IReadOnlyList<(string Name, IReadOnlyList<double[]> Ring)>>? FieldOutlinesProvider { get; set; }
 
     /// <summary>Where the drive of the plan starts, as JSON. Argument: a pass number, 0 = by the start mode.</summary>
     public Func<int, string>? PlanStartProvider { get; set; }
@@ -442,6 +452,13 @@ public sealed class RemoteServerHost
         server.MapGet("/autorouter/boundary.txt", () => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke() ?? "", "text/plain", noStore));
         server.MapGetPrefix("/autorouter/start/", pass => SimpleWebServer.Response.Text(
             int.TryParse(pass, out var number) ? PlanStartProvider?.Invoke(number) ?? "{}" : "{}", "application/json", noStore));
+        // The map with no field open: the saved fields, and saving the satellite map ahead.
+        server.MapGet("/fields/outlines", () => SimpleWebServer.Response.Text(System.Text.Json.JsonSerializer.Serialize(
+            (FieldOutlinesProvider?.Invoke() ?? Array.Empty<(string, IReadOnlyList<double[]>)>())
+                .Select(f => new { name = f.Name, ring = f.Ring })), "application/json", noStore));
+        server.MapGet("/satsave/progress", () => SaveProgress(noStore));
+        server.MapPost("/satsave/start", 1024 * 1024, req => Task.FromResult(SaveSatellite(req, authority, noStore)));
+        server.MapPost("/satsave/stop", 0, _ => { SatTileStore.Stop(); return Task.FromResult(SaveProgress(noStore)); });
         server.MapGet("/autorouter/bridge.js", () => SimpleWebServer.Response.Text(ReadAsset("autorouter.bridge.js"), "text/javascript", noStore));
         server.MapGetPrefix("/css/", file => ClientFile(file, ".css", "css.", "text/css", noStore));
         // Translations (#143): the loader, and one JSON file per language (en.json is the
@@ -557,6 +574,29 @@ public sealed class RemoteServerHost
 
     // POST /bugreports/attach|detach?zip=&name=&client=: gate on control, run the change,
     // reply {refusal, files:[{name,size}]}. A dump being read by Send at that moment is "busy".
+    private static SimpleWebServer.Response SaveProgress((string, string)[] headers)
+    {
+        var (running, total, done, failed) = SatTileStore.Progress;
+        return SimpleWebServer.Response.Text(System.Text.Json.JsonSerializer.Serialize(new { running, total, done, failed }), "application/json", headers);
+    }
+
+    // The body is a list of areas [south, west, north, east] in degrees.
+    private static SimpleWebServer.Response SaveSatellite(SimpleWebServer.PostRequest req, ControlAuthority authority, (string, string)[] headers)
+    {
+        if (!Guid.TryParse(req.Query.TryGetValue("client", out var c) ? c : "", out var client) || !authority.HoldsFresh(client))
+            return new SimpleWebServer.Response(403, "text/plain", "view only"u8.ToArray());
+        try
+        {
+            var areas = System.Text.Json.JsonSerializer.Deserialize<double[][]>(req.Body) ?? Array.Empty<double[]>();
+            SatTileStore.Start(areas, async key => (await FetchSatTileReplyAsync(key).ConfigureAwait(false)).Reply != TileReply.Failed);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new SimpleWebServer.Response(400, "text/plain", "bad areas"u8.ToArray());
+        }
+        return SaveProgress(headers);
+    }
+
     private SimpleWebServer.Response ImportFields(SimpleWebServer.PostRequest req, ControlAuthority authority)
     {
         if (!Guid.TryParse(req.Query.TryGetValue("client", out var c) ? c : "", out var client) || !authority.HoldsFresh(client))

@@ -90,7 +90,7 @@ function drawSatTileSk(canvas, img, tx, ty, z) {
   drawImageWorldSk(canvas, img, eW, nS, eE, nN, CK.FilterMode.Linear);
 }
 function drawSatelliteSk(canvas) {
-  if (!satEnabled || (!originLat && !originLon)) return;
+  if ((!satEnabled && !FieldMap.satOn()) || (!originLat && !originLon)) return;
   const z = satZoom();
   let halfW = (vw / 2) / pxPerM, halfH = (vh / 2) / pxPerM;
   halfW = Math.max(halfW, 50); halfH = Math.max(halfH, 50);
@@ -110,9 +110,10 @@ function drawSatelliteSk(canvas) {
     if (t.skImg) { ready.push([t.skImg, tx, ty]); continue; }
     for (let up = 1; up <= SAT_FILL_LEVELS && z - up >= 1; up++) {
       const px = tx >> up, py = ty >> up, pz = z - up, key = pz + '/' + px + '/' + py;
-      const p = t.none ? getSatTile(px, py, pz) : satTiles.get(key);
+      const gone = t.none || t.retryAt; // no such tile, or no internet: a coarser one may be on the device
+      const p = gone ? getSatTile(px, py, pz) : satTiles.get(key);
       if (p && p.skImg) { fill.set(key, [p.skImg, px, py, pz]); break; }
-      if (t.none && !p.none) break; // still loading
+      if (gone && !p.none && !p.retryAt) break; // still loading
     }
   }
   [...fill.values()].sort((a, b) => a[3] - b[3])

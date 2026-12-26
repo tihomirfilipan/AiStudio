@@ -294,6 +294,8 @@ public static partial class RemoteServerWiring
                                 case "recpath.fromPass": // arg = number of the pass
                                     if (int.TryParse(arg, out var fromPass)) vm.DriveFromPass(fromPass);
                                     return;
+                                case "recpath.use": vm.UsePath(); return; // the path instead of the line
+                                case "track.use": vm.UseLine(); return; // the line instead of the path
                                 case "recpath.save": // arg = name typed in the browser (Tier-1)
                                     vm.RecordedPathName = arg;
                                     vm.SaveNamedRecordedPathCommand?.Execute(null);
@@ -712,6 +714,7 @@ public static partial class RemoteServerWiring
                                 case "field.fromExisting": case "field.fromIsoXml": case "field.fromKml":
                                     ApplyFieldCommand(vm, cmd, arg);
                                     return;
+                                case "field.openMap": vm.OpenFieldFromMap(arg); return;
                                 case "field.resumeLast": ExecCmd(vm.ResumeLastJobCommand); return;
                                 case "field.driveIn": ExecCmd(vm.DriveInCommand); return;
                                 case "field.driveInOpen": vm.DriveInOpen(arg); return; // pick-list choice (#109)
@@ -971,6 +974,10 @@ public static partial class RemoteServerWiring
                     // broadcaster thread, same race tolerance as the other projectors.
                     server.FieldsZipImporter = zip => AgOpenWeb.Services.AgOpenGpsFieldsZip.Extract(zip, vm.FieldsRootDirectory);
                     server.PlanStartProvider = vm.DescribePlanStart;
+                    var outlines = new AgOpenWeb.Services.FieldOutlines(services.GetRequiredService<AgOpenWeb.Services.IFieldService>().PeekField);
+                    server.FieldOutlinesProvider = () => outlines.Read(vm.SavedFieldsFolder).Select(o => (o.Name, o.Ring)).ToList();
+                    AgOpenWeb.RemoteServer.SatTileStore.Folder = System.IO.Path.Combine(
+                        System.IO.Path.GetDirectoryName(services.GetRequiredService<ISettingsService>().GetSettingsFilePath()) ?? ".", "SatelliteTiles");
                     server.FieldBoundaryProvider = () =>
                     {
                         var dir = services.GetRequiredService<AgOpenWeb.Services.IFieldService>().ActiveField?.DirectoryPath;

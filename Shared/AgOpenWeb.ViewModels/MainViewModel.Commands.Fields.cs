@@ -515,6 +515,18 @@ public partial class MainViewModel
         IsFieldOperationsPanelVisible = false;
     }
 
+    /// <summary>The folder with the saved fields.</summary>
+    public string SavedFieldsFolder => _settingsService.Settings.FieldsDirectory;
+
+    /// <summary>Open a field tapped on the map, with its work, as Drive In does.</summary>
+    public void OpenFieldFromMap(string name)
+    {
+        var dir = Path.Combine(SavedFieldsFolder, name);
+        if (name.Length == 0 || name != Path.GetFileName(name) || !_fieldService.FieldExists(dir)) return;
+        _ = OpenFieldAsync(dir, name);
+        IsFieldOperationsPanelVisible = false;
+    }
+
     public StartWorkSessionDialogViewModel EnsureRemoteStartWorkSession()
     {
         StartWorkSessionDialogVm = new StartWorkSessionDialogViewModel(

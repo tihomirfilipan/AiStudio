@@ -123,12 +123,8 @@ public partial class MainViewModel
 
     private void InitializeRecordedPathCommands()
     {
-        // Refresh rec panel when a field is loaded
-        FieldFullyLoaded += _ =>
-        {
-            if (IsRecordedPathPanelVisible)
-                LoadRecPathForPlayback();
-        };
+        // The path of the field is ready to drive after opening, unless a guidance line is in use.
+        FieldFullyLoaded += _ => LoadRecPathForPlayback();
 
         ShowRecordedPathDialogCommand = new RelayCommand(() =>
         {
@@ -231,6 +227,7 @@ public partial class MainViewModel
                     return;
                 }
                 Services.GeoJson.GeoJsonFieldService.SaveCurrentRecordedPath(activeField.DirectoryPath, points);
+                SwitchLineOff();
                 LoadRecPathForPlayback();
                 SetProperty(ref _selectedRecFile, fileName, nameof(SelectedRecFile)); // already loaded
                 RecordedPathInfo = $"Selected: {fileName} ({State.RecordedPath.RecordedPoints.Count} points)";
@@ -273,6 +270,8 @@ public partial class MainViewModel
     {
         var recState = State.RecordedPath;
         if (recState.RecordedPoints.Count < 5) return false;
+
+        SwitchLineOff();
 
         // Save home position
         recState.HomePosition = new Vec3(
@@ -506,7 +505,8 @@ public partial class MainViewModel
 
         // The path playing stays as it is (the panel opened, a field reloaded): reloaded from the
         // file it would lose a Reverse and its place, and no longer be the route AutoSteer follows.
-        if (!State.RecordedPath.IsDrivingRecordedPath)
+        // Nor is it loaded beside a guidance line: one of the two is in use.
+        if (!State.RecordedPath.IsDrivingRecordedPath && SelectedTrack == null)
         {
             var points = Services.GeoJson.GeoJsonFieldService.LoadCurrentRecordedPath(activeField.DirectoryPath);
             if (points != null && points.Count >= 2)

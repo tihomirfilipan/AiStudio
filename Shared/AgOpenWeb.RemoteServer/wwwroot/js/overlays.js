@@ -327,7 +327,7 @@ function rotatingLineText() {
     const fd = s.fieldData, total = fd ? fd.boundaryAreaSqM : 0, worked = s.workedAreaSqM || 0;
     const leftPct = total > 0 ? Math.max(0, total - worked) * 100 / total : 100;
     const haPerHr = workRateHa(lastTick ? lastTick.speed : 0);
-    return tr('Done {area}  Left {pct}%  Rate {rate}', { area: fmtArea(worked), pct: leftPct.toFixed(0), rate: fmtRate(haPerHr) });
+    return tr('Done {area} · Left {pct}% · Rate {rate}', { area: fmtArea(worked), pct: leftPct.toFixed(0), rate: fmtRate(haPerHr) });
   }
   const name = tick && tick.activeTrackName; // AB-line page
   if (!name) return tr('No AB Line');

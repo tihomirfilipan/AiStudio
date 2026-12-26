@@ -36,6 +36,16 @@
   <!-- The plan's pass numbers and start mark, over the map and under everything else. -->
   <canvas id="plan-ov"></canvas>
   <canvas id="minimap"></canvas>
+  <div id="fm-bar">
+    <button id="fm-tractor" title="Go to the tractor"><b>⌖</b><span>Tractor</span></button>
+    <button id="fm-all" title="Show all fields"><b>⛶</b><span>All fields</span></button>
+    <button id="fm-sat" title="Satellite picture on or off"><b>◩</b><span>Satellite</span></button>
+    <button id="fm-save" title="Save the satellite map of the fields for work without internet"><b>⤓</b><span>Save map</span></button>
+  </div>
+  <div id="fm-card">
+    <div><div id="fm-name" translate="no"></div><div id="fm-info"><span id="fm-area" translate="no"></span> · <span id="fm-way" translate="no"></span></div></div>
+    <button id="fm-open">Open field</button><button id="fm-close" title="Close">✕</button>
+  </div>
   <!-- The letters on the track's points: on the map, under everything else (#522). -->
   <div id="ab-dot-labels"></div>
   <div id="statusbar">
@@ -936,7 +946,7 @@
        detail (headline and advice, the checks, the RTCM messages), the mode, the options and the
        profiles. Back reopens Network IO. -->
   <div id="ntripsettings" class="ln-panel nio-ntset">
-    <div class="ln-hdr"><button class="ln-x" id="nts-back" title="Back">←</button><span class="ln-hdr-title">NTRIP Settings</span><button class="ln-x" id="nts-x" title="Close">✕</button></div>
+    <div class="ln-hdr"><button class="ln-x" id="nts-back" title="Back">←</button><span class="ln-hdr-title">NTRIP Settings</span><button class="ln-x ln-closex" id="nts-x" title="Close">✕</button></div>
     <div class="nio-ntriprow">
       <span class="nio-dot" id="nts-dot"></span>
       <span class="nio-mod" style="font-weight:700">NTRIP</span>
@@ -977,7 +987,7 @@
        AgIO / AgOpenGPS "System Data" forms in one card: parsed values, each heading source
        before fusion, and the module's latest raw sentences. Back reopens Network IO. -->
   <div id="systemdata" class="ln-panel nio-sysdata">
-    <div class="ln-hdr"><button class="ln-x" id="sd-back" title="Back">←</button><span class="ln-hdr-title">System Data</span><button class="ln-x" id="sd-x" title="Close">✕</button></div>
+    <div class="ln-hdr"><button class="ln-x" id="sd-back" title="Back">←</button><span class="ln-hdr-title">System Data</span><button class="ln-x ln-closex" id="sd-x" title="Close">✕</button></div>
     <div class="cfg-label">Position</div>
     <div class="sd-grid">
       <div class="sd-row"><span class="sd-k">Latitude</span><span class="sd-v" id="sd-lat" translate="no">—</span></div>
@@ -1022,7 +1032,7 @@
   <!-- NTRIP Profiles — chain sub-panel of Network IO: opening REPLACES the parent (single
        panel visible); Back reopens the parent fly-out, Close → map (Back · Title · Close). -->
   <div id="ntripprofiles" class="ln-panel nio-ntmodal">
-    <div class="ln-hdr"><button class="ln-x" id="nt-back" title="Back">←</button><span class="ln-hdr-title">NTRIP Profiles</span><button class="ln-x" id="nt-x" title="Close">✕</button></div>
+    <div class="ln-hdr"><button class="ln-x" id="nt-back" title="Back">←</button><span class="ln-hdr-title">NTRIP Profiles</span><button class="ln-x ln-closex" id="nt-x" title="Close">✕</button></div>
     <div class="nio-nttoolbar">
       <button id="nt-add" class="nio-tbtn" title="Add New Profile">+</button>
       <button id="nt-edit" class="nio-tbtn" title="Edit Selected Profile">⚙</button>
@@ -1037,7 +1047,7 @@
   <!-- Edit NTRIP Profile — chain sub-panel of the profiles list (replaces it; Back
        reopens the list, Close → map). Client-side buffer; Save sends every field. -->
   <div id="ntripeditor" class="ln-panel nio-ntedit">
-    <div class="ln-hdr"><button class="ln-x" id="nte-back" title="Back">←</button><span class="ln-hdr-title" id="nte-title">Edit NTRIP Profile</span><button class="ln-x" id="nte-x" title="Close">✕</button></div>
+    <div class="ln-hdr"><button class="ln-x" id="nte-back" title="Back">←</button><span class="ln-hdr-title" id="nte-title">Edit NTRIP Profile</span><button class="ln-x ln-closex" id="nte-x" title="Close">✕</button></div>
       <div class="nio-fld"><label>Name</label><input class="cfg-num nio-tx" id="nte-name" placeholder="e.g., Local Base Station"></div>
       <div class="nio-fld"><label>Host</label><input class="cfg-num nio-tx" id="nte-host" placeholder="e.g., rtk2go.com"></div>
       <div class="nio-row2">
@@ -1047,7 +1057,7 @@
       <button id="nte-find" class="cfg-act cfg-actwide nio-find">Find mount points</button>
       <div class="nio-row2">
         <div class="nio-fld"><label>User</label><input class="cfg-num nio-tx" id="nte-user" placeholder="(optional)"></div>
-        <div class="nio-fld"><label>Pass</label><input class="cfg-num nio-tx" id="nte-pass" type="password" placeholder="(optional)"></div>
+        <div class="nio-fld"><label>Password</label><input class="cfg-num nio-tx" id="nte-pass" type="password" placeholder="(optional)"></div>
       </div>
       <div class="nio-testrow">
         <button id="nte-test" class="sw-b sw-grey" style="flex:none;padding:8px 16px">Test Connection</button>
@@ -1063,7 +1073,7 @@
       <button id="nte-fb-find" class="cfg-act cfg-actwide nio-find">Find mount points</button>
       <div class="nio-row2">
         <div class="nio-fld"><label>User</label><input class="cfg-num nio-tx" id="nte-fb-user" placeholder="(optional)"></div>
-        <div class="nio-fld"><label>Pass</label><input class="cfg-num nio-tx" id="nte-fb-pass" type="password" placeholder="(optional)"></div>
+        <div class="nio-fld"><label>Password</label><input class="cfg-num nio-tx" id="nte-fb-pass" type="password" placeholder="(optional)"></div>
       </div>
       <div class="nio-testrow">
         <button id="nte-fb-test" class="sw-b sw-grey" style="flex:none;padding:8px 16px">Test fallback</button>
@@ -1635,7 +1645,7 @@
     <button class="fo-btn help-link" data-url="https://docs.agopenweb.org/">Documentation</button>
     <button class="fo-btn help-link" data-url="https://github.com/AgOpenGPS-Official/AgOpenWeb">GitHub Repository</button>
     <button class="fo-btn help-link" data-url="https://github.com/AgOpenGPS-Official/AgOpenWeb/discussions">Discussions / Forum</button>
-    <button class="fo-btn help-link" data-url="https://github.com/AgOpenGPS-Official/AgOpenWeb/releases">Check for Updates</button>
+    <button class="fo-btn help-link" data-url="https://github.com/tihomirfilipan/AiStudio/releases">Check for Updates</button>
     <button class="fo-btn help-link" data-url="https://www.youtube.com/results?search_query=AgOpenGPS">YouTube Tutorials</button>
   </div>
   <!-- About. -->
@@ -2093,6 +2103,8 @@
   <script src="/js/map-draw.js"></script>
   <script src="/js/map-layers.js"></script>
   <script src="/js/plan-map.js"></script>
+  <script src="/js/field-map.js"></script>
+  <script src="/js/hints.js"></script>
   <script src="/js/screen-layout.js"></script>
   <script src="/js/frame.js"></script>
 </body>

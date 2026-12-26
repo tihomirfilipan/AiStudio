@@ -145,6 +145,27 @@ public class RecordedPathMapStateTests
     }
 
     [Test]
+    public void A_line_or_a_path_is_in_use_never_both()
+    {
+        var line = Track.FromABLine("AB", new Vec3(0, 0, 0), new Vec3(0, 100, 0));
+        _vm.SavedTracks.Add(line);
+        Play();
+
+        _vm.UseLine();
+        Assert.That(_vm.SelectedTrack, Is.SameAs(line));
+        Assert.That(_vm.State.RecordedPath.IsDrivingRecordedPath, Is.False);
+        Assert.That(_vm.State.RecordedPath.RecordedPoints, Is.Empty);
+
+        _vm.UsePath();
+        Assert.That(_vm.SelectedTrack, Is.Null);
+        Assert.That(_vm.State.RecordedPath.RecordedPoints, Has.Count.EqualTo(200), "the path is still in its file");
+        Assert.That(_vm.SavedTracks, Does.Contain(line));
+
+        _vm.UseLine();
+        Assert.That(_vm.SelectedTrack, Is.SameAs(line), "the line used before");
+    }
+
+    [Test]
     public void No_recording_starts_while_a_path_plays()
     {
         Play();

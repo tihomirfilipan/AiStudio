@@ -403,12 +403,19 @@ public partial class MainViewModel : ObservableObject
         // NumSections; subsequent NumSections changes rebuild it.
         InitializeSectionBar();
 
+        // The offset fix is kept over a restart.
+        State.Field.DriftEasting = PersistentState.DriftEasting;
+        State.Field.DriftNorthing = PersistentState.DriftNorthing;
+        _autoSteerService.SetDriftCompensation(State.Field.DriftEasting, State.Field.DriftNorthing);
+
         // Sync drift compensation to AutoSteerService when edited via TextBox
         State.Field.PropertyChanged += (s, e) =>
         {
             if (e.PropertyName is nameof(State.Field.DriftEasting) or nameof(State.Field.DriftNorthing))
             {
                 _autoSteerService.SetDriftCompensation(State.Field.DriftEasting, State.Field.DriftNorthing);
+                PersistentState.DriftEasting = State.Field.DriftEasting;
+                PersistentState.DriftNorthing = State.Field.DriftNorthing;
             }
             else if (e.PropertyName == nameof(State.Field.FieldName))
             {
@@ -1818,6 +1825,7 @@ public partial class MainViewModel : ObservableObject
                 }
                 if (value != null)
                 {
+                    if (!_restoringTrack) SwitchPathOff();
                     value.IsActive = true;
                     State.Field.ActiveTrack = value;
                     // Show the track on the map when activated
@@ -4241,9 +4249,19 @@ public partial class MainViewModel : ObservableObject
                 ? Track.FromRecordedPath("Recorded Path", recPoints.Select(p => new Vec3(p.Easting, p.Northing, p.Heading)).ToList())
                 : null;
             // The path in use is usually among the field's tracks already (saved with them when it
-            // was recorded): adding it again put one more copy in the track list at every open.
-            if (recPath != null && SavedTracks.Any(t => t.IsRecordedPath && Services.Track.TrackFile.SamePoints(t, recPath)))
-                recPath = null;
+            // was recorded): adding it again put one more copy in the track list at every open. The
+            // one added for an earlier path goes: every new plan left one more.
+            if (recPath != null)
+            {
+                var same = SavedTracks.FirstOrDefault(t => t.IsRecordedPath && Services.Track.TrackFile.SamePoints(t, recPath));
+                foreach (var old in SavedTracks.Where(t => t.IsRecordedPath && !ReferenceEquals(t, same)
+                    && t.Name.StartsWith("Recorded Path", StringComparison.Ordinal)).ToList())
+                {
+                    SavedTracks.Remove(old);
+                    RecordedPathTracks.Remove(old);
+                }
+                if (same != null) recPath = null;
+            }
             if (recPath != null)
             {
                 AddSavedTrack(recPath);

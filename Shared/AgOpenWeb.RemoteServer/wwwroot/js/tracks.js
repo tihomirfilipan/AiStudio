@@ -86,7 +86,9 @@ document.getElementById('flag-deleteall').addEventListener('pointerdown', e => {
 });
 document.getElementById('flag-close').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeDialog(); });
 document.getElementById('bn-abmenu').addEventListener('pointerdown', e => {
-  e.stopPropagation(); bnToggleFly(bnAb, e.currentTarget);
+  e.stopPropagation();
+  if (AutoRouter.switchToLine()) return;
+  bnToggleFly(bnAb, e.currentTarget);
   populateCfgControls(bnAb, true); // the snap distance
 });
 wireCfgControls(bnAb);

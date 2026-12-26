@@ -67,6 +67,7 @@ public partial class MainViewModel
             _toolPositionService.ResetTrailingState(
                 new Models.Base.Vec3(Easting, Northing, headingRad), headingRad);
             SyncGuidanceStateToPipeline();
+            _persistentStateService.Save();
         });
     }
 
@@ -87,6 +88,7 @@ public partial class MainViewModel
             headingRad);
         _toolPositionService.ResetTrailingState(driftedPos, headingRad);
         SyncGuidanceStateToPipeline();
+        _persistentStateService.Save();
     }
 
     /// <summary>

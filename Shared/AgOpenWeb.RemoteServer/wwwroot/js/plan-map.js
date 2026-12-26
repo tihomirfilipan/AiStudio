@@ -312,7 +312,7 @@ const PlanMap = (() => {
     cv.style.left = mapL + 'px';
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, vw, vh);
     const has = rp && scene && current();
-    if (!has) { plan = null; places = []; mark = null; mini.classList.remove('open'); return; }
+    if (!has) { plan = null; places = []; mark = null; mini.classList.remove('open'); FieldMap.drawNames(g); return; }
     measureKeepOut(now);
     places = placeNumbers(rp); placesAt = now;
     drawMark(rp);

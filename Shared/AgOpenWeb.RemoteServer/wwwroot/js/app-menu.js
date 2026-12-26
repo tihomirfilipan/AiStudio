@@ -33,10 +33,12 @@ function renderAppSettings() {
   const d = config && config.display;
   if (d) for (const b of document.querySelectorAll('#appsettings .as-tgl')) b.classList.toggle('active', !!d[b.dataset.key.split('.')[1]]);
   const dl = document.getElementById('as-dirs'); dl.innerHTML = '';
+  const names = { Settings: tr('Settings'), Fields: tr('Fields'), 'Vehicle Profiles': tr('Vehicle Profiles'), 'NTRIP Profiles': tr('NTRIP Profiles') };
   for (const dir of (appInfo ? appInfo.directories : [])) {
+    const name = names[dir.name] || dir.name;
     const row = document.createElement('div'); row.className = 'as-dir';
     row.innerHTML = '<div class="as-dirname"></div><div class="as-dirpath"></div>';
-    row.querySelector('.as-dirname').textContent = dir.exists ? dir.name : tr('{name} (missing)', { name: dir.name });
+    row.querySelector('.as-dirname').textContent = dir.exists ? name : tr('{name} (missing)', { name });
     row.querySelector('.as-dirpath').textContent = dir.path;
     dl.appendChild(row);
   }

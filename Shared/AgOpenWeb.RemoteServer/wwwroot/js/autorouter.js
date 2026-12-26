@@ -91,6 +91,8 @@ const AutoRouter = (() => {
     document.body.classList.toggle('has-plan', has);
     bar.classList.toggle('open', has);
     document.body.classList.toggle('plan-on', !!r && r.isPlaying);
+    document.getElementById('bn-autorouter').classList.toggle('waits', pathWaits());
+    document.getElementById('bn-abmenu').classList.toggle('waits', lineWaits());
     if (!r) return;
     document.getElementById('pb-play').classList.toggle('on', r.isPlaying);
     icon('pb-play', r.isPlaying ? 'boundaryStop' : 'boundaryPlay');
@@ -115,6 +117,7 @@ const AutoRouter = (() => {
     if (turning) { showToast(tr('The plan is being worked out')); return; }
     if (!pass && recPath && recPath.isPlaying) { rnSend('recpath.play'); return; }
     const s = await PlanMap.startOf(pass);
+    if (s && s.finished) { showToast(tr('All passes are worked, the drive is finished')); return; }
     if (!s || !s.byPass) { rnSend(pass ? 'recpath.fromPass|' + pass : 'recpath.play'); return; }
     const n = s.pass;
     if (!s.replan || !config || !config.tool) { driveAsItIs(n); return; }
@@ -147,7 +150,19 @@ const AutoRouter = (() => {
     else if (m.type === 'turned') turned(job, m.error ? null : m.recPath);
   });
 
-  for (const id of ['ln-autorouter', 'bn-autorouter']) document.getElementById(id).addEventListener('click', open);
+  // A line or a path is in use, never both. The grey button switches to the other one.
+  const usesPath = () => document.body.classList.contains('has-plan');
+  const pathWaits = () => !usesPath() && !!(recPath && recPath.recFiles.length);
+  const lineWaits = () => usesPath() && !!(scene && (scene.trackList || []).some(t => t.visible !== false && t.type !== 'Path' && t.type !== 'Contour'));
+  document.getElementById('ln-autorouter').addEventListener('click', open);
+  document.getElementById('bn-autorouter').addEventListener('click', () => {
+    if (pathWaits()) { rnSend('recpath.use'); showToast(tr('The saved path is in use, the guidance line is off')); } else open();
+  });
+  function switchToLine() {
+    if (!lineWaits()) return false;
+    rnSend('track.use'); showToast(tr('The guidance line is in use, the path is off'));
+    return true;
+  }
   document.getElementById('ar-close').addEventListener('click', close);
   const pathBar = document.getElementById('pathbar');
   for (const b of [bar, pathBar]) b.addEventListener('pointerdown', e => e.stopPropagation());
@@ -171,9 +186,9 @@ const AutoRouter = (() => {
       if (!res.ok) throw new Error(await res.text());
       const r = await res.json();
       showToast(tr('Fields added: {n}, already here: {k}', { n: r.added, k: r.kept }), 8000);
-      transport.send('lists.refresh');
+      transport.send('lists.refresh'); FieldMap.reload();
     } catch (e) { showToast(tr('The zip could not be read: {why}', { why: e.message }), 8000); }
   });
 
-  return { render, open, close, drive };
+  return { render, open, close, drive, switchToLine };
 })();

@@ -95,6 +95,7 @@ public partial class MainViewModel
 
             State.RecordedPath.ResumeState = 0;
             ResumeModeLabel = "Start";
+            SwitchLineOff();
             LoadRecPathForPlayback();
             StatusMessage = "AutoRouter plan ready";
         }

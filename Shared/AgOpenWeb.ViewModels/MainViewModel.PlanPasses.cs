@@ -72,6 +72,8 @@ public partial class MainViewModel
             pass = number,
             byPass = start != null,
             replan = start?.Replan ?? false,
+            // Drive with every pass worked: not started. A pass chosen by its number is driven anyway.
+            finished = pass == 0 && (IsPlanFinished(0) || (start == null && IsPlanFinished(index))),
             e = at.Easting,
             n = at.Northing,
             h = start?.Replan == true ? start.Heading : at.Heading,

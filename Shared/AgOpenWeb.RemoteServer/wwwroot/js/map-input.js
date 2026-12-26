@@ -19,7 +19,7 @@ addEventListener('wheel', e => {
   if (!e.ctrlKey && wheelScrollsPanel(e)) return;
   e.preventDefault();
   pxPerM *= e.deltaY < 0 ? 1.1 : 0.9;
-  pxPerM = Math.min(200, Math.max(0.2, pxPerM));
+  pxPerM = Math.min(200, Math.max(FieldMap.minZoom(), pxPerM));
 }, { passive: false });
 
 // Block BROWSER zoom so only the map zooms. iOS Safari IGNORES the viewport's
@@ -118,6 +118,23 @@ function vehicleTap(px, py) {
 // A finger (or pen) in a moving cab drifts further between press and release than a mouse does,
 // so it gets a wider slop: at 5 px a touch tap on the vehicle was read as a pan and did nothing (#266).
 const TAP_SLOP = 5, TAP_SLOP_TOUCH = 15; // px — below this, a press-release is a tap, not a pan
+// Two fingers on the map: apart or together zooms, both moved pans.
+const fingers = new Map(); // pointerId → last place, of the fingers that began on the map
+function pinch(e) {
+  const was = fingers.get(e.pointerId);
+  const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
+  const d0 = Math.hypot(was.x - other.x, was.y - other.y), d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+  const before = pxPerM;
+  if (d0 > 10 && d1 > 10) pxPerM = Math.min(200, Math.max(FieldMap.minZoom(), pxPerM * d1 / d0));
+  if (cameraMode === 2) { // free: the place between the fingers stays under them
+    const mx = (e.clientX + other.x) / 2 - mapL - vw / 2, my = (e.clientY + other.y) / 2 - vh / 2, k = 1 / before - 1 / pxPerM;
+    const sx = (e.clientX - was.x) / 2 / before - mx * k, sy = (e.clientY - was.y) / 2 / before - my * k;
+    camE += -_cosRR * sx + _sinRR * sy; camN += _sinRR * sx + _cosRR * sy;
+  }
+}
+addEventListener('pointerup', e => fingers.delete(e.pointerId), true);
+addEventListener('pointercancel', e => fingers.delete(e.pointerId), true);
+addEventListener('blur', () => fingers.clear());
 let dragging = false, moved = false, gestureOnMap = false, lastX = 0, lastY = 0, downX = 0, downY = 0, tapSlop = TAP_SLOP;
 addEventListener('pointerdown', e => {
   // Stage-4 edit: grab a handle if the press starts on one (else fall through to pan).
@@ -125,6 +142,8 @@ addEventListener('pointerdown', e => {
     const hi = editHitTest(e.clientX - mapL, e.clientY);
     if (hi >= 0) { editDragIdx = hi; gestureOnMap = false; dragging = false; return; }
   }
+  if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size > 1) { moved = true; dragging = false; return; }
   gestureOnMap = true; dragging = true; moved = false;
   tapSlop = e.pointerType === 'mouse' ? TAP_SLOP : TAP_SLOP_TOUCH;
   downX = lastX = e.clientX; downY = lastY = e.clientY;
@@ -139,6 +158,8 @@ addEventListener('pointerup', e => {
     const w = s2w(e.clientX - mapL, e.clientY);
     if (w) mapTap.onTap(w.e, w.n);
   } else if (gestureOnMap && !moved && !editSession) {
+    const w = s2w(e.clientX - mapL, e.clientY);
+    if (w && FieldMap.tap(w.e, w.n)) { gestureOnMap = false; return; }
     vehicleTap(e.clientX - mapL, e.clientY);
   }
   gestureOnMap = false;
@@ -157,6 +178,10 @@ addEventListener('pointermove', e => {
     const w = s2w(e.clientX - mapL, e.clientY);
     if (w) editSession.points[editDragIdx] = editSession.kind === 'headland' ? hlSnap(w.e, w.n) : { e: w.e, n: w.n };
     return;
+  }
+  if (fingers.has(e.pointerId)) {
+    if (fingers.size === 2) pinch(e);
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   }
   if (!dragging) return;
   // Some tablets report a finger or pen just above the glass as a hover: moves with nothing

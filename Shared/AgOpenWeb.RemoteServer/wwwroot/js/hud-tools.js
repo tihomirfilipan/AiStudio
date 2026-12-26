@@ -33,7 +33,7 @@ function renderCampad() {
     pitch = Math.min(MAX_PITCH, pitch + PITCH_STEP);
   });
   document.getElementById('cp-zoomin').addEventListener('pointerdown', () => { pxPerM = Math.min(200, pxPerM * 1.2); });
-  document.getElementById('cp-zoomout').addEventListener('pointerdown', () => { pxPerM = Math.max(0.2, pxPerM * 0.83); });
+  document.getElementById('cp-zoomout').addEventListener('pointerdown', () => { pxPerM = Math.max(FieldMap.minZoom(), pxPerM * 0.83); });
   // Center: cycle the four modes H → N → M → C → H; recenter on follow modes.
   document.getElementById('cp-mode').addEventListener('pointerdown', () => {
     cameraMode = cameraMode === 1 ? 0 : cameraMode === 0 ? 3 : cameraMode === 3 ? 2 : 1;

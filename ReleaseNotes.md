@@ -1,3 +1,14 @@
+• Karta kad je polje zatvoreno: vide se sva polja s imenima. Dodir na polje pokaže površinu, udaljenost i smjer do njega, a Otvori polje ga otvori.
+• Satelitska slika na karti. Spremi kartu skine sliku svih polja za rad bez interneta.
+• Karta se povećava i smanjuje s dva prsta.
+• Drži tipku i napisat će što radi. Tada tipka ništa ne uključi.
+• Vodi linija ili putanja, nikad oboje. Siva tipka prebacuje na drugu, spremljena putanja je spremna čim se polje otvori.
+• Ispravak pomaka (ofset) ostaje zapamćen i nakon gašenja.
+• Veće tipke u prozorima i crveni X svugdje. Prozori stanu na mali ekran, tipka za vođenje se uvijek vidi.
+• Kad su sve trake obrađene, vožnja više ne kreće ispočetka.
+• Provjeri ažuriranja otvara stranicu s novim verzijama.
+
+Verzija 0.1.4
 • Izgled kao na Windowsu: tamne tipke preko karte, lijevi stupac za polje i putanje, mala karta plana, izbornik iza tipke gore lijevo.
 • Na malom ekranu tipke su same na 70 %. Mijenja se u Ekran i upozorenja, Veličina tipki.
 • Strelica dolje lijevo sakrije ili pokaže donje tipke i traku simulatora.
