@@ -123,6 +123,8 @@ namespace AgOpenGPS.Properties
         public int setDisplay_camSmooth = 50;
         public double setDisplay_camZoom = 9.0;
         public double setDisplay_camPitch = -62;
+        public double setDisplay_camPanX = 0;
+        public double setDisplay_camPanY = 0;
         public int setDisplay_vehicleOpacity = 100;
 
         public Color setDisplay_colorDayFrame = Color.FromArgb(210, 210, 230);
@@ -322,6 +324,8 @@ namespace AgOpenGPS.Properties
             dest.setDisplay_camSmooth = source.setDisplay_camSmooth;
             dest.setDisplay_camZoom = source.setDisplay_camZoom;
             dest.setDisplay_camPitch = source.setDisplay_camPitch;
+            dest.setDisplay_camPanX = source.setDisplay_camPanX;
+            dest.setDisplay_camPanY = source.setDisplay_camPanY;
             dest.setDisplay_vehicleOpacity = source.setDisplay_vehicleOpacity;
             dest.setDisplay_colorDayFrame = source.setDisplay_colorDayFrame;
             dest.setDisplay_colorNightFrame = source.setDisplay_colorNightFrame;

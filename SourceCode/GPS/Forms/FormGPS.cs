@@ -351,7 +351,11 @@ namespace AgOpenGPS
 
             camera = new Camera(
                 Properties.Settings.Default.setDisplay_camPitch,
-                Properties.Settings.Default.setDisplay_camZoom);
+                Properties.Settings.Default.setDisplay_camZoom)
+            {
+                PanX = Properties.Settings.Default.setDisplay_camPanX,
+                PanY = Properties.Settings.Default.setDisplay_camPanY
+            };
 
             worldGrid = new WorldGrid(Resources.z_Floor);
 

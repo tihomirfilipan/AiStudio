@@ -66,12 +66,18 @@ namespace AgOpenGPS
             mf.camera.PanX = 0;
             mf.camera.PanY = 0;
             mf.isPanFormVisible = false;
+            mf.TimedMessageBox(1500, FormGPS.T("Map offset", "Pomak karte"), FormGPS.T("The offset is cleared.", "Pomak je poništen."));
             Close();
         }
 
         private void FormPan_FormClosing(object sender, FormClosingEventArgs e)
         {
             mf.isPanFormVisible = false;
+
+            // the offset stays for the next start of the program
+            Properties.Settings.Default.setDisplay_camPanX = mf.camera.PanX;
+            Properties.Settings.Default.setDisplay_camPanY = mf.camera.PanY;
+            Properties.Settings.Default.Save();
         }
     }
 }

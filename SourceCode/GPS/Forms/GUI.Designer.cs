@@ -1191,6 +1191,8 @@ namespace AgOpenGPS
 
             Settings.Default.setDisplay_camPitch = camera.PitchInDegrees;
             Properties.Settings.Default.setDisplay_camZoom = camera.ZoomValue;
+            Settings.Default.setDisplay_camPanX = camera.PanX;
+            Settings.Default.setDisplay_camPanY = camera.PanY;
 
             Settings.Default.setF_UserTotalArea = fd.workedAreaTotalUser;
 
