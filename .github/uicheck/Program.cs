@@ -12,8 +12,7 @@ using System.Windows.Forms;
 static class UiCheck
 {
     const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
-        static FormGPS f;
+    static FormGPS f;
     static int step;
     static void Log(string s) => File.AppendAllText("uicheck.log", s + Environment.NewLine);
     static object Get(string n) => typeof(FormGPS).GetField(n, All).GetValue(f);
@@ -106,11 +105,17 @@ static class UiCheck
                     int side = (int)(f.GetType().GetProperty("HudSide", All)?.GetValue(f) ?? f.GetType().GetField("HudSide", All).GetValue(f)), wide = (int)(f.GetType().GetProperty("HudWidth", All)?.GetValue(f) ?? f.GetType().GetField("HudWidth", All).GetValue(f));
                     foreach (System.Collections.Generic.KeyValuePair<int, RectangleF> q in places) { dynamic l = labels[q.Key]; if ((string)l.Text == no) { var ogl = (Control)f.GetType().GetField("oglMain", All).GetValue(f);
                         Cursor.Position = ogl.PointToScreen(new Point((int)(q.Value.X + q.Value.Width / 2 + side + wide / 2), (int)(q.Value.Y + q.Value.Height / 2))); Log("shot found " + no); } } return null; });
-                Wait(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Wait(1100); See("h" + no + "a"); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+                Wait(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(1100); See("h" + no + "a"); mouse_event(4, 0, 0, 0, IntPtr.Zero);
                 Ui(() => { Log("shot state " + no + " driving " + f.recPath.isDrivingRecordedPath + " approach " + f.recPath.isFollowingDubinsToPath + " index " + f.recPath.PlanIndex + " resume " + f.recPath.resumeState); return null; });
                 Wait(9000); See("h" + no + "b");
                 Ui(() => { Log("shot state " + no + " driving " + f.recPath.isDrivingRecordedPath + " approach " + f.recPath.isFollowingDubinsToPath + " index " + f.recPath.PlanIndex); return null; });
             }
+            Ui(() => { f.recPath.StopDrivingRecordedPath(); return null; }); Wait(300);
+            Form up = null;
+            f.BeginInvoke(new Action(() => { var asm = Assembly.LoadFrom("AgOpenGPS.Updater.exe"); asm.GetType("AgOpenGPS.Updater.Lang").GetMethod("Set").Invoke(null, new object[] { "hr" });
+                up = (Form)Activator.CreateInstance(asm.GetType("AgOpenGPS.Updater.Forms.FormUpdate"), All | BindingFlags.CreateInstance, null, new object[] { "0.1.187", null }, null); up.StartPosition = FormStartPosition.Manual; up.Location = f.Location; up.Show(f); }));
+            Wait(9000); See("updater");
+            f.BeginInvoke(new Action(() => ((Button)up.GetType().GetField("btnInstallUpdate", All).GetValue(up)).PerformClick())); Wait(2000); See("updater2");
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
