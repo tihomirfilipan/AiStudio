@@ -3607,6 +3607,13 @@ function ringTeeth(S, f, hw) {
     var out = [best.C]; for (z = best.k + 1; z < n; z++) out.push(S[(best.i + z) % n]);
     S = out;
   }
+  // the ends of strips lying side by side make a stair of small steps: a slanted line instead
+  for (var y = 0; y < S.length && S.length > 6; y++) {
+    var ns = S.length, s0 = S[(y + ns - 1) % ns], s1 = S[y], s2 = S[(y + 1) % ns], s3 = S[(y + 2) % ns];
+    if (dist(s1, s2) > 1.6 || dist(s0, s1) < 1.5 || dist(s2, s3) < 1.5) continue;
+    var w1 = turn(s0, s1, s2), w2 = turn(s1, s2, s3); if (w1 * w2 >= 0 || Math.abs(w1) < 0.35 || Math.abs(w2) < 0.35) continue;
+    S[y] = { e: (s1.e + s2.e) / 2, n: (s1.n + s2.n) / 2 }; S.splice((y + 1) % ns, 1);
+  }
   // points close to the fence between two points on it: along the fence instead
   var F = S.map(foot), res = [], N = S.length, st = -1;
   for (i = 0; i < N; i++) if (F[i].d > 1.8) { st = i; break; }
