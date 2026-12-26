@@ -132,8 +132,18 @@ static class UiCheck
             PostMessage(pan.Handle, 0x112, (IntPtr)0xF060, IntPtr.Zero); Wait(1200);
             Ui(() => { Log("shot state " + (px != 0 && f.camera.PanX == px && pan.IsDisposed && Math.Abs(AgOpenGPS.Properties.Settings.Default.setDisplay_camPanX - px) < 0.01 ? "OK   " : "WRONG ") + "X keeps the offset " + px + " now " + f.camera.PanX + " closed " + pan.IsDisposed); return null; });
             Wait(4000);
-            Ui(() => { f.Size = new Size(800, 600); f.Location = new Point(200, 120); return null; }); Wait(500);
-            press("btnResumePath"); Ui(() => { Form m = Application.OpenForms["FormTimedMessage"]; Log("shot state " + (m != null && f.Bounds.Contains(m.Bounds) && m.Visible ? "OK   " : "WRONG ") + "message " + m?.Bounds + " in " + f.Bounds); return null; }); See("w4");
+            Ui(() => { f.MinimumSize = Size.Empty; f.Size = new Size(820, 640); f.Location = new Point(190, 60); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); ((Control)Get("panelDrag")).Visible = true; return null; }); Wait(1200);
+            int shot = 4;
+            foreach (string b in new[] { "btnResumePath", "btnSwapABRecordedPath", "btnSwapABRecordedPath", "btnResumePath", "btnResumePath" })
+            {
+                Rectangle r = Rectangle.Empty;
+                Ui(() => { var c = (Control)Get(b); r = c.RectangleToScreen(c.ClientRectangle); Cursor.Position = new Point(r.X + r.Width / 2, r.Y + r.Height / 2); return null; }); Wait(200);
+                mouse_event(2, 0, 0, 0, 0); Wait(60); mouse_event(4, 0, 0, 0, 0); Wait(500);
+                Ui(() => { Form m = Application.OpenForms["FormTimedMessage"]; Log("shot state " + (m != null && f.Bounds.Contains(m.Bounds) && !m.Bounds.IntersectsWith(r) && Math.Abs(m.Left - r.Right) < 20 ? "OK   " : "WRONG ") + b + " " + r + " message " + m?.Bounds + " in " + f.Bounds + " index " + f.recPath.currentPositonIndex + " | " + (m == null ? "" : string.Join(" / ", m.Controls[0].Controls.Cast<Control>().Select(c => c.Text.Replace("\n", " // "))))); return null; });
+                See("w" + shot++); Wait(4000);
+            }
+            Ui(() => { f.TimedMessageBox(1000, "Test", "bez tipke"); Form m = Application.OpenForms["FormTimedMessage"]; Log("shot state " + (f.Bounds.Contains(m.Bounds) ? "OK   " : "WRONG ") + "no button " + m.Bounds); return null; }); Wait(1500);
+            Ui(() => { var t = new System.Windows.Forms.Timer { Interval = 900 }; t.Tick += (o, a) => { t.Stop(); Form q = Application.OpenForms.Cast<Form>().First(x => x.Name == "FormDialog"); Log("shot state " + (f.Bounds.Contains(q.Bounds) ? "OK   " : "WRONG ") + "question " + q.Bounds + " in " + f.Bounds); q.Close(); }; t.Start(); f.BeginInvoke(new Action(() => AgOpenGPS.Forms.FormDialog.ShowQuestion("Pitanje", "Test"))); return null; }); Wait(2500);
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
