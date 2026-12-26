@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Linq;
 using System.Windows.Forms;
 using AgLibrary.Controls;
 using AgOpenGPS.Controls;
@@ -277,6 +278,24 @@ namespace AgOpenGPS
             fieldButtonCard.SizeChanged += (s, e) => RoundCorners(fieldButtonCard, 14);
             Controls.Add(fieldButtonCard);
             PlacePathPanel();
+        }
+
+        private readonly Dictionary<Control, int> trackTileHeights = new Dictionary<Control, int>();
+
+        /// <summary>The buttons of the track panel become lower on a small screen, so the whole column is between the top bar and the bottom bar.</summary>
+        private void SizeTrackPanel()
+        {
+            var tiles = flp1.Controls.Cast<Control>().Where(c => c.Visible).ToList();
+            if (tiles.Count == 0) return;
+            foreach (Control c in tiles)
+                if (!trackTileHeights.ContainsKey(c)) trackTileHeights[c] = c.Height;
+            int room = Height - 70 - (TopBarHeight + 6) - flp1.Padding.Vertical - tiles.Sum(c => c.Margin.Vertical);
+            // the low ones keep their height, the others share the rest
+            int h = Math.Max(trackTileHeights.Values.Max(), 1);
+            while (h > 34 && tiles.Sum(c => Math.Min(h, trackTileHeights[c])) > room) h--;
+            flp1.WrapContents = false;
+            foreach (Control c in tiles) c.Height = Math.Min(h, trackTileHeights[c]);
+            flp1.PerformLayout();
         }
 
         private Panel fieldButtonCard;

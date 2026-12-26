@@ -164,6 +164,8 @@ namespace AgOpenGPS
                     if (flp1.Controls[i].Visible) btnCount++;
                 }
 
+                if (IsMapLayout) SizeTrackPanel();
+
                 //position of panel
                 flp1.Top = this.Height - 120 - (btnCount * 75);
                 flp1.Left = this.Width - 120 - flp1.Width;

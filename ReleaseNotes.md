@@ -1,3 +1,6 @@
+• Mali ekran (tablet): stupac tipki linije vođenja (Ref, isključi, popis, dodaj, crtaj…) stane cijeli.
+
+Verzija 0.1.198
 • Popravljeno: prozori s pitanjem (brisanje obrađenog, promjena vozila i priključka, zatvaranje polja) zatvarali su se sami i sve je bilo prekinuto.
 
 Verzija 0.1.197
