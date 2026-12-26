@@ -93,8 +93,12 @@ namespace AgOpenGPS
             {
                 if (trk.idx == -1)
                 {
-                    //find index of first visible track
-                    trk.idx = trk.gArr.FindIndex(track => track.isVisible);
+                    //only one of the two is on: the path is switched off
+                    PathOff();
+
+                    //the line that was on last, otherwise the first visible track
+                    trk.idx = LastLineIndex;
+                    if (trk.idx == -1) trk.idx = trk.gArr.FindIndex(track => track.isVisible);
 
                     //otherwise default to index 0
                     if (trk.idx == -1) trk.idx = 0;
@@ -102,6 +106,7 @@ namespace AgOpenGPS
                     EnableYouTurnButtons();
                     PanelUpdateRightAndBottom();
                     twoSecondCounter = 100;
+                    UpdateAutoPlanButtons();
                     return;
                 }
 

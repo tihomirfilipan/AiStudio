@@ -1,3 +1,4 @@
+• Linija vođenja i spremljena putanja: klik na sivu tipku prebacuje na nju, a druga se sama ugasi. Putanja se nastavlja gdje je stala, a vraća se linija koja je bila zadnja.
 • Dugi pritisak na broj trake radi i kad je uključena linija vođenja (uvratina): linija se ugasi, a traktor kreće na tu traku.
 
 Verzija 0.1.193

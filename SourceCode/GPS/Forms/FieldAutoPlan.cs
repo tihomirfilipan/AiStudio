@@ -68,7 +68,7 @@ namespace AgOpenGPS
                 UseVisualStyleBackColor = false
             };
             btnAutoPlan.FlatAppearance.BorderSize = 0;
-            btnAutoPlan.Click += (s, e) => AutoPlanField(null);
+            btnAutoPlan.Click += (s, e) => { if (IsAutoPathActive || !SwitchToPath()) AutoPlanField(null); };
             panelBottom.Controls.Add(btnAutoPlan);
             panelBottom.Controls.SetChildIndex(btnAutoPlan, panelBottom.Controls.GetChildIndex(btnTrack) + 1);
 
@@ -102,6 +102,16 @@ namespace AgOpenGPS
         {
             if (btnAutoPlan == null || btnAutoPlan.IsDisposed) return;
             if (trk == null || recPath == null) return;
+
+            // only one of the two at a time: what was switched on last stays, a path being driven always
+            bool line = trk.idx > -1;
+            if (line && IsAutoPathActive)
+            {
+                if (wasLineOn || recPath.isDrivingRecordedPath) GuidanceLineOff();
+                else panelDrag.Visible = false;
+            }
+            wasLineOn = trk.idx > -1;
+            if (wasLineOn) lastLine = trk.gArr[trk.idx];
 
             int state = IsAutoPathActive ? 1 : 0;
             if (state != autoPlanButtonState)
@@ -151,6 +161,61 @@ namespace AgOpenGPS
                 else if (!isBtnAutoSteerOn)
                     btnAutoSteer.Image = trk.isAutoSnapToPivot ? Properties.Resources.AutoSteerOffSnapToPivot : Properties.Resources.AutoSteerOff;
             }
+        }
+
+        private bool wasLineOn;
+        private CTrk lastLine;      // the guidance line that was on last
+
+        /// <summary>
+        /// From the guidance line to the loaded path or plan (the saved one of the field when none is loaded). It does not start
+        /// driving. False when there is no path.
+        /// </summary>
+        private bool SwitchToPath()
+        {
+            if (!isJobStarted || recPath.isRecordOn) return false;
+            if (recPath.recList.Count < 5)
+            {
+                FileLoadRecPath();
+                recPath.currentPositonIndex = 0;
+                if (recPath.recList.Count < 5) { panelDrag.Visible = false; return false; }
+            }
+            GuidanceLineOff();
+            // goes on where it was left
+            if (recPath.currentPositonIndex > 0 && recPath.resumeState == 0)
+            {
+                recPath.resumeState = 1;
+                btnResumePath.Image = Properties.Resources.pathResumeLast;
+            }
+            panelDrag.Visible = true;
+            UpdateAutoPlanButtons();
+            return true;
+        }
+
+        /// <summary>From the path to a guidance line: the path is stopped, but stays loaded.</summary>
+        private void PathOff()
+        {
+            if (recPath.isDrivingRecordedPath) recPath.StopDrivingRecordedPath();
+            if (!recPath.isRecordOn) panelDrag.Visible = false;
+        }
+
+        /// <summary>Index of the guidance line that was on last, -1 when it is gone.</summary>
+        private int LastLineIndex => lastLine != null && lastLine.isVisible ? trk.gArr.IndexOf(lastLine) : -1;
+
+        private void GuidanceLineOff()
+        {
+            if (ct.isContourBtnOn) btnContour.PerformClick();
+            if (yt.isYouTurnBtnOn) btnAutoYouTurn.PerformClick();
+            if (isBtnAutoSteerOn)
+            {
+                // this press must not start the path
+                autoPathStarting = true;
+                try { btnAutoSteer.PerformClick(); }
+                finally { autoPathStarting = false; }
+            }
+            DisableYouTurnButtons();
+            trk.idx = -1;
+            flp1.Visible = false;
+            PanelUpdateRightAndBottom();
         }
 
         /// <summary>Grey, faded copy of an icon (the button of an inactive function).</summary>

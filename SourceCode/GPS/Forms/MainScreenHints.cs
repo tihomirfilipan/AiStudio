@@ -103,10 +103,10 @@ namespace AgOpenGPS
                 "Zaključaj konturu", "Ostaje na trenutnoj konturi, ne skače na drugu.");
 
             // bottom
-            Add("btnTrack", "Guidance lines", "Switches the guidance line on, then opens the menu for new lines and moving them.",
-                "Linije vođenja", "Uključuje liniju vođenja, zatim otvara izbornik za nove linije i pomicanje.");
-            Add("btnAutoPlan", "Automatic plan", "Makes a driving plan for the open field with the built-in planner.",
-                "Automatski plan", "Ugrađenim planerom izrađuje plan vožnje za otvoreno polje.");
+            Add("btnTrack", "Guidance lines", "Grey: switches to the guidance line, the path goes off. Coloured: opens the menu for new lines and moving them.",
+                "Linije vođenja", "Siva: prebacuje na liniju vođenja, putanja se gasi. U boji: otvara izbornik za nove linije i pomicanje.");
+            Add("btnAutoPlan", "Automatic plan", "Grey: switches to the saved path, the guidance line goes off. Coloured: makes a new plan for the field.",
+                "Automatski plan", "Siva: prebacuje na spremljenu putanju, linija vođenja se gasi. U boji: izrađuje novi plan za polje.");
             Add("btnAutoRouter", "AutoRouter", "Opens the AutoRouter: passes, headlands and the driving order of the field.",
                 "AutoRouter", "Otvara AutoRouter: prolazi, uvratine i redoslijed vožnje za polje.");
             Add("btnFieldClose", "Close the field", "Saves everything and closes the open field.",
