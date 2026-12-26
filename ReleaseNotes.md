@@ -1,4 +1,5 @@
 • Linija vođenja i putanja više nisu uključene zajedno: kad uključiš jednu, druga se ugasi i nestane s karte. AutoTrack više ne vraća liniju dok je uključena putanja.
+• Ako je tipka A skrivena (Uredi), pojavi se sama kad je uključena linija vođenja, a putanja je učitana. Klik na nju vraća na putanju.
 • Klinasto polje: kad između lijevih i desnih traka ostane veća praznina, plan doda još jednu traku po sredini. Za to treba ponovno izračunati plan.
 
 Verzija 0.1.195
