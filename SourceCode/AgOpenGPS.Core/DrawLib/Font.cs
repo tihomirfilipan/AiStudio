@@ -1,6 +1,7 @@
 ﻿using AgOpenGPS.Core;
 using OpenTK.Graphics.OpenGL;
 using System;
+using System.Text;
 
 namespace AgOpenGPS.Core.DrawLib
 {
@@ -72,6 +73,21 @@ namespace AgOpenGPS.Core.DrawLib
             DrawText(x, yBottom, yTop, text, size);
         }
 
+        // The texture has 128 cells: ASCII from 32 on, the letters below are in the first row
+        private const string ExtraLetters = "\u010D\u0107\u0111\u0161\u017E\u010C\u0106\u0110\u0160\u017D\u00E4\u00F6\u00FC\u00C4\u00D6\u00DC";
+
+        private static int GlyphIndex(char c)
+        {
+            if (c < ' ') return ' ';
+            if (c < 128) return c;
+            if (char.IsSurrogate(c)) return '?';
+            int i = ExtraLetters.IndexOf(c);
+            if (i >= 0) return i;
+            // any other letter without its accent
+            char plain = c.ToString().Normalize(NormalizationForm.FormD)[0];
+            return plain < 128 ? plain : '?';
+        }
+
         private void DrawText(double x, double yBottom, double yTop, string text, double size)
         {
             _fontTexture.Bind();
@@ -83,7 +99,7 @@ namespace AgOpenGPS.Core.DrawLib
 
             for (int n = 0; n < text.Length; n++)
             {
-                char idx = text[n];
+                int idx = GlyphIndex(text[n]);
                 double u = idx % GlyphsPerLine * u_step;
                 double v = idx / GlyphsPerLine * v_step;
 
