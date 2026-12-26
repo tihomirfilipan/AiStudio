@@ -862,7 +862,7 @@ namespace AgOpenGPS
                     for (int r = 0; start + r * rowStep <= end; r++)
                     {
                         double at = start + r * rowStep;
-                        if (!column && Math.Abs(at - tractorY + 10) < 50) continue;
+                        if (!column && at > tractorY - 90 && at < tractorY + 50) continue;
                         int count = 0;
                         for (int q = 0; q < points.Count; q++)
                             if (!double.IsNaN(PassCrossing(points[q], at, column, column ? tractorY : tractorX, allowed, false))) count++;
