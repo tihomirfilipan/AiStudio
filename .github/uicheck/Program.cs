@@ -70,6 +70,7 @@ static class UiCheck
         t[0].c = new RC { L = a.X - 2, T = a.Y - 2, R = a.X + 2, B = a.Y + 2 };
         bool ok = InjectTouchInput(1, t); if (!ok) Log("shot touch error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error()); return ok;
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
     static void Wait(int ms) => System.Threading.Thread.Sleep(ms);
     static object Ui(Func<object> a) => f.Invoke(a);
     static Point At(string n) => (Point)Ui(() => { var c = (Control)Get(n); return c.PointToScreen(new Point(c.Width / 2, c.Height / 2)); });
@@ -114,35 +115,19 @@ static class UiCheck
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 2", isVisible = true, heading = h, ptA = new vec2(e + 9, n), ptB = new vec2(e + 9 + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
                 AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = "btnAutoPlan"; f.trk.idx = -1; f.trk.isAutoTrack = false; f.PanelUpdateRightAndBottom(); return null; });
             Wait(2500); want("path on at the start", false, true);
-            Action<string, string, Rectangle, Func<Form, bool>> window = (type, shot, area, prepare) => {
-                f.BeginInvoke(new Action(() => { try { var w = (Form)Activator.CreateInstance(typeof(FormGPS).Assembly.GetTypes().First(t => t.Name == type), f); w.Show(f); prepare(w); } catch (Exception x) { Log("shot state WRONG " + type + " " + (x.InnerException ?? x).Message); } })); Wait(2500);
-                Ui(() => { var w = Application.OpenForms.Cast<Form>().Last(); string was = w.Bounds.ToString(); try { AgOpenGPS.Helpers.FormFit.Fit(w, area); } catch (Exception x) { was += " " + x; } Log("shot state " + (area.Contains(w.Bounds) ? "OK   " : "WRONG ") + w.Name + " by itself " + was + " of " + Screen.PrimaryScreen.WorkingArea + " now " + w.Bounds); return null; }); Wait(1200);
-                See(shot); Ui(() => { Application.OpenForms.Cast<Form>().Last().Hide(); return null; }); Wait(300); };
-            var small = new Rectangle(0, 0, 1093, 580);
-            Func<Form, string, bool> hit = (w, b) => { ((Button)w.GetType().GetField(b, All).GetValue(w)).PerformClick(); return true; };
-            window("FormConfig", "w4", small, w => { hit(w, "btnDisplay"); return true; });
-            window("FormSteer", "w5", small, w => { w.Size = new Size(918, 673); return true; });
-            window("FormAllSettings", "w6", small, w => true);
-            window("FormButtonsRightPanel", "w7", small, w => true);
-            window("FormHeadLine", "w8", small, w => true);
-            window("FormJob", "w9", small, w => true);
-            Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
-            string got = null;
-            Action ask = () => Ui(() => { var t = f.GetType(); var l0 = f.recPath.recList; var m0 = l0[l0.Count / 2];
-                var json = (string)Type.GetType("Newtonsoft.Json.JsonConvert, Newtonsoft.Json").GetMethod("SerializeObject", new[] { typeof(object) }).Invoke(null, new object[] { new { type = "turn", values = t.GetMethod("AutoRouterValues", All).Invoke(f, null), boundary = (string)t.GetMethod("FenceText", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { f.bnd.bndList[0].fenceLine }), from = new { e = m0.easting, n = m0.northing, h = m0.heading } } });
-                Log("shot values " + json.Substring(0, 120));
-                var w = new AgOpenGPS.Forms.Field.AutoRouterWorker(json); w.Turned += (x, y) => { Log("shot plan " + (x == null ? "none " + y : x.Length.ToString())); got = x; }; w.Failed += x => Log("shot failed " + x); w.Start(); return null; });
-            ask(); for (int q = 0; q < 60 && got == null; q++) Wait(1000);
-            Ui(() => { var l = f.recPath.recList; l.Clear(); l.AddRange(AgOpenGPS.IO.RecPathFiles.Read(new System.IO.StringReader(got))); return null; }); Wait(1000);
-            int end = 0; Ui(() => { var l = f.recPath.recList; while (!l[end].autoBtnState) end++; while (l[end + 1].autoBtnState) end++; return null; });
-Ui(() => { f.trk.idx = -1; if (f.isBtnAutoSteerOn) f.btnAutoSteer.PerformClick(); var p = f.recPath.recList[end]; double h = p.heading;
-                f.sim.CurrentLatLon = f.AppModel.LocalPlane.ConvertGeoCoordToWgs84(new AgOpenGPS.Core.Models.GeoCoord(p.northing + Math.Cos(h) * 12 - Math.Sin(h) * 4, p.easting + Math.Sin(h) * 12 + Math.Cos(h) * 4));
-                f.sim.headingTrue = h + Math.PI; f.sim.stepDistance = 0.1; f.sim.steerAngleScrollBar = 0; return null; }); Wait(3000); Ui(() => { f.sim.stepDistance = 0; ((Control)Get("panelDrag")).Visible = true; return null; });
-            Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 0; f.recPath.currentPositonIndex = 0; return null; });
-            state("before"); where("before"); See("w1");
-            f.BeginInvoke(new Action(() => typeof(FormGPS).GetMethods(All).First(m => m.Name == "DriveToPass" && m.GetParameters().Length == 1).Invoke(f, new object[] { "1" }))); Wait(1500); state("asked"); Wait(1000);
-            for (int q = 0; q < 40; q++) { if ((bool)Ui(() => f.recPath.isDrivingRecordedPath)) break; Wait(500); }
-            Wait(3000); state("turned"); where("turned"); See("w2"); Wait(15000); state("driving"); where("driving"); See("w3");
+            var asm = typeof(FormGPS).Assembly; int shots = 4;
+            Func<Form> top = () => Application.OpenForms.Cast<Form>().Where(x => x != f && x.Visible && x.Name != "ButtonHintWindow" && x.Name != "FormTimedMessage").LastOrDefault();
+            foreach (string type in new[] { "FormConfig", "FormSteer", "FormAllSettings", "FormButtonsRightPanel", "FormHeadLine", "FormJob", "FormQuickAB", "FormBuildTracks", "FormNudge", "FormGrid", "FormTram", "FormTramLine", "FormABDraw", "FormColor", "FormColorSection", "FormBoundary", "FormSmoothAB", "FormFieldExisting", "FormFieldDir", "FormFlags", "FormSimCoords", "Form_Keys", "FormEventViewer", "FormHeadAche", "FormRefNudge", "FormPan", "FormLoadVehicleTool", "FormSaveOrNot", "FormShiftPos", "FormBndTool" })
+            {
+                f.BeginInvoke(new Action(() => { try { var t = asm.GetTypes().First(x => x.Name == type); var c = t.GetConstructors(All).OrderBy(x => x.GetParameters().Length).Last(); var w = (Form)c.Invoke(c.GetParameters().Select(p => p.ParameterType.IsAssignableFrom(typeof(FormGPS)) ? f : p.HasDefaultValue ? p.DefaultValue : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : p.ParameterType == typeof(string) ? "" : null).ToArray());
+                    w.Show(f); if (type == "FormConfig") ((Button)w.GetType().GetField("btnDisplay", All).GetValue(w)).PerformClick(); if (type == "FormSteer") w.Size = new Size(918, 673); } catch (Exception x) { Log("shot state ?     " + type + " not opened: " + (x.InnerException ?? x).Message); } })); Wait(1300);
+                bool open = (bool)Ui(() => { var w = top(); if (w == null) return false; if (shots < 10) AgOpenGPS.Helpers.FormFit.Fit(w, new Rectangle(0, 0, 1093, 580));
+                    var b = AgOpenGPS.Helpers.FormExit.ExitButton(w); Log("shot state " + (w.ControlBox && w.FormBorderStyle != FormBorderStyle.None && Screen.PrimaryScreen.WorkingArea.Contains(w.Bounds) ? "OK   " : "WRONG ") + type + " " + w.Bounds + " exit " + (b == null ? "-" : b.Name)); return true; });
+                if (!open) continue;
+                Wait(300); if (shots < 16) See("w" + shots++);
+                Ui(() => { PostMessage(top().Handle, 0x112, (IntPtr)0xF060, IntPtr.Zero); return null; }); Wait(700);
+                Ui(() => { var w = top(); Log("shot state " + (w == null ? "OK    X closed " : "WRONG X left open " + w.Name + " after ") + type); foreach (var x in Application.OpenForms.Cast<Form>().Where(x => x != f && x.Name != "ButtonHintWindow").ToList()) x.Dispose(); return null; }); Wait(200);
+            }
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
