@@ -1627,8 +1627,18 @@ namespace AgOpenGPS
         public void TimedMessageBox(int timeout, string s1, string s2)
         {
             FormTimedMessage form = new FormTimedMessage(timeout, s1, s2);
+            PlaceMessage(form);
             form.Show(this);
+            // its size can change when it is made
+            PlaceMessage(form);
             this.Activate();
+        }
+
+        /// <summary>Messages are in the upper middle of the main window, also when that is on another screen.</summary>
+        private void PlaceMessage(Form form)
+        {
+            if (!Visible || WindowState == FormWindowState.Minimized) return;
+            form.Location = new Point(Left + Math.Max(0, (Width - form.Width) / 2), Top + 60);
         }
 
         public void YesMessageBox(string s1)

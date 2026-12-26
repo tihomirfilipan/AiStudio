@@ -1,3 +1,7 @@
+• Pomak karte (strelice): X sad stvarno ostavi pomak. U 0.1.200 ga je brisao kao i crvena tipka.
+• Poruke iskaču gore u sredini prozora programa, i kad je program na drugom ekranu.
+
+Verzija 0.1.200
 • Pomak karte (strelice): program ga pamti i nakon gašenja. X zatvara prozorčić i pomak ostaje, crvena tipka u sredini poništava pomak.
 • Tipka za odabir početka putanje: na karti se pokaže odakle kreće (zelena točka sa strelicom smjera i crtkana crta od traktora), a poruka kaže koja je traka i koliko je daleko. Bira se početak, zadnje zaustavljanje ili najbliža točka.
 

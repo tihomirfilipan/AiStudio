@@ -12,10 +12,10 @@ namespace AgOpenGPS.Helpers
     /// </summary>
     public static class FormExit
     {
-        // buttons for leaving, the ones that leave without a change first
+        // buttons for leaving, the ones that leave without a change first (not btnPanCancel: it clears the map offset)
         private static readonly string[] exitNames =
         {
-            "btnCancelMain", "btnCancel", "buttonCancel", "btnSerialCancel", "buttonRecordCancel", "btnPanCancel", "btnReturn",
+            "btnCancelMain", "btnCancel", "buttonCancel", "btnSerialCancel", "buttonRecordCancel", "btnReturn",
             "btnCancelChoose", "btnCancelKML", "btnExit", "btnClose", "buttonClose", "btnStop",
             "btnOK", "btnOk", "bntOK", "bthOK", "btnSerialOK", "buttonOK"
         };

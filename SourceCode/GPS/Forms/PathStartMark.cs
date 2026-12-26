@@ -53,7 +53,7 @@ namespace AgOpenGPS
             startMarkSince = Environment.TickCount;
             string text = pass == "" ? "" : T("Pass ", "Traka ") + pass + ", ";
             if (recPath.resumeState == 1 && recPath.currentPositonIndex == 0) text = T("Not stopped yet, from the beginning, ", "Još nije zaustavljano, od početka, ");
-            TimedMessageBox(2500, title, text + DistanceToTractor(p).ToString("F0") + T(" m from the tractor", " m od traktora"));
+            TimedMessageBox(4000, title, text + DistanceToTractor(p).ToString("F0") + T(" m from the tractor", " m od traktora"));
         }
 
         private void DrawPathStart()
