@@ -131,6 +131,8 @@ namespace AgOpenGPS
                 {
                     if (++currentFieldTextCounter > 3) currentFieldTextCounter = 0;
                 }
+                //no guidance line: nothing to say about it, the field name instead
+                if (isJobStarted && currentFieldTextCounter == 2 && trk.idx < 0) currentFieldTextCounter = 0;
 
                 if ((isBtnAutoSteerOn || manualBtnState == btnStates.On || autoBtnState == btnStates.Auto))
                 {
@@ -206,10 +208,6 @@ namespace AgOpenGPS
 
                                 GeoDir headingDir = new GeoDir(trk.gArr[trk.idx].heading);
                                 lblCurrentField.Text = gStr.gsABline + ": " + trk.gArr[trk.idx].name + "  " + headingDir.HeadingString("N3") + ", " + headingDir.Inverted.HeadingString("N3");
-                            }
-                            else
-                            {
-                                lblCurrentField.Text = gStr.gsABline + ": " + gStr.gsNoGuidanceLines;
                             }
                             break;
 

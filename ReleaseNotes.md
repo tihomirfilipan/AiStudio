@@ -1,3 +1,6 @@
+• Kad nema AB linije, gore se više ne ispisuje „AB Linija: Nema linija za navođenje“, nego ime polja.
+
+Verzija 0.1.192
 • Opis „Što je novo“ je na hrvatskom i pokazuje i nekoliko prethodnih verzija.
 
 Verzija 0.1.191
