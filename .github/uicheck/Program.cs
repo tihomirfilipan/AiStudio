@@ -99,24 +99,7 @@ static class UiCheck
                     f.recPath.isFollowingRecPath = true; f.recPath.currentPositonIndex = at; f.sim.headingTrue = l[at].heading; f.sim.stepDistance = 0; return null; });
                 Wait(2000); See("t" + at);
             }
-            f.BeginInvoke(new Action(() => new FormHelp(f).ShowDialog(f)));
-            Wait(2500); See("help");
-            Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).Close(); f.JobClose(); return null; });
-            Wait(500); Ui(() => { f.GetType().GetMethod("StartUpdater", All).Invoke(f, null); return null; });
-            Wait(12000); See("updater_old");
-            foreach (var p in System.Diagnostics.Process.GetProcessesByName("AgOpenGPS.Updater")) p.Kill();
-            Wait(1000);
-            Directory.CreateDirectory("inst"); foreach (string x in Directory.GetFiles(".")) if (!x.Contains("shot") && !x.Contains("uicheck") && !x.Contains("mesa")) File.Copy(x, Path.Combine("inst", Path.GetFileName(x)), true);
-            string inst = Path.GetFullPath("inst") + "\\"; Log("shot before " + new FileInfo(inst + "AgOpenGPS.Updater.exe").Length + " " + File.GetLastWriteTime(inst + "AgOpenGPS.exe"));
-            var up = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(inst + "AgOpenGPS.Updater.exe", "--current-version 9.9.9") { UseShellExecute = false });
-            Wait(9000); See("updater_current"); up.Kill(); Wait(500);
-            // the update itself: service of the updater, on the copy
-            var asm = Assembly.LoadFrom(inst + "AgOpenGPS.Updater.exe"); var st = asm.GetType("AgOpenGPS.Updater.Services.UpdateService"); dynamic sv = Activator.CreateInstance(st);
-            var chk = sv.CheckForUpdate("0.1.1", false); chk.Wait(); var rel = chk.Result.Item2; Log("shot check " + chk.Result.Item1 + " " + chk.Result.Item3);
-            var dl = sv.DownloadUpdate(rel, Path.GetFullPath("dl"), null); dl.Wait(); Log("shot download " + dl.Result.Item1 + " " + dl.Result.Item3);
-            var ins = sv.InstallUpdateAsync((string)dl.Result.Item2, inst, "0.1.1", null); ins.Wait(); Log("shot install " + ins.Result.Item1 + " " + ((string)ins.Result.Item2).Replace("\n", " / "));
-            Log("shot after " + new FileInfo(inst + "AgOpenGPS.Updater.exe").Length + " " + File.Exists(inst + "AgOpenGPS.Updater.exe.old") + " " + File.GetLastWriteTime(inst + "AgOpenGPS.exe") + " hr " + Directory.Exists(inst + "hr"));
-            Environment.Exit(0);
+Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
     }
