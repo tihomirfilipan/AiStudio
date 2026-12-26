@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace AgOpenGPS.Helpers
@@ -16,6 +17,18 @@ namespace AgOpenGPS.Helpers
 
         // Without an own largest size Windows cuts a window to the size of the screen before it can be made smaller as a whole.
         public static readonly Size Unlimited = new Size(4000, 3000);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out Rect r);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr window, out Rect r);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
 
         private static readonly Dictionary<Form, float> fitted = new Dictionary<Form, float>();
         private static bool isBusy;
@@ -41,11 +54,33 @@ namespace AgOpenGPS.Helpers
             };
         }
 
+        /// <summary>Sets the size of the content also when it is larger than the screen; Form.Size and Form.ClientSize cut it.</summary>
+        public static void SetClient(Form form, Size client)
+        {
+            if (!form.IsHandleCreated)
+            {
+                form.ClientSize = client;
+                return;
+            }
+            Size border = Border(form);
+            SetWindowPos(form.Handle, IntPtr.Zero, 0, 0, client.Width + border.Width, client.Height + border.Height, 0x0002 | 0x0004 | 0x0010);   // no move, order or activation
+        }
+
+        /// <summary>The same for the size of the whole window.</summary>
+        public static void SetSize(Form form, Size size) => SetClient(form, size - Border(form));
+
+        private static Size Border(Form form)
+        {
+            GetWindowRect(form.Handle, out Rect outside);
+            GetClientRect(form.Handle, out Rect inside);
+            return new Size(outside.Right - outside.Left - inside.Right, outside.Bottom - outside.Top - inside.Bottom);
+        }
+
         public static void Fit(Form form, Rectangle area)
         {
             form.MinimumSize = Size.Empty;
             form.MaximumSize = Unlimited;
-            Size border = form.Size - form.ClientSize;
+            Size border = Border(form);
             float k = Math.Min((float)(area.Width - border.Width) / form.ClientSize.Width, (float)(area.Height - border.Height) / form.ClientSize.Height);
             if (k < 1 && !HasBrowser(form))
             {
@@ -79,6 +114,7 @@ namespace AgOpenGPS.Helpers
             List<Control> all = All(form).ToList();
             List<Font> fonts = all.Select(c => c.Font).ToList();
             List<Rectangle> places = all.Select(c => c.Bounds).ToList();
+            var client = new Size((int)(form.ClientSize.Width * k), (int)(form.ClientSize.Height * k));
             form.SuspendLayout();
             foreach (ContainerControl c in all.OfType<ContainerControl>()) c.AutoScaleMode = AutoScaleMode.None;
             for (int i = 0; i < all.Count; i++)
@@ -89,6 +125,7 @@ namespace AgOpenGPS.Helpers
                 else if (all[i] is Label label && label.Image != null) label.Image = Smaller(label.Image, k);
             }
             form.Scale(new SizeF(k, k));
+            SetClient(form, client);
             form.ResumeLayout(true);
             // pages and panels moved their content while they were made smaller: everything back to its place
             for (int i = 1; i < all.Count; i++)
@@ -137,11 +174,24 @@ namespace AgOpenGPS.Helpers
             {
                 foreach (ToolStripItem item in items)
                 {
+                    SetMenuImage(item, k);
                     Font f = menuFonts[item];
                     if (Math.Abs(item.Font.Size - f.Size * k) > 0.01f) item.Font = new Font(f.FontFamily, f.Size * k, f.Style, f.Unit, f.GdiCharSet);
                 }
                 if (items.Where(x => x.Available).Sum(x => x.GetPreferredSize(Size.Empty).Height + x.Margin.Vertical) + menu.DropDown.Padding.Vertical <= height) return;
             }
+        }
+
+        private static readonly Dictionary<ToolStripItem, Image> menuImages = new Dictionary<ToolStripItem, Image>();
+        private static readonly Dictionary<ToolStripItem, Image> smallImages = new Dictionary<ToolStripItem, Image>();
+
+        private static void SetMenuImage(ToolStripItem item, float k)
+        {
+            if (item.Image == null) return;
+            // a picture given to the line since the last time is the new original
+            if (!smallImages.TryGetValue(item, out Image small) || item.Image != small) menuImages[item] = item.Image;
+            Image original = menuImages[item];
+            item.Image = smallImages[item] = k > 0.99f ? original : Smaller(original, k);
         }
 
         private static Image Smaller(Image image, float k) =>

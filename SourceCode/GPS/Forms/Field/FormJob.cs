@@ -77,7 +77,7 @@ namespace AgOpenGPS
                 btnAgShareBulkUpload.Visible = false;
 
                 // Reduce form height by 75 pixels
-                ClientSize = new System.Drawing.Size(ClientSize.Width, ClientSize.Height - 75);
+                AgOpenGPS.Helpers.FormFit.SetClient(this, new System.Drawing.Size(ClientSize.Width, ClientSize.Height - 75));
             }
 
             lblAgShareCloudLoad.Visible = Properties.Settings.Default.AgShareEnabled

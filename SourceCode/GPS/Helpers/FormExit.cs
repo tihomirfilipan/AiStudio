@@ -48,7 +48,7 @@ namespace AgOpenGPS.Helpers
             if (isBare || form.FormBorderStyle == FormBorderStyle.FixedToolWindow) form.FormBorderStyle = FormBorderStyle.FixedDialog;
             else if (form.FormBorderStyle == FormBorderStyle.SizableToolWindow) form.FormBorderStyle = FormBorderStyle.Sizable;
             form.ControlBox = true;
-            form.ClientSize = client;
+            FormFit.SetClient(form, client);
             // the content stays where it was, the title bar comes above it
             form.Top = Math.Max(Screen.FromControl(form).WorkingArea.Top, form.Top - (form.PointToScreen(Point.Empty).Y - top));
             new TitleBar(form);

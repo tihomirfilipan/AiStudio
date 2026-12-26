@@ -1003,7 +1003,7 @@ namespace AgOpenGPS
             if (windowSizeState++ > 0) windowSizeState = 0;
             if (windowSizeState == 1)
             {
-                this.Size = new System.Drawing.Size(918, 673);
+                AgOpenGPS.Helpers.FormFit.SetSize(this, new System.Drawing.Size(918, 673));
                 btnExpand.Image = Properties.Resources.ArrowLeft;
             }
             else if (windowSizeState == 0)
