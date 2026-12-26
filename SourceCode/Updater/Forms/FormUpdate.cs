@@ -413,7 +413,7 @@ namespace AgOpenGPS.Updater.Forms
             // Show confirmation dialog FIRST on UI thread
             string updateSource = currentSource == _updateSource.Web ? "GitHub" : "USB";
             string updateInfo = currentSource == _updateSource.Web
-                ? $"{_availableUpdate.Version} ({_availableUpdate.ReleaseType})"
+                ? Lang.T($"{_availableUpdate.Version} ({_availableUpdate.ReleaseType})", $"{_availableUpdate.Version}")
                 : UsbUpdateService.GetUpdateLocation(_localUpdatePath);
 
             var result = FormDialog.ShowConfirm(
@@ -425,12 +425,8 @@ namespace AgOpenGPS.Updater.Forms
                     "• Install the update\n" +
                     "• Restart AgOpenGPS\n\n" +
                     "Do you want to continue?",
-                    $"Instalirati novu verziju ({updateSource})?\n\nVerzija: {updateInfo}\n\nProgram će:\n" +
-                    "• zatvoriti AgOpenGPS i AgIO\n" +
-                    "• spremiti kopiju sadašnje verzije\n" +
-                    "• instalirati novu verziju\n" +
-                    "• ponovno pokrenuti AgOpenGPS\n\n" +
-                    "Nastaviti?"),
+                    $"Instalirati novu verziju {updateInfo}?\n\n" +
+                    "AgOpenGPS i AgIO će se zatvoriti, sadašnja verzija ostaje spremljena kao kopija, a nova se pokreće sama."),
                 Lang.T("Install", "Instaliraj"),
                 Lang.T("Cancel", "Odustani"));
 
