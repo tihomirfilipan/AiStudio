@@ -1,3 +1,6 @@
+• Tipka za odabir početka putanje: na karti se pokaže odakle kreće (zelena točka sa strelicom smjera i crtkana crta od traktora), a poruka kaže koja je traka i koliko je daleko. Bira se početak, zadnje zaustavljanje ili najbliža točka.
+
+Verzija 0.1.199
 • Mali ekran (tablet): stupac tipki linije vođenja (Ref, isključi, popis, dodaj, crtaj…) stane cijeli.
 
 Verzija 0.1.198

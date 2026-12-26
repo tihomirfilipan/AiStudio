@@ -1107,21 +1107,19 @@ namespace AgOpenGPS
             {
                 recPath.resumeState++;
                 btnResumePath.Image = Properties.Resources.pathResumeLast;
-                TimedMessageBox(1500, "Resume Style", "Last Stopped Position");
             }
 
             else if (recPath.resumeState == 1)
             {
                 recPath.resumeState++;
                 btnResumePath.Image = Properties.Resources.pathResumeClose;
-                TimedMessageBox(1500, "Resume Style", "Closest Point");
             }
             else
             {
                 recPath.resumeState = 0;
                 btnResumePath.Image = Properties.Resources.pathResumeStart;
-                TimedMessageBox(1500, "Resume Style", "Start At Beginning");
             }
+            ShowPathStart();
         }
         private void btnSwapABRecordedPath_Click(object sender, EventArgs e)
         {

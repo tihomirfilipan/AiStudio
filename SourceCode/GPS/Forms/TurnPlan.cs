@@ -38,13 +38,18 @@ namespace AgOpenGPS
         private bool TurnPlanAtStart()
         {
             if (turnWorker != null) return true;
-            if (isPassChosen || recPath.resumeState != 0 || !UpdateRecPathLabels()) return false;
-            // only a plan, no recorded drive: a plan has whole speeds
-            if (!recPath.recList.TrueForAll(p => Math.Abs(p.speed - Math.Round(p.speed)) < 1e-6)) return false;
-            RunLabel first = recPathLabels.Find(l => !l.IsHeadland);
-            if (first.EndIndex <= first.StartIndex || !IsAtOtherEnd(first.StartIndex, first.EndIndex)) return false;
+            if (isPassChosen || recPath.resumeState != 0 || !IsFirstPassTurned(out RunLabel first)) return false;
             if (IsRestOfPathWorked(0)) return false;
             return TurnPlan(first.Text, first.StartIndex, first.EndIndex);
+        }
+
+        private bool IsFirstPassTurned(out RunLabel first)
+        {
+            first = default;
+            // only a plan, no recorded drive: a plan has whole speeds
+            if (!UpdateRecPathLabels() || !recPath.recList.TrueForAll(p => Math.Abs(p.speed - Math.Round(p.speed)) < 1e-6)) return false;
+            first = recPathLabels.Find(l => !l.IsHeadland);
+            return first.EndIndex > first.StartIndex && IsAtOtherEnd(first.StartIndex, first.EndIndex);
         }
 
         /// <summary>

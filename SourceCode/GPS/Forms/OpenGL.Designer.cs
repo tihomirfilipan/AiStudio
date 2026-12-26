@@ -411,6 +411,7 @@ namespace AgOpenGPS
                     {
                         recPath.DrawRecordedLine();
                         recPath.DrawDubins();
+                        DrawPathStart();
                     }
 
                     #endregion

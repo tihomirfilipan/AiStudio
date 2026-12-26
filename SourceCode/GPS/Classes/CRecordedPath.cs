@@ -116,6 +116,55 @@ namespace AgOpenGPS
             mf.sim.stepDistance = lastSimStep;
         }
 
+        /// <summary>
+        /// Where the path is joined when it starts at the nearest point; isOnPath when the vehicle stands on it already.
+        /// </summary>
+        public int NearestStart(out bool isOnPath)
+        {
+            vec3 at = mf.pivotAxlePos;
+            double distance = double.MaxValue;
+            int idx = 0;
+            int i = 0;
+
+            // nearest point driven in the direction the vehicle faces (the pass beside it,
+            // driven the other way, can be just as near); any point when none faces this way
+            double vehHeading = mf.pivotAxlePos.heading;
+            double bestAny = double.MaxValue;
+            int idxAny = 0;
+            foreach (CRecPathPt pt in recList)
+            {
+                double temp = ((pt.easting - at.easting) * (pt.easting - at.easting))
+                    + ((pt.northing - at.northing) * (pt.northing - at.northing));
+
+                if (temp < bestAny)
+                {
+                    bestAny = temp;
+                    idxAny = i;
+                }
+                if (temp < distance && Math.Cos(pt.heading - vehHeading) > 0.5)
+                {
+                    distance = temp;
+                    idx = i;
+                }
+                i++;
+            }
+            if (distance > bestAny + 400.0) { idx = idxAny; distance = bestAny; }
+
+            // on the path already (within 3 m, facing along it): follow it from here
+            isOnPath = distance < 9.0 && Math.Cos(recList[idx].heading - vehHeading) > 0.7 && idx + 2 < recList.Count;
+            if (isOnPath) return idx;
+
+            // farther away: join the path about 12 m on, so the approach curve has room;
+            // not past a change of driving direction
+            double on = 0;
+            while (idx + 1 < recList.Count - 1 && on < 12.0 && (recList[idx + 1].speed < 0) == (recList[idx].speed < 0))
+            {
+                on += glm.Distance(recList[idx].easting, recList[idx].northing, recList[idx + 1].easting, recList[idx + 1].northing);
+                idx++;
+            }
+            return idx;
+        }
+
         public bool StartDrivingRecordedPath()
         {
             lastSimStep = double.NaN;
@@ -134,9 +183,7 @@ namespace AgOpenGPS
             homePos = mf.pivotAxlePos;
 
             // Try to find the nearest point of the recordet path in relation to the current position:
-            double distance = double.MaxValue;
             int idx = 0;
-            int i = 0;
 
             if (resumeState == 0) //start at the start
             {
@@ -159,33 +206,10 @@ namespace AgOpenGPS
             }
             else //find closest point
             {
-                // nearest point driven in the direction the vehicle faces (the pass beside it,
-                // driven the other way, can be just as near); any point when none faces this way
-                double vehHeading = mf.pivotAxlePos.heading;
-                double bestAny = double.MaxValue;
-                int idxAny = 0;
-                foreach (CRecPathPt pt in recList)
-                {
-                    double temp = ((pt.easting - homePos.easting) * (pt.easting - homePos.easting))
-                        + ((pt.northing - homePos.northing) * (pt.northing - homePos.northing));
-
-                    if (temp < bestAny)
-                    {
-                        bestAny = temp;
-                        idxAny = i;
-                    }
-                    if (temp < distance && Math.Cos(pt.heading - vehHeading) > 0.5)
-                    {
-                        distance = temp;
-                        idx = i;
-                    }
-                    i++;
-                }
-                if (distance > bestAny + 400.0) { idx = idxAny; distance = bestAny; }
-
                 // on the path already (within 3 m, facing along it): follow it from here. An
                 // approach curve to a point a few metres ahead has no room and made a full circle
-                if (distance < 9.0 && Math.Cos(recList[idx].heading - vehHeading) > 0.7 && idx + 2 < recList.Count)
+                idx = NearestStart(out bool isOnPath);
+                if (isOnPath)
                 {
                     starPathIndx = currentPositonIndex = idx;
                     C = idx;
@@ -199,15 +223,6 @@ namespace AgOpenGPS
                     isEndOfTheRecLine = false;
                     isDrivingRecordedPath = true;
                     return true;
-                }
-
-                // farther away: join the path about 12 m on, so the approach curve has room;
-                // not past a change of driving direction
-                double on = 0;
-                while (idx + 1 < recList.Count - 1 && on < 12.0 && (recList[idx + 1].speed < 0) == (recList[idx].speed < 0))
-                {
-                    on += glm.Distance(recList[idx].easting, recList[idx].northing, recList[idx + 1].easting, recList[idx + 1].northing);
-                    idx++;
                 }
 
                 starPathIndx = currentPositonIndex = idx;
