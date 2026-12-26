@@ -34,7 +34,7 @@ jobs:
     - name: Run
       shell: powershell
       run: |
-        try { Set-DisplayResolution -Width 1024 -Height 768 -Force } catch { Write-Host $_ }
+        try { Set-DisplayResolution -Width 800 -Height 600 -Force } catch { Write-Host $_ }
         $env:GALLIUM_DRIVER = 'llvmpipe'
         $p = Start-Process out/uicheck.exe -WorkingDirectory out -PassThru
         if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'killed' }
