@@ -1,3 +1,6 @@
+• Dugi pritisak na broj trake radi i kad je uključena linija vođenja (uvratina): linija se ugasi, a traktor kreće na tu traku.
+
+Verzija 0.1.193
 • Kad nema AB linije, gore se više ne ispisuje „AB Linija: Nema linija za navođenje“, nego ime polja.
 
 Verzija 0.1.192

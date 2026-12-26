@@ -747,7 +747,7 @@ namespace AgOpenGPS
         private int PassNumberAt(Point p, out Rectangle place)
         {
             place = Rectangle.Empty;
-            if (!IsAutoPathActive || recPathLabels == null || unchecked(Environment.TickCount - passNumbersDrawn) > 2000) return -1;
+            if (recPath.recList.Count < 5 || recPath.isRecordOn || recPathLabels == null || unchecked(Environment.TickCount - passNumbersDrawn) > 2000) return -1;
             float x = (float)(p.X - HudSide - HudWidth / 2.0);
             int found = -1;
             double nearest = double.MaxValue;
@@ -800,7 +800,12 @@ namespace AgOpenGPS
             if (recPath.isDrivingRecordedPath) recPath.StopDrivingRecordedPath();
             // no work on the way there; the plan switches it on again
             if (autoBtnState == btnStates.Auto) btnSectionMasterAuto.PerformClick();
-            recPath.SetStartPoint(start, () => btnPathGoStop_Click(this, EventArgs.Empty));
+            // also from a guidance line: path mode is switched on, the line and its steering are switched off (that presses the
+            // autosteer button, which must not start the path by itself)
+            panelDrag.Visible = true;
+            autoPathStarting = true;
+            try { recPath.SetStartPoint(start, () => btnPathGoStop_Click(this, EventArgs.Empty)); }
+            finally { autoPathStarting = false; }
             if (recPath.isDrivingRecordedPath) TimedMessageBox(1500, T("Pass ", "Traka ") + number, T("The tractor is guided to this pass.", "Traktor se navodi na tu traku."));
         }
 
