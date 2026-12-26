@@ -3191,7 +3191,7 @@ function planFieldOnce(boundary, o) {
           }
         }
         // step 4: a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
-        if (kinds && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
+        if (kinds && o.mounted && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
         out.sol.push(t);
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass

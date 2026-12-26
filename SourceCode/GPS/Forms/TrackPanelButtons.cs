@@ -88,6 +88,8 @@ namespace AgOpenGPS
 
         public bool IsBottomPanelHidden(Control c) => HiddenSet(Properties.Settings.Default.setBottomPanel_hidden).Contains(c.Name);
 
+        private readonly HashSet<Control> switchedOff = new HashSet<Control>();
+
         private void ApplyBottomPanelHidden()
         {
             var hidden = HiddenSet(Properties.Settings.Default.setBottomPanel_hidden);
@@ -95,7 +97,16 @@ namespace AgOpenGPS
             bool isPathWaiting = hidden.Contains("btnAutoRouter") && (trk.idx > -1 || ct.isContourBtnOn)
                 && recPath.recList.Count > 4 && !recPath.isRecordOn;
             foreach (Control c in panelBottom.Controls)
-                if (hidden.Contains(c.Name)) c.Visible = c == btnAutoPlan && isPathWaiting;
+            {
+                if (hidden.Contains(c.Name))
+                {
+                    c.Visible = c == btnAutoPlan && isPathWaiting;
+                    switchedOff.Add(c);
+                }
+                // switched on again: only the buttons that nothing else shows
+                else if (switchedOff.Remove(c) && (c == btnAutoPlan || c == btnAutoRouter || c == btnFlag || c == btnDeleteApplied
+                    || c == btnFieldClose || c == btnChangeMappingColor)) c.Visible = true;
+            }
         }
 
         private void ApplyTrackPanelHidden()
