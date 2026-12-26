@@ -1,4 +1,5 @@
 using System;
+using AgOpenGPS.AutoPlan;
 using OpenTK.Graphics.OpenGL;
 
 namespace AgOpenGPS
