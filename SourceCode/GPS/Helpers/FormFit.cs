@@ -29,6 +29,7 @@ namespace AgOpenGPS.Helpers
                     foreach (Form form in Application.OpenForms.Cast<Form>().ToList())
                     {
                         if (form == main || !form.Visible || form.WindowState != FormWindowState.Normal) continue;
+                        FormExit.Add(form);
                         Rectangle area = Screen.FromControl(form).WorkingArea;
                         if (form.Width > area.Width || form.Height > area.Height) Fit(form, area);
                     }
@@ -46,12 +47,11 @@ namespace AgOpenGPS.Helpers
             {
                 k = Math.Max(Smallest, k);
                 // the content is small already: only the window was made big again
-                if (fitted.TryGetValue(form, out float before)) k = Math.Max(before, k);
-                if (before > 0) form.ClientSize = new Size((int)(form.ClientSize.Width * k), (int)(form.ClientSize.Height * k));
+                if (!fitted.TryGetValue(form, out float before)) form.Disposed += (s, e) => fitted.Remove(form);
+                if (before > 0 && before < k + 0.01f) form.ClientSize = new Size((int)(form.ClientSize.Width * before), (int)(form.ClientSize.Height * before));
                 else
                 {
-                    fitted[form] = k;
-                    form.Disposed += (s, e) => fitted.Remove(form);
+                    fitted[form] = before > 0 ? before * k : k;
                     Shrink(form, k);
                 }
             }
