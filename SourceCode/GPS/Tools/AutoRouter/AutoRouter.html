@@ -3611,7 +3611,7 @@ function ringTeeth(S, f, hw) {
   for (var y = 0; y < S.length && S.length > 6; y++) {
     var ns = S.length, s0 = S[(y + ns - 1) % ns], s1 = S[y], s2 = S[(y + 1) % ns], s3 = S[(y + 2) % ns];
     if (dist(s1, s2) > 1.6 || dist(s0, s1) < 1.5 || dist(s2, s3) < 1.5) continue;
-    var w1 = turn(s0, s1, s2), w2 = turn(s1, s2, s3); if (w1 * w2 >= 0 || Math.abs(w1) < 0.35 || Math.abs(w2) < 0.35) continue;
+    var w1 = turn(s0, s1, s2), w2 = turn(s1, s2, s3); if (w1 * w2 >= 0 || Math.abs(w1) < 0.35 || Math.abs(w2) < 0.35 || foot(s1).d < 0.3 || foot(s2).d < 0.3) continue;
     S[y] = { e: (s1.e + s2.e) / 2, n: (s1.n + s2.n) / 2 }; S.splice((y + 1) % ns, 1);
   }
   // points close to the fence between two points on it: along the fence instead

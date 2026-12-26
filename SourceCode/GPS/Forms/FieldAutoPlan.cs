@@ -661,6 +661,13 @@ namespace AgOpenGPS
             return true;
         }
 
+        // 25 m straight on from b, coming from a
+        private static vec2 RunOn(CRecPathPt a, CRecPathPt b)
+        {
+            double length = Math.Max(0.01, glm.Distance(a.easting, a.northing, b.easting, b.northing));
+            return new vec2(b.easting + (b.easting - a.easting) / length * 25, b.northing + (b.northing - a.northing) / length * 25);
+        }
+
         // How far outwards (y) a pass "x" beside the last one meets the headland line, nearest to its end at "y"; "y" itself when
         // the line is not near
         private static double HeadlandCrossing(List<vec3> line, CRecPathPt end, double ue, double un, double x, double y)
@@ -738,15 +745,20 @@ namespace AgOpenGPS
                 for (int q = 0; q < passes.Count; q++)
                 {
                     RunLabel label = recPathLabels[passes[q]];
-                    for (int k = Math.Max(0, label.StartIndex); k < Math.Min(list.Count - 1, label.EndIndex); k++)
+                    int from = Math.Max(0, label.StartIndex), to = Math.Min(list.Count - 1, label.EndIndex);
+                    if (to <= from) continue;
+                    // the pass, run straight on at both ends: the headland line can lie beyond them
+                    for (int k = from - 1; k <= to; k++)
                     {
+                        vec2 p = k < from ? RunOn(list[from + 1], list[from]) : new vec2(list[k].easting, list[k].northing);
+                        vec2 n = k == to ? RunOn(list[to - 1], list[to]) : new vec2(list[k + 1].easting, list[k + 1].northing);
                         // the side of the line on which the two points lie
-                        double a = (list[k].easting - origin.easting) * direction.northing - (list[k].northing - origin.northing) * direction.easting;
-                        double b = (list[k + 1].easting - origin.easting) * direction.northing - (list[k + 1].northing - origin.northing) * direction.easting;
+                        double a = (p.easting - origin.easting) * direction.northing - (p.northing - origin.northing) * direction.easting;
+                        double b = (n.easting - origin.easting) * direction.northing - (n.northing - origin.northing) * direction.easting;
                         if ((a > 0) == (b > 0)) continue;
                         double t = a / (a - b);
-                        if (!ProjectToScreen(list[k].easting + (list[k + 1].easting - list[k].easting) * t,
-                            list[k].northing + (list[k + 1].northing - list[k].northing) * t, out double sx, out double sy)) continue;
+                        if (!ProjectToScreen(p.easting + (n.easting - p.easting) * t, p.northing + (n.northing - p.northing) * t,
+                            out double sx, out double sy)) continue;
                         double x = sx - HudSide - halfW;
                         if (!allowed(x, sy)) continue;
                         places.Add(new KeyValuePair<int, PointF>(q, new PointF((float)x, (float)sy)));
