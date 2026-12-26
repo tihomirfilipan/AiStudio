@@ -2440,6 +2440,14 @@ namespace AgOpenGPS
             int width = (int)(18 * size * name.Length);
             int x = HudWidth / 2 - 75 - width;
             int y = isDebugOn ? 32 : 8;
+            if (IsMapLayout)
+            {
+                // at the right edge, beside the arrows of the light bar (they reach about 296 pixels from the middle)
+                const int arrowsEnd = 300;
+                width = 16 * name.Length;
+                if (isLightbarOn) size = Math.Max(0.6, Math.Min(1.0, (HudWidth / 2.0 - 4 - arrowsEnd) / width));
+                x = HudWidth / 2 - 4 - (int)(width * size);
+            }
 
             GL.Color3(0.98f, 0.92f, 0.45f);
             font.DrawText(x, y, name, size);

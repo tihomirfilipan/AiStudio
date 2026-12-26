@@ -187,6 +187,7 @@ namespace AgOpenGPS
                 c.Location = new Point(x, (panelControlBox.Height - c.Height) / 2);
                 x += c.Width + 10;
             }
+            RoundCorners(btnChargeStatus, 8);
             panelControlBox.Width = x;
             panelControlBox.Left = ClientSize.Width - x;
 
