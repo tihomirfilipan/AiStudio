@@ -86,13 +86,22 @@ static class UiCheck
         Wait(2500);
     }
     static void Work() { Ui(() => { f.sim.stepDistance = 0.4; Click("btnSectionMasterManual"); return null; }); Wait(6000); Ui(() => { f.sim.stepDistance = 0; return null; }); Wait(500); }
+    static IntPtr flooded;
+    // a map that is drawn all the time: the next message is there before the program gets idle
+    class Flood : IMessageFilter
+    {
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != 0x8001) return false;
+            PostMessage(flooded, 0x8001, IntPtr.Zero, IntPtr.Zero); System.Threading.Thread.Sleep(3); return true;
+        }
+    }
     static void Hints()
     {
         try
         {
-            int idles = 0; bool stop = false;
-            Action flood = null; flood = () => { System.Threading.Thread.Sleep(3); if (!stop) f.BeginInvoke(flood); };
-            Ui(() => { Application.Idle += (s, e) => idles++; f.BeginInvoke(flood); return null; }); Wait(1000);
+            int idles = 0;
+            Ui(() => { Application.Idle += (x, e) => idles++; flooded = f.Handle; Application.AddMessageFilter(new Flood()); PostMessage(flooded, 0x8001, IntPtr.Zero, IntPtr.Zero); return null; }); Wait(1000);
             int before = idles;
             int shot = 1;
             foreach (string name in new[] { "FormConfig", "FormSteer", "FormAllSettings" })
@@ -106,7 +115,6 @@ static class UiCheck
                 Ui(() => { Form w = Application.OpenForms.Cast<Form>().Last(x => x.GetType() == t); PostMessage(w.Handle, 0x112, (IntPtr)0xF060, IntPtr.Zero); return null; }); Wait(2000);
                 Ui(() => { Log("shot state " + (Application.OpenForms.Cast<Form>().Any(x => x.GetType() == t) ? "WRONG " : "OK   ") + name + " closed by X"); return null; });
             }
-            stop = true;
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
@@ -181,3 +189,4 @@ static class UiCheck
 // v7
 // v9
 // v10
+// v11
