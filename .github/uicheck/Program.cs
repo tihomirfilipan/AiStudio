@@ -102,18 +102,16 @@ static class UiCheck
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 1", isVisible = true, heading = h, ptA = new vec2(e, n), ptB = new vec2(e + Math.Sin(h) * 100, n + Math.Cos(h) * 100) }); f.trk.idx = f.trk.gArr.Count - 1; return null; });
             Wait(1500); Ui(() => { ((Button)f.GetType().GetField("btnAutoSteer", All).GetValue(f)).PerformClick(); return null; }); Wait(1500); See("line");
             Ui(() => { Log("shot state line steer " + f.isBtnAutoSteerOn + " track " + f.trk.idx + " driving " + f.recPath.isDrivingRecordedPath); return null; });
-            foreach (string no in new[] { "6" })
-            {
-                Ui(() => { var places = (System.Collections.IEnumerable)f.GetType().GetField("passNumberPlaces", All).GetValue(f); var labels = (System.Collections.IList)f.GetType().GetField("recPathLabels", All).GetValue(f);
-                    int side = (int)(f.GetType().GetProperty("HudSide", All)?.GetValue(f) ?? f.GetType().GetField("HudSide", All).GetValue(f)), wide = (int)(f.GetType().GetProperty("HudWidth", All)?.GetValue(f) ?? f.GetType().GetField("HudWidth", All).GetValue(f));
-                    foreach (System.Collections.Generic.KeyValuePair<int, RectangleF> q in places) { dynamic l = labels[q.Key]; if ((string)l.Text == no) { var ogl = (Control)f.GetType().GetField("oglMain", All).GetValue(f);
-                        Cursor.Position = ogl.PointToScreen(new Point((int)(q.Value.X + q.Value.Width / 2 + side + wide / 2), (int)(q.Value.Y + q.Value.Height / 2))); Log("shot found " + no); } } return null; });
-                Wait(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(1100); See("h" + no + "a"); mouse_event(4, 0, 0, 0, IntPtr.Zero);
-                Ui(() => { Log("shot state " + no + " driving " + f.recPath.isDrivingRecordedPath + " approach " + f.recPath.isFollowingDubinsToPath + " index " + f.recPath.PlanIndex + " steer " + f.isBtnAutoSteerOn + " track " + f.trk.idx + " resume " + f.recPath.resumeState); return null; });
-                Wait(9000); See("h" + no + "b");
-                Ui(() => { Log("shot state " + no + " driving " + f.recPath.isDrivingRecordedPath + " approach " + f.recPath.isFollowingDubinsToPath + " index " + f.recPath.PlanIndex); return null; });
-            }
-Environment.Exit(0);
+            Action<string> state = w => Ui(() => { Log("shot state " + w + " steer " + f.isBtnAutoSteerOn + " track " + f.trk.idx + " driving " + f.recPath.isDrivingRecordedPath + " panel " + ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible + " index " + f.recPath.PlanIndex + "/" + f.recPath.currentPositonIndex + " resume " + f.recPath.resumeState + " n " + f.recPath.recList.Count); return null; });
+            Action<string> press = b => { f.BeginInvoke(new Action(() => ((Button)f.GetType().GetField(b, All).GetValue(f)).PerformClick())); Wait(1500); };
+            Ui(() => { f.trk.gArr.Insert(0, new CTrk { mode = TrackMode.AB, name = "Druga", heading = 1, ptA = new vec2(0, 0), ptB = new vec2(80, 60) }); f.trk.idx = 1; return null; }); Wait(600);
+            press("btnAutoPlan"); See("path"); state("path");
+            press("btnTrack"); See("line2"); state("line2");
+            press("btnAutoPlan"); press("btnAutoSteer"); Wait(5000); See("drive"); state("drive");
+            press("btnTrack"); See("line3"); state("line3");
+            press("btnAutoPlan"); state("path4");
+            Ui(() => { f.trk.idx = 0; return null; }); Wait(1500); state("lineOther");
+            Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
     }
