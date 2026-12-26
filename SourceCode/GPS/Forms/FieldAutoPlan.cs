@@ -636,9 +636,11 @@ namespace AgOpenGPS
                 }
 
                 double w = label.Text.Length * 12 * unit + 6, h = PassNumberHeight + 6;
-                for (int row = 0; row < 8; row++)
+                if (!PassPointAtHeight(px, top + h / 2, allowed, out double _, out double first)) continue;
+                // down along the pass from its place in the row, until the number has a free place
+                for (double wanted = first; wanted < bottom; wanted += step / 2)
                 {
-                    if (!PassPointAtHeight(px, top + h / 2 + row * step, allowed, out double x, out double y)) break;
+                    if (!PassPointAtHeight(px, wanted, allowed, out double x, out double y) || y < wanted - step) break;
                     var box = new RectangleF((float)(x - w / 2), (float)(y - h / 2), (float)w, (float)h);
                     if (taken.Exists(o => o.IntersectsWith(box))) continue;
                     taken.Add(box);

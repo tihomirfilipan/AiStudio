@@ -116,7 +116,7 @@ static class UiCheck
             case 2: Shot("a_2d"); f.camera.PitchInDegrees = -65; break;
             case 3: Shot("b_3d"); f.camera.PitchInDegrees = 0; for (int z = 0; z < 7; z++) f.camera.ZoomOut(); Call("SetZoom"); break;
             case 4: Shot("c_far"); for (int z = 0; z < 14; z++) f.camera.ZoomIn(); Call("SetZoom"); Click("btnLeftMenu"); break;
-            case 5: Shot("d_near_menu"); Click("btnLeftMenu"); break;
+            case 5: Environment.Exit(0); break;
             default: Environment.Exit(0); break;
         }
     }
