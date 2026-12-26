@@ -407,8 +407,11 @@ namespace AgOpenGPS
 
                     if (ABLine.isMakingABLine) ABLine.DrawABLineNew();
 
-                    recPath.DrawRecordedLine();
-                    recPath.DrawDubins();
+                    if (IsPathShown)
+                    {
+                        recPath.DrawRecordedLine();
+                        recPath.DrawDubins();
+                    }
 
                     #endregion
 

@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v189</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v190</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -620,7 +620,7 @@ function planPart(boundary, o) {
 function planLimited(boundary, o) {
   var r = planSqueezed(boundary, o);
   if (o.wedge === "force" && !o.wedgeTry && r.flatWedge && !r.error && r.plan4) {   // parallel edges of a bent field: the two families do not meet
-    var bf = bareArea(r); if (bf < 100) return r;
+    var bf = bareArea(r) + (r.seamFill || 0); if (bf < 100) return r;
     var qp = {}; for (var kp in o) qp[kp] = o[kp]; qp.wedgeTry = true;
     var p = planSqueezed(boundary, qp); if (p.error || !p.plan4) return r;
     var bp = bareArea(p); if (bp > 0.5 * bf) return r;
@@ -635,7 +635,7 @@ function planLimited(boundary, o) {
     y.wedgeOn = { from: n0, to: revs(y) };
     return y;
   }
-  var b = bareArea(r); if (b < 10) return r;
+  var b = bareArea(r) + (r.seamFill || 0); if (b < 10) return r;
   var q = {}; for (var k in o) q[k] = o[k]; q.wedge = false;
   var x = planSqueezed(boundary, q); if (x.error || !x.plan4) return r;
   var bx = bareArea(x); if (bx > 0.5 * b) return r;
@@ -1466,7 +1466,34 @@ function planFieldOnce(boundary, o) {
       firstCount = passes.length; var lastLane = passes[passes.length - 1].lane;
       for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true, ln: second[kq].ln });
       closeFams(passes.slice(0, firstCount), passes.slice(firstCount), laneOf);
+      fillSeam();
     } else edge2 = null;
+    // the two families do not quite meet: one more pass along the middle of the strip left between them
+    function fillSeam() {
+      var gL = new SegGrid([].concat.apply([], passes.slice(0, firstCount).map(function (p) { return segsOf(p.pts, false); })), 5);
+      var ln = passes[firstCount].ln, gD = new SegGrid(segsOf(ln, false), 5);
+      // the strip: the room between the pass lines, less the width of a pass
+      var mid = [], gap = [];
+      for (var q = 0; q < ln.length; q++) {
+        var d = dirOf(ln[Math.max(0, q - 2)], ln[Math.min(ln.length - 1, q + 2)]), a = gL.minDist(ln[q], 3 * W);
+        if (a > 2.2 * W) continue;
+        var one = { e: ln[q].e + d.n * a / 2, n: ln[q].n - d.e * a / 2 }, two = { e: ln[q].e - d.n * a / 2, n: ln[q].n + d.e * a / 2 };
+        var m = gL.minDist(one, 3 * W) < gL.minDist(two, 3 * W) ? one : two;
+        if (!workOk(m)) continue;
+        mid.push(m); gap.push(gL.minDist(m, 3 * W) + gD.minDist(m, 3 * W) - W);
+      }
+      if (mid.length < 4) return;
+      var i0 = -1, i1 = -1, area = 0;
+      for (var k = 1; k < mid.length; k++) if (gap[k] > 0.3 && dist(mid[k - 1], mid[k]) < 2 * s) { if (i0 < 0) i0 = k - 1; i1 = k; area += gap[k] * dist(mid[k - 1], mid[k]); }
+      if (area < 10) return;
+      // from headland to headland where not much of it is worked ground; else it ends where the strip does
+      var L = openLength(mid.slice(i0, i1 + 1));
+      if (openLength(mid) - L > 25) { while (i0 > 0 && gap[i0 - 1] > 0.1) i0--; while (i1 < mid.length - 1 && gap[i1 + 1] > 0.1) i1++; mid = mid.slice(i0, i1 + 1); }
+      if (openLength(mid) < minLen) return;
+      for (var j = firstCount; j < passes.length; j++) passes[j].lane++;
+      passes.splice(firstCount, 0, { lane: passes[firstCount].lane - 1, pts: resample(mid, s, false), fam2: true, ln: mid });
+      res.seamFill = area;
+    }
   }
   passes.forEach(function (p, i) {
     if (firstCount > 0) { if (i < firstCount) p.label = (i + 1) + "L"; else p.label = (passes.length - i) + "D"; }

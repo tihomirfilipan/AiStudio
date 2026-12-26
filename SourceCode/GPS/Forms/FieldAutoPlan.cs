@@ -98,6 +98,9 @@ namespace AgOpenGPS
         private bool IsAutoPathActive => recPath.recList.Count > 4 && !recPath.isRecordOn
             && (panelDrag.Visible || recPath.isDrivingRecordedPath);
 
+        /// <summary>The path is on the map unless a guidance line is on in place of it.</summary>
+        private bool IsPathShown => trk.idx < 0 || IsAutoPathActive || recPath.isRecordOn;
+
         private void UpdateAutoPlanButtons()
         {
             if (btnAutoPlan == null || btnAutoPlan.IsDisposed) return;
@@ -898,7 +901,7 @@ namespace AgOpenGPS
         private void DrawRecPathPassNumbers()
         {
             passNumberPlaces.Clear();
-            if (!fbMatricesValid || !UpdateRecPathLabels()) return;
+            if (!fbMatricesValid || !IsPathShown || !UpdateRecPathLabels()) return;
             var list = recPath.recList;
 
             int idx = recPath.PlanIndex;

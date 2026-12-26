@@ -1,3 +1,7 @@
+• Linija vođenja i putanja više nisu uključene zajedno: kad uključiš jednu, druga se ugasi i nestane s karte. AutoTrack više ne vraća liniju dok je uključena putanja.
+• Klinasto polje: kad između lijevih i desnih traka ostane veća praznina, plan doda još jednu traku po sredini. Za to treba ponovno izračunati plan.
+
+Verzija 0.1.195
 • Kad su sve preostale trake već obrađene, vožnja po planu se sama završi na kraju trake. Ako je sve obrađeno prije starta, ne kreće.
 • Kad vožnja završi, putanja se sama isključi i nestane s karte. Ostaje spremljena: tipka A je ponovno uključi.
 

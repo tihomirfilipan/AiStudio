@@ -825,8 +825,8 @@ namespace AgOpenGPS
             }
             else
             {
-                //auto track routine
-                if (trk.isAutoTrack && !isBtnAutoSteerOn && trk.autoTrack3SecTimer >= 1)
+                //auto track routine, not while the path is switched on: it would bring the guidance line back
+                if (trk.isAutoTrack && !isBtnAutoSteerOn && !IsAutoPathActive && trk.autoTrack3SecTimer >= 1)
                 {
                     trk.autoTrack3SecTimer = 0;
                     int lastIndex = trk.idx;
