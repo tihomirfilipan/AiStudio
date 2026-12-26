@@ -125,6 +125,10 @@ static class UiCheck
                 press("btnPathGoStop"); Ui(() => { int at = f.recPath.PlanIndex, m = f.recPath.recList.IndexOf((CRecPathPt)a[0]); Log("shot state " + (Math.Abs(at - m) < 6 && f.recPath.isDrivingRecordedPath ? "OK   " : "WRONG ") + "starts at " + at + " marked " + m + " mark gone " + !(bool)Get("isStartMarkOn")); return null; });
                 press("btnPathGoStop"); Ui(() => { Log("shot state stopped driving " + f.recPath.isDrivingRecordedPath + " index " + f.recPath.currentPositonIndex + " state " + f.recPath.resumeState); return null; });
             }
+            Ui(() => { var p = new FormPan(f); p.Show(f); foreach (string m in new[] { "btnPanLeft_Click", "btnPanUp_Click" }) typeof(FormPan).GetMethod(m, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p, new object[] { null, EventArgs.Empty });
+                double x = f.camera.PanX, y = f.camera.PanY; p.Close(); AgOpenGPS.Properties.Settings.Default.setDisplay_camPanX = 0; AgOpenGPS.Properties.Settings.Default.setDisplay_camPanY = 0; AgOpenGPS.Properties.Settings.Default.Load();
+                double sx = AgOpenGPS.Properties.Settings.Default.setDisplay_camPanX, sy = AgOpenGPS.Properties.Settings.Default.setDisplay_camPanY;
+                Log("shot state " + (x != 0 && Math.Abs(sx - x) < 0.01 && Math.Abs(sy - y) < 0.01 ? "OK   " : "WRONG ") + "pan " + x + " " + y + " saved " + sx + " " + sy); return null; });
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
