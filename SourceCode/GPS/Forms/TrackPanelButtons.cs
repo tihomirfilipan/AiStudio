@@ -78,6 +78,8 @@ namespace AgOpenGPS
                 Tuple.Create<Control, string>(btnChangeMappingColor, T("Coverage colour", "Boja obrađene površine")),
                 Tuple.Create<Control, string>(btnYouSkipEnable, T("Skip rows in U-turns on/off", "Preskakanje redova kod okretanja")),
                 Tuple.Create<Control, string>(cboxpRowWidth, T("Number of rows to skip", "Broj redova za preskakanje")),
+                Tuple.Create<Control, string>(btnDeleteApplied, T("Delete the work of this field", "Obriši obrađeno")),
+                Tuple.Create<Control, string>(btnFieldClose, T("Close the field", "Zatvori polje")),
             };
         }
 

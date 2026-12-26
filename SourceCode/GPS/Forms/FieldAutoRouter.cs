@@ -50,6 +50,8 @@ namespace AgOpenGPS
             btnAutoRouter.Click += (s, e) => OpenAutoRouter();
             panelBottom.Controls.Add(btnAutoRouter);
             panelBottom.Controls.SetChildIndex(btnAutoRouter, panelBottom.Controls.GetChildIndex(btnAutoPlan) + 1);
+
+            AddFieldButtons();
         }
 
         private void OpenAutoRouter()

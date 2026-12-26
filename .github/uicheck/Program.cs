@@ -76,37 +76,31 @@ static class UiCheck
     static string State() => (string)Ui(() => "hint " + Application.OpenForms.Cast<Form>().Any(x => x.Name == "ButtonHintWindow" && x.Visible) + " menu " + Get("isLeftMenuOpen") + " contour " + f.ct.isContourBtnOn + " speed " + f.sim.stepDistance);
     static void Move(Point a) { Cursor.Position = new Point(a.X - 6, a.Y); mouse_event(1, 3, 0, 0, IntPtr.Zero); Wait(60); mouse_event(1, 3, 0, 0, IntPtr.Zero); }
     static void See(string n) { Ui(() => { Shot(n); return null; }); }
+    static string Fs() => (string)Ui(() => "job " + f.isJobStarted + " area " + f.fd.workedAreaTotal.ToString("F1") + " patches " + f.triStrip.Sum(x => x.patchList.Count) + " bnd " + f.bnd.bndList.Count + " rec " + f.recPath.recList.Count + " steer " + f.isBtnAutoSteerOn);
+    static void Answer(string shot, DialogResult r)
+    {
+        Wait(1500); See(shot);
+        Ui(() => { var d = Application.OpenForms.Cast<Form>().Last(x => x.Modal); Log("shot dialog " + d.Name); d.DialogResult = r; return null; });
+        Wait(2500);
+    }
+    static void Work() { Ui(() => { f.sim.stepDistance = 0.4; Click("btnSectionMasterManual"); return null; }); Wait(6000); Ui(() => { f.sim.stepDistance = 0; return null; }); Wait(500); }
     static void Hints()
     {
         try
         {
-            Log("shot begin " + State());
-            foreach (string n in new[] { "btnAutoPlan", "btnContour", "btnPickPath", "btnStartAgIO", "btnShutdown", "btnSection5Man", "btnSimSpeedUp" })
-            {
-                if (n == "btnStartAgIO") Ui(() => { Click("btnLeftMenu"); return null; });
-                Wait(300); Point p = At(n); Move(p); Wait(300); string early = State(); Wait(1000); Log("shot hover " + n + " early " + early + " late " + State()); See("h_" + n);
-                if (n == "btnStartAgIO") { Move(At("statusStrip2")); Wait(1200); Log("shot strip " + State()); See("h_strip"); Ui(() => { Click("btnLeftMenu"); return null; }); }
-            }
-            Point zoom = (Point)Ui(() => { var g = (Control)Get("oglMain"); return g.PointToScreen(new Point(g.Width - 125, 75)); });
-            Move(zoom); Wait(1200); Log("shot zoom " + State()); See("h_zoom");
-            Move(new Point(600, 330)); Wait(1200); Log("shot away " + State());
-            foreach (string n in new[] { "btnContour", "btnLeftMenu" })
-            {
-                Point p = At(n);
-                Move(p); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(1200); Log("shot mousehold " + n + " " + State()); mouse_event(4, 0, 0, 0, IntPtr.Zero); Wait(400); Log("shot mousehold released " + State());
-                Move(new Point(600, 330)); Wait(800);
-                Move(p); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); Wait(1300); Log("shot mouseclick " + n + " " + State());
-                Move(new Point(600, 330)); Wait(500); Ui(() => { Click(n); return null; }); Log("shot back " + State());
-            }
-            Log("shot touch init " + InitializeTouchInjection(1, 3));
-            foreach (string n in new[] { "btnContour", "btnLeftMenu", "btnSimSpeedUp" })
-            {
-                Point p = At(n);
-                if (!Touch(p, 0x10000 | 2 | 4)) break;
-                for (int i = 0; i < 15; i++) { Wait(80); Touch(p, 0x20000 | 2 | 4); }
-                Log("shot touchhold " + n + " " + State()); See("t_" + n); Touch(p, 0x40000); Wait(700); Log("shot touchhold released " + State()); Wait(2600); Log("shot later " + State());
-                Touch(p, 0x10000 | 2 | 4); Wait(80); Touch(p, 0x40000); Wait(1500); Log("shot tap " + n + " " + State());
-            }
+            foreach (string n in new[] { "btnDeleteApplied", "btnFieldClose" }) { Move(At(n)); Wait(1300); See("n_" + n); }
+            Work(); See("n_work"); Log("shot worked " + Fs());
+            f.BeginInvoke(new Action(() => Click("btnDeleteApplied"))); Answer("n_ask", DialogResult.Cancel); Log("shot cancelled " + Fs());
+            f.BeginInvoke(new Action(() => Click("btnDeleteApplied"))); Answer("n_ask2", DialogResult.OK); Log("shot deleted " + Fs()); See("n_deleted");
+            Work(); Log("shot worked again " + Fs());
+            Ui(() => { double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing; f.panelDrag.Visible = false;
+                f.trk.gArr.Add(new CTrk { name = "AB 0", mode = TrackMode.AB, heading = 0, isVisible = true, ptA = new vec2(e, n), ptB = new vec2(e, n + 100), endPtA = new vec2(e, n - 1000), endPtB = new vec2(e, n + 1000) }); f.trk.idx = 0;
+                f.PanelUpdateRightAndBottom(); Click("btnAutoSteer"); return null; });
+            Wait(1500); See("n_track"); Log("shot track " + Fs());
+            f.BeginInvoke(new Action(() => Click("btnFieldClose"))); Answer("n_close", DialogResult.Cancel); Log("shot close cancelled " + Fs());
+            f.BeginInvoke(new Action(() => Click("btnFieldClose"))); Answer("n_close2", DialogResult.OK); Wait(4000); See("n_closed"); Log("shot closed " + Fs());
+            string d = Path.Combine(RegistrySettings.fieldsDirectory, "Test");
+            Log("shot files " + string.Join(", ", Directory.GetFiles(d).Select(x => Path.GetFileName(x) + " " + new FileInfo(x).Length)));
         }
         catch (Exception x) { Log("STEP hints " + x); }
     }

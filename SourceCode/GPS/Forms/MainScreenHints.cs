@@ -96,6 +96,10 @@ namespace AgOpenGPS
                 "Automatski plan", "Ugrađenim planerom izrađuje plan vožnje za otvoreno polje.");
             Add("btnAutoRouter", "AutoRouter", "Opens the AutoRouter: passes, headlands and the driving order of the field.",
                 "AutoRouter", "Otvara AutoRouter: prolazi, uvratine i redoslijed vožnje za polje.");
+            Add("btnFieldClose", "Close the field", "Saves everything and closes the open field.",
+                "Zatvori polje", "Sprema sve i zatvara otvoreno polje.");
+            Add("btnDeleteApplied", "Delete the work", "Deletes the worked area of this field, after a question. The boundary, lines and plans stay.",
+                "Obriši obrađeno", "Uz potvrdu briše obrađenu površinu ovog polja. Međa, linije i planovi ostaju.");
             Add("btnFlag", "Flag", "Puts a flag at the place of the tractor.",
                 "Zastavica", "Stavlja zastavicu na mjesto gdje je traktor.");
             Add("btnSnapToPivot", "Line to the tractor", "Moves the guidance line to where the tractor is now.",
