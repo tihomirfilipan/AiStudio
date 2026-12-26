@@ -77,7 +77,7 @@ public interface IGpsPipelineService
     /// <summary>A recorded route playing (P7): what AutoSteer follows instead of the track, the
     /// Dubins approach (if any) and then the route from its point nearest the tractor; a null
     /// route when playback stops.</summary>
-    void SetRecordedPathGuidance(IReadOnlyList<Vec3>? approach, IReadOnlyList<Vec3>? route, int routeStartIndex);
+    void SetRecordedPathGuidance(IReadOnlyList<Vec3>? approach, IReadOnlyList<Vec3>? route, int routeStartIndex, IReadOnlyList<bool>? reverse = null);
 
     // ── Contour (#110, AgOpenGPS CContour) ───────────────────────────────
 

@@ -195,6 +195,7 @@ public static class WireCodec
         WriteStr(w, r.RecordedPathName);
         w.Write(r.RecordingPoints.Count);
         foreach (var v in r.RecordingPoints) w.Write((float)v); // field-local m, f32
+        WriteStr(w, r.DriveHint);
         return ms.ToArray();
     }
 

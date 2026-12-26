@@ -198,6 +198,15 @@ public sealed class RemoteServerHost
     }
     private Func<RecordedPathDto?>? _recordedPathProvider;
 
+    /// <summary>The open field's outer boundary as it is stored, lines "easting,northing" (the one
+    /// in memory has fewer points); empty without one. For the AutoRouter page: the same boundary
+    /// gives the same plan as in the Windows program.</summary>
+    public Func<string>? FieldBoundaryProvider { get; set; }
+
+    /// <summary>Copies the AgOpenGPS fields of a zip into the Fields folder; how many were added and
+    /// how many were there already.</summary>
+    public Func<Stream, (int Added, int Kept)>? FieldsZipImporter { get; set; }
+
     /// <summary>Host-supplied projector for the Boundary panel (menu list + drive-around
     /// recording). Read every broadcast tick, re-sent on change. Set after StartAsync.</summary>
     public Func<BoundaryDto?>? BoundaryProvider
@@ -422,6 +431,13 @@ public sealed class RemoteServerHost
         // The client's scripts and styles, one file per feature (Docs/WEB_CLIENT.md).
         // Filename-only (no path traversal); unknown names 404.
         server.MapGetPrefix("/js/", file => ClientFile(file, ".js", "js.", "text/javascript", noStore));
+        // The AutoRouter page, the same file as in the Windows program; bridge.js links it to ours.
+        server.MapGet("/autorouter/AutoRouter.html", () => SimpleWebServer.Response.Text(
+            ReadAsset("autorouter.AutoRouter.html").Replace("<head>", "<head><script src=\"/autorouter/bridge.js\"></script>", StringComparison.Ordinal),
+            "text/html", noStore));
+        server.MapPost("/fields/import", 256 * 1024 * 1024, req => Task.FromResult(ImportFields(req, authority)));
+        server.MapGet("/autorouter/boundary.txt", () => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke() ?? "", "text/plain", noStore));
+        server.MapGet("/autorouter/bridge.js", () => SimpleWebServer.Response.Text(ReadAsset("autorouter.bridge.js"), "text/javascript", noStore));
         server.MapGetPrefix("/css/", file => ClientFile(file, ".css", "css.", "text/css", noStore));
         // Translations (#143): the loader, and one JSON file per language (en.json is the
         // source Weblate reads). Filename-only (no path traversal); unknown names 404.
@@ -536,6 +552,21 @@ public sealed class RemoteServerHost
 
     // POST /bugreports/attach|detach?zip=&name=&client=: gate on control, run the change,
     // reply {refusal, files:[{name,size}]}. A dump being read by Send at that moment is "busy".
+    private SimpleWebServer.Response ImportFields(SimpleWebServer.PostRequest req, ControlAuthority authority)
+    {
+        if (!Guid.TryParse(req.Query.TryGetValue("client", out var c) ? c : "", out var client) || !authority.HoldsFresh(client))
+            return new SimpleWebServer.Response(403, "text/plain", "view only"u8.ToArray());
+        try
+        {
+            var (added, kept) = FieldsZipImporter?.Invoke(new MemoryStream(req.Body)) ?? (0, 0);
+            return SimpleWebServer.Response.Text(FormattableString.Invariant($"{{\"added\":{added},\"kept\":{kept}}}"), "application/json");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return new SimpleWebServer.Response(400, "text/plain", System.Text.Encoding.UTF8.GetBytes(ex.Message));
+        }
+    }
+
     private static SimpleWebServer.Response ChangeReport(SimpleWebServer.PostRequest req, ControlAuthority authority,
         Func<string, string, (AgOpenWeb.Services.BugReport.BugReportAttachments.Refusal,
             IReadOnlyList<AgOpenWeb.Services.BugReport.BugReportAttachments.Attachment>)> change)

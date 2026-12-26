@@ -120,7 +120,7 @@ public class FieldService : IFieldService
         {
             if (RecPathFileService.LoadRecPathPointsFromFile(rec) is { Count: > 0 } points)
                 GeoJsonFieldService.SaveRecordedPath(fieldDirectory, Path.GetFileNameWithoutExtension(rec), points);
-            File.Delete(rec);
+            KeepOriginal(fieldDirectory, rec);
         }
         ElevationLogService.ImportAgOpenGpsFile(fieldDirectory);
     }
@@ -191,11 +191,22 @@ public class FieldService : IFieldService
         }
     }
 
+    /// <summary>Where the AgOpenGPS files of a field go once they are imported: nothing of the
+    /// user's is deleted, and the next open does not import them again.</summary>
+    public const string OriginalsFolder = "AgOpenGPS";
+
+    private static void KeepOriginal(string fieldDirectory, string path)
+    {
+        var folder = Path.Combine(fieldDirectory, OriginalsFolder);
+        Directory.CreateDirectory(folder);
+        File.Move(path, Path.Combine(folder, Path.GetFileName(path)), overwrite: true);
+    }
+
     private static void DeleteIfPresent(string fieldDirectory, string name)
     {
         var path = Path.Combine(fieldDirectory, name);
         if (File.Exists(path))
-            File.Delete(path);
+            KeepOriginal(fieldDirectory, path);
     }
 
     // Read-only views of a field's tracks, flags and headland lines in either format, like

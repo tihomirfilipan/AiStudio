@@ -168,7 +168,7 @@ public class CodePathContinuityTests
         foreach (var file in Directory.EnumerateFiles(www, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(www, file).Replace('\\', '/');
-            if (rel.StartsWith("vendor/")) continue;
+            if (rel.StartsWith("vendor/") || rel.StartsWith("autorouter/")) continue; // autorouter/ is a page of its own
             var ext = Path.GetExtension(rel);
             if (ext != ".js" && ext != ".mjs" && ext != ".css") continue;
             if (!FixedScripts.Contains(rel) && !IsAppScript(rel) && !IsStylesheet(rel))

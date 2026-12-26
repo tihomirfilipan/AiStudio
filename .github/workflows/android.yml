@@ -1,0 +1,101 @@
+name: Android app
+
+on:
+  push:
+    branches: [android]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.404'
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  tests:
+    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Models, Services, ViewModels, RemoteServer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/sharpisoterm-cache
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: dotnet test Tests/AgOpenWeb.${{ matrix.project }}.Tests -p:DesktopOnly=true --logger "console;verbosity=minimal"
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/sharpisoterm-cache
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'microsoft'
+          java-version: '17'
+      - name: Install Android workload
+        run: |
+          for i in 1 2 3; do
+            dotnet workload install android --version "$DOTNET_VERSION" && break
+            sleep 10
+          done
+
+      # Android installs an update over the app only when both are signed with the same key. The key
+      # is not in the (public) repository: it is made once and kept in the cache of this branch.
+      - name: Signing key
+        id: key
+        uses: actions/cache@v4
+        with:
+          path: signing
+          key: android-signing-key-1
+      - name: New signing key
+        if: steps.key.outputs.cache-hit != 'true'
+        run: |
+          echo "::warning::New signing key: an app installed earlier has to be uninstalled first."
+          mkdir -p signing
+          head -c 24 /dev/urandom | base64 | tr -d '+/=\n' > signing/pass
+          keytool -genkeypair -keystore signing/app.keystore -alias app -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$(cat signing/pass)" -keypass "$(cat signing/pass)" -dname "CN=AgOpen AutoRouter"
+
+      - name: Build the APK
+        run: |
+          export KS_PASS="$(cat signing/pass)"
+          dotnet publish Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj -c Release -f net10.0-android -o publish \
+            -p:ApplicationVersion=${{ github.run_number }} -p:ApplicationDisplayVersion=0.1.${{ github.run_number }} \
+            -p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$PWD/signing/app.keystore" -p:AndroidSigningKeyAlias=app \
+            -p:AndroidSigningStorePass=env:KS_PASS -p:AndroidSigningKeyPass=env:KS_PASS
+          cp "$(find publish -name '*-Signed.apk' | head -1)" "AgOpen-Android-0.1.${{ github.run_number }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: AgOpen-Android-*.apk
+
+  release:
+    needs: [tests, apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      # Always a prerelease: the updater of the Windows program looks for the newest full release.
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Android 0.1.${{ github.run_number }}
+          tag_name: android-0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body_path: ReleaseNotes.md
+          prerelease: true
+          make_latest: false
+          files: AgOpen-Android-*.apk

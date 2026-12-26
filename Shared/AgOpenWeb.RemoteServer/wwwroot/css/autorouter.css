@@ -1,0 +1,22 @@
+/* AgOpenWeb
+   Copyright (C) 2024-2026 AgOpenWeb Contributors
+   SPDX-License-Identifier: Apache-2.0
+
+   The AutoRouter page over the map, and the plan bar. */
+#autorouter { position: fixed; inset: 0; z-index: 900; display: none; flex-direction: column; background: var(--panel); color: var(--text); }
+#autorouter.open { display: flex; }
+#ar-head { display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; font-size: 18px; font-weight: 600; }
+#ar-head span { flex: 1; }
+#ar-close { width: 64px; height: 44px; border: 0; border-radius: 8px; font-size: 22px; background: #b3392f; color: #fff; cursor: pointer; }
+#ar-frame { flex: 1; width: 100%; border: 0; }
+
+#planbar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--bar-bottom) + 64px); z-index: 30;
+  display: none; gap: 8px; align-items: stretch; padding: 6px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border); color: var(--text); }
+#planbar.open { display: flex; }
+#planbar button { min-height: 48px; border: 0; border-radius: 8px; padding: 0 16px; font-size: 17px; font-weight: 600; cursor: pointer;
+  background: rgba(var(--ov),0.10); color: var(--text); }
+#pb-play { background: #2f8f46 !important; color: #fff !important; min-width: 110px; }
+#pb-play.on { background: #b3392f !important; }
+#pb-hint { align-self: center; padding: 6px 16px; border-radius: 8px; font-size: 24px; font-weight: 700; white-space: nowrap; background: #2f8f46; color: #fff; }
+#pb-hint.rev { background: #d98000; }

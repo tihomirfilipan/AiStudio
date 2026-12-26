@@ -3645,7 +3645,10 @@ public partial class MainViewModel : ObservableObject
         {
             if (poly?.Points == null || poly.Points.Count < 4) return;
             int before = poly.Points.Count;
-            poly.Points = Models.Base.BoundaryResolution.Normalize(poly.Points);
+            // Thinned only when very dense: the thinner line is up to 10 cm off and is what the next save
+            // stores, and the AutoRouter has to plan from the same boundary as on the other computer.
+            poly.Points = Models.Base.BoundaryResolution.Normalize(poly.Points,
+                before > 3000 ? Models.Base.BoundaryResolution.DefaultToleranceMeters : 0.001);
             poly.UpdateBounds();
             if (poly.Points.Count != before)
                 _logger.LogDebug("[Boundary] Normalized polygon {Before} -> {After} points", before, poly.Points.Count);

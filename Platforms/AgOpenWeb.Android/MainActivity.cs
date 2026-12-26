@@ -25,7 +25,7 @@ namespace AgOpenWeb.Android;
 /// shows a full-screen <see cref="WebView"/> pointed at the local web app once the host is bound.
 /// </summary>
 [Activity(
-    Label = "AgOpenWeb",
+    Label = "AgOpen AutoRouter",
     Theme = "@style/MyTheme.NoActionBar",
     // The launcher icon: the logo (mipmap-*/icon.png, and over white from Android 8: icon.xml).
     Icon = "@mipmap/icon",

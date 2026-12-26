@@ -317,7 +317,9 @@ public partial class MainViewModel
         // (P7). Steering on another line stops here, so it never jumps from it to the route.
         StopAutoSteerForPlayback("recorded path started");
         _gpsPipelineService.SetRecordedPathGuidance(dubinsPath,
-            recState.RecordedPoints.Select(p => new Vec3(p.Easting, p.Northing, p.Heading)).ToList(), startIdx);
+            recState.RecordedPoints.Select(p => new Vec3(p.Easting, p.Northing, p.Heading)).ToList(), startIdx,
+            recState.RecordedPoints.Select(p => p.Speed < 0).ToList());
+        _routeProgress = null;
         IsAutoSteerAvailable = true;
 
         // Set Dubins approach path on map
@@ -325,6 +327,7 @@ public partial class MainViewModel
             (p.Easting, p.Northing)).ToList());
 
         StatusMessage = "Driving to recorded path start...";
+        StartSimulatorOnRoute();
         return true;
     }
 
@@ -365,6 +368,9 @@ public partial class MainViewModel
         recState.IsFollowingRecPath = false;
         recState.IsEndOfLine = false;
         recState.DubinsApproachPath.Clear();
+        recState.DriveHint = "";
+        _routeProgress = null;
+        StopSimulatorOnRoute();
         _gpsPipelineService.SetRecordedPathGuidance(null, null, 0);
         StopAutoSteerForPlayback("recorded path stopped");
         IsAutoSteerAvailable = SelectedTrack != null || IsContourModeOn;
@@ -407,7 +413,7 @@ public partial class MainViewModel
         else if (recState.IsFollowingRecPath)
         {
             // Phase 2: Following recorded path (user controls speed)
-            UpdateRecPathFollowing(vehicleE, vehicleN);
+            UpdateRecPathFollowing(vehicleE, vehicleN, vehicleH);
         }
     }
 
@@ -435,10 +441,9 @@ public partial class MainViewModel
         // Transition when Dubins path is completed
         if (remaining < 3)
         {
-            int nearestRecIdx = FindClosestPoint(recState.RecordedPoints, vehicleE, vehicleN);
             recState.IsFollowingDubinsToPath = false;
             recState.IsFollowingRecPath = true;
-            recState.CurrentPositionIndex = nearestRecIdx;
+            recState.CurrentPositionIndex = recState.StartPathIndex;
             recState.DubinsApproachPath.Clear();
             _dubinsClosestIdx = 0;
             _mapService.SetYouTurnPath(null);
@@ -449,30 +454,22 @@ public partial class MainViewModel
         // The steering along it is the GPS pipeline's (RecordedPathFollower), with AutoSteer.
     }
 
-    private void UpdateRecPathFollowing(double vehicleE, double vehicleN)
+    private void UpdateRecPathFollowing(double vehicleE, double vehicleN, double vehicleH)
     {
         var recState = State.RecordedPath;
         var points = recState.RecordedPoints;
         if (points.Count < 2) { StopDrivingRecordedPath(); return; }
 
-        // Find closest point - search entire path from current position onward
-        // Wide search prevents losing track on tight curves
-        int searchStart = Math.Max(0, recState.CurrentPositionIndex - 5);
-        int closestIdx = searchStart;
-        double closestDist = double.MaxValue;
-
-        for (int i = searchStart; i < points.Count; i++)
-        {
-            double dx = points[i].Easting - vehicleE;
-            double dy = points[i].Northing - vehicleN;
-            double d = dx * dx + dy * dy;
-            if (d < closestDist) { closestDist = d; closestIdx = i; }
-        }
-
+        _routeProgress ??= new RouteProgress(points.Select(p => new Vec3(p.Easting, p.Northing, p.Heading)).ToList(),
+            points.Select(p => p.Speed < 0).ToList(), recState.CurrentPositionIndex);
+        _routeProgress.Advance(vehicleE, vehicleN, vehicleH);
+        int closestIdx = _routeProgress.Index;
         recState.CurrentPositionIndex = closestIdx;
+        recState.DriveHint = DriveHintNow(_routeProgress);
+        DriveSimulatorOnRoute(points[closestIdx].Speed);
 
         // Check end of path
-        if (closestIdx >= points.Count - 2)
+        if (_routeProgress.IsAtEnd || (closestIdx >= points.Count - 2 && !_routeProgress.IsReverse))
         {
             recState.IsEndOfLine = true;
             StopDrivingRecordedPath();

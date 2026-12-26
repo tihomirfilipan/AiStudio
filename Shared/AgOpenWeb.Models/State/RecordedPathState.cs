@@ -73,6 +73,10 @@ public class RecordedPathState : ObservableObject
 
     public int CurrentPositionIndex { get; set; }
     public int StartPathIndex { get; set; }
+
+    /// <summary>What the driver does now on a route with reversing: "", "fwd", "rev", or with the
+    /// metres to the next change of direction ("rev:4" = drive in reverse for 4 m more).</summary>
+    public string DriveHint { get; set; } = "";
     public Vec3 HomePosition { get; set; }
 
     public void Reset()

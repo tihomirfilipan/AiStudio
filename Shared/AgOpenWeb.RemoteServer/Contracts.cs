@@ -712,7 +712,9 @@ public record RecordedPathDto(
     // Live recording markers: the points captured so far this recording session, as a
     // flat [E,N,E,N,…] (field-local m). Empty when not recording. The browser draws
     // these as dots so the path is visible as it's driven (native shows the same).
-    IReadOnlyList<double> RecordingPoints);
+    IReadOnlyList<double> RecordingPoints,
+    // RecordedPathState.DriveHint: forward / reverse on the route being driven.
+    string DriveHint = "");
 
 /// <summary>Boundary read-frame (host-driven). Items = the field's boundaries for the
 /// recording menu (Outer / Inner N, area, drive-thru / hard flags). The Player.* fields

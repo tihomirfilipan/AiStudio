@@ -28,6 +28,7 @@ public class RecordedPathAutoSteerTests
         for (int i = 0; i < 200; i++) pts.Add(new RecPathPoint(0, 20 + i * 0.5, 0, 8, true));
         vm.State.RecordedPath.RecordedPoints = pts;
         vm.State.Vehicle.Easting = 0; vm.State.Vehicle.Northing = 0; vm.State.Vehicle.Heading = 0;
+        vm.IsSimulatorEnabled = false; // the simulator engages AutoSteer by itself
         vm.PlayRecordedPathCommand!.Execute(null);
         Assert.That(vm.State.RecordedPath.IsDrivingRecordedPath, Is.True, "playback started");
         return (vm, b);
@@ -41,7 +42,7 @@ public class RecordedPathAutoSteerTests
         Assert.That(vm.IsAutoSteerAvailable, Is.True);
         vm.ToggleAutoSteerCommand!.Execute(null);
         Assert.That(vm.IsAutoSteerEngaged, Is.True);
-        b.GpsPipelineService.Received().SetRecordedPathGuidance(Arg.Is<IReadOnlyList<Vec3>?>(p => p != null && p.Count >= 2), Arg.Is<IReadOnlyList<Vec3>?>(p => p != null && p.Count == 200), Arg.Any<int>());
+        b.GpsPipelineService.Received().SetRecordedPathGuidance(Arg.Is<IReadOnlyList<Vec3>?>(p => p != null && p.Count >= 2), Arg.Is<IReadOnlyList<Vec3>?>(p => p != null && p.Count == 200), Arg.Any<int>(), Arg.Any<IReadOnlyList<bool>?>());
     }
 
     [Test]

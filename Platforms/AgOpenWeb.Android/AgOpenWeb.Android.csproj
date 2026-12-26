@@ -6,10 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>14</LangVersion>
-    <ApplicationId>com.agopenweb.android</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
+    <!-- An app of its own, installed beside AgOpenWeb. -->
+    <ApplicationId>com.agopen.autorouter</ApplicationId>
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
     <ApplicationDisplayVersion>26.8.1</ApplicationDisplayVersion>
-    <ApplicationTitle>AgOpenWeb</ApplicationTitle>
+    <ApplicationTitle>AgOpen AutoRouter</ApplicationTitle>
     <OutputType>Exe</OutputType>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidCreatePackagePerAbi>false</AndroidCreatePackagePerAbi>

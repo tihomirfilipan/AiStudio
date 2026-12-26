@@ -324,8 +324,8 @@ public sealed class GpsPipelineService : IGpsPipelineService
     // the UI thread, followed by the cycle.
     private PathPlanning.RecordedRouteGuide? _recordedPath;
 
-    public void SetRecordedPathGuidance(IReadOnlyList<Vec3>? approach, IReadOnlyList<Vec3>? route, int routeStartIndex) =>
-        Volatile.Write(ref _recordedPath, route is { Count: >= 2 } ? new PathPlanning.RecordedRouteGuide(approach, route, routeStartIndex) : null);
+    public void SetRecordedPathGuidance(IReadOnlyList<Vec3>? approach, IReadOnlyList<Vec3>? route, int routeStartIndex, IReadOnlyList<bool>? reverse = null) =>
+        Volatile.Write(ref _recordedPath, route is { Count: >= 2 } ? new PathPlanning.RecordedRouteGuide(approach, route, routeStartIndex, reverse) : null);
 
     // The contour's switch, lock and strips, from the host loop (ContourStep).
     public void SetContourMode(bool on) => _contourStep.SetContourMode(on);

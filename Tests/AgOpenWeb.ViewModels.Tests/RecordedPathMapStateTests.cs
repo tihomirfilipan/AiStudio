@@ -124,7 +124,7 @@ public class RecordedPathMapStateTests
 
         Assert.That(_vm.State.RecordedPath.RecordedPoints, Is.SameAs(playing), "the map would show a path AutoSteer does not follow");
         Assert.That(_failures, Is.EqualTo(new[] { "Stop the recorded path first", "Stop the recorded path first" }));
-        _b.GpsPipelineService.Received(1).SetRecordedPathGuidance(Arg.Any<IReadOnlyList<Vec3>?>(), Arg.Is<IReadOnlyList<Vec3>?>(r => r != null), Arg.Any<int>());
+        _b.GpsPipelineService.Received(1).SetRecordedPathGuidance(Arg.Any<IReadOnlyList<Vec3>?>(), Arg.Is<IReadOnlyList<Vec3>?>(r => r != null), Arg.Any<int>(), Arg.Any<IReadOnlyList<bool>?>());
 
         // Stopped, it is picked as before.
         _vm.StopPlaybackCommand!.Execute(null);

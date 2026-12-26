@@ -342,7 +342,7 @@ const transport = RemoteTransport.create({
   onFrame() { sendPresence(); },   // js/control.js; the deadman heartbeat (#766)
   onHandled(ms, isTick) { noteHostFrame(ms, isTick); }, // js/alerts.js; where the page's time goes
   onScene(s) {
-    scene = s;
+    scene = s; AutoRouter.render();
     originLat = s.originLat; originLon = s.originLon; // for the satellite underlay geo math
     if (isFollowMode() && (!tick || !tick.pose) && s.boundaries.length && s.boundaries[0].length) {
       const r = s.boundaries[0];
@@ -472,7 +472,7 @@ const transport = RemoteTransport.create({
   onAgShare(a) { agShare = a; agShareDirty = true; },
   onAppInfo(a) { appInfo = a; appInfoDirty = true; I18n.setLanguage(a.currentLanguage); },
   onFieldTools(f) { fieldTools = f; fieldToolsDirty = true; if (document.getElementById('importtracks').classList.contains('open')) renderImportTracks(); },
-  onRecordedPath(r) { recPath = r; if (document.getElementById('recpath').classList.contains('open')) renderRecPath(); },
+  onRecordedPath(r) { recPath = r; AutoRouter.render(); if (document.getElementById('recpath').classList.contains('open')) renderRecPath(); },
   onBoundary(b) {
     boundary = b;
     if (document.getElementById('boundarymenu').classList.contains('open')) renderBoundaryMenu();

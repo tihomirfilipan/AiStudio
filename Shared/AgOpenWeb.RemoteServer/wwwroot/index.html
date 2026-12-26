@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/css/map-side.css">
   <link rel="stylesheet" href="/css/cards.css">
   <link rel="stylesheet" href="/css/tool-panels.css">
+  <link rel="stylesheet" href="/css/autorouter.css">
 </head>
 <body class="fs-no-vt fs-no-webcards fs-no-agshare fs-no-oldturn"><!-- features switched off (FeatureSwitches): cleared by the Hello frame (onHello) for those the host runs -->
   <!-- Contents, top to bottom (each panel's look is in css/, its code in js/):
@@ -254,6 +255,12 @@
     <button id="ln-autosteer" class="ln-btn" title="AutoSteer Configuration"><img class="ln-ic" src="/icons/AutoSteerConf.png" alt="AutoSteer Configuration"></button>
     <button id="ln-fieldops" class="ln-btn" title="Field Operations"><img class="ln-ic" src="/icons/JobActive.png" alt="Field Operations"></button>
     <button id="ln-fieldtools" class="ln-btn" title="Field Tools"><img class="ln-ic" src="/icons/FieldTools.png" alt="Field Tools"></button>
+    <button id="ln-autorouter" class="ln-btn" title="AutoRouter">
+      <svg class="ln-ic" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" style="fill:none;stroke:currentColor">
+        <path d="M10 42 V14 a6 6 0 0 1 12 0 V34 a6 6 0 0 0 12 0 V10" stroke-width="4" stroke-linecap="round"/>
+        <path d="M27 15 L34 7 L41 15" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
     <button id="ln-vt" class="ln-btn" title="Virtual Terminal" style="display:none">
       <svg class="ln-ic" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" style="fill:none;stroke:currentColor">
         <rect x="5" y="8" width="29" height="30" rx="2" stroke-width="2.5"/>
@@ -1075,6 +1082,8 @@
       <button class="fo-btn" id="fo-resumelast"><img class="fo-ic" src="/icons/FilePrevious.png">Resume Last Job</button>
       <button class="fo-btn" id="fo-resumejob"><img class="fo-ic" src="/icons/FilePrevious.png">Resume Job</button>
       <button class="fo-btn" id="fo-drivein"><img class="fo-ic" src="/icons/SteerDriveOn.png">Drive In</button>
+      <button class="fo-btn" id="fo-importzip"><img class="fo-ic" src="/icons/FileOpen.png">Fields from a zip</button>
+      <input id="fo-zipfile" type="file" accept=".zip,application/zip" hidden>
       <button class="fo-btn" id="fo-close"><img class="fo-ic" src="/icons/FileClose.png">Close</button>
     </div>
     <div class="cfg-label fs-agshare" style="margin-top:10px">AgShare</div>
@@ -1471,6 +1480,16 @@
   </div>
   <!-- Recorded Path: GPS-driven record + playback of a driven path. Record/Save are
        Tier-1; Play drives the vehicle along the path → gated (rn-gated). -->
+  <!-- The AutoRouter page and the plan bar (js/autorouter.js) -->
+  <div id="autorouter">
+    <div id="ar-head"><span>AutoRouter</span><button id="ar-close" title="Close">✕</button></div>
+    <iframe id="ar-frame" title="AutoRouter"></iframe>
+  </div>
+  <div id="planbar">
+    <button id="pb-play" class="rn-gated"><span id="pb-playlbl">Drive</span></button>
+    <button id="pb-from">From the start</button>
+    <span id="pb-hint" hidden></span>
+  </div>
   <div id="recpath" class="ln-panel fm-panel">
     <div class="ln-hdr"><button class="ln-x" id="rp-back" title="Back">←</button><span class="ln-hdr-title">Recorded Path</span><button class="ln-x ln-closex" title="Close">✕</button></div>
     <div class="ln-seg rp-tabs">
@@ -2053,6 +2072,7 @@
   <script src="/js/card-pane.js"></script>
   <script src="/js/vt.js"></script>
   <script src="/js/web-cards.js"></script>
+  <script src="/js/autorouter.js"></script>
   <script src="/js/map-draw.js"></script>
   <script src="/js/map-layers.js"></script>
   <script src="/js/frame.js"></script>

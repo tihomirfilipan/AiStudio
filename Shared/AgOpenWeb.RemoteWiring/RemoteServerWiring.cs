@@ -288,6 +288,9 @@ public static partial class RemoteServerWiring
                                     if (vm.ImportTracksFromFieldCommand?.CanExecute(arg) == true)
                                         vm.ImportTracksFromFieldCommand.Execute(arg);
                                     return;
+                                case "autorouter.begin": case "autorouter.part": case "autorouter.apply": // the plan, in parts
+                                    vm.ReceiveAutoRouterPlan(cmd, arg);
+                                    return;
                                 case "recpath.save": // arg = name typed in the browser (Tier-1)
                                     vm.RecordedPathName = arg;
                                     vm.SaveNamedRecordedPathCommand?.Execute(null);
@@ -963,6 +966,16 @@ public static partial class RemoteServerWiring
                     // HasUnsaved, info/label) is VM-owned, so project it from the live VM
                     // each tick; the saved-path names come off disk (cached until it changes). Read-only on the
                     // broadcaster thread, same race tolerance as the other projectors.
+                    server.FieldsZipImporter = zip => AgOpenWeb.Services.AgOpenGpsFieldsZip.Extract(zip, vm.FieldsRootDirectory);
+                    server.FieldBoundaryProvider = () =>
+                    {
+                        var dir = services.GetRequiredService<AgOpenWeb.Services.IFieldService>().ActiveField?.DirectoryPath;
+                        if (string.IsNullOrEmpty(dir)) return "";
+                        var ring = AgOpenWeb.Services.GeoJson.GeoJsonFieldService.Load(dir).field.Boundary?.OuterBoundary;
+                        return ring == null ? "" : string.Concat(ring.Points.Select(p =>
+                            System.FormattableString.Invariant($"{p.Easting:0.000},{p.Northing:0.000}\n")));
+                    };
+
                     server.RecordedPathProvider = () =>
                     {
                         var dir = services.GetRequiredService<AgOpenWeb.Services.IFieldService>()
@@ -982,7 +995,8 @@ public static partial class RemoteServerWiring
                             vm.RecordedPathInfo ?? "",
                             vm.ResumeModeLabel ?? "Start",
                             vm.RecordedPathName ?? "",
-                            pts);
+                            pts,
+                            st.RecordedPath.DriveHint);
                     };
 
                     // Boundary projector: the menu list (VM BoundaryItems) + live
