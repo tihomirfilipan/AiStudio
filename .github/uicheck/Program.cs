@@ -99,17 +99,16 @@ static class UiCheck
             Action<string> state = w => Ui(() => { Log("shot state " + w + " steer " + f.isBtnAutoSteerOn + " track " + f.trk.idx + " driving " + f.recPath.isDrivingRecordedPath + " panel " + ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible + " index " + f.recPath.PlanIndex + "/" + f.recPath.currentPositonIndex + " resume " + f.recPath.resumeState + " n " + f.recPath.recList.Count); return null; });
             Action<string> press = b => { f.BeginInvoke(new Action(() => ((Button)f.GetType().GetField(b, All).GetValue(f)).PerformClick())); Wait(1500); };
             int end = 90; Ui(() => { while (f.recPath.recList[end + 1].autoBtnState) end++; return null; });
-            put(end - 14, 0, 0, 0, true); Wait(1500);
+            put(end - 40, 0, 0, 0, true); Wait(1500);
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 2; ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true;
                 var l = f.recPath.recList; List<vec3> strip = null;
                 for (int q = end + 1; q < l.Count; q++) { if (!l[q].autoBtnState) { strip = null; continue; } if (strip == null) { strip = new List<vec3> { new vec3(27, 151, 160) }; f.triStrip[0].patchList.Add(strip); }
                     double c = Math.Cos(l[q].heading) * 1.4, d = Math.Sin(l[q].heading) * 1.4; strip.Add(new vec3(l[q].easting - c, l[q].northing + d, 0)); strip.Add(new vec3(l[q].easting + c, l[q].northing - d, 0)); }
                 Log("shot end " + end + " strips " + f.triStrip[0].patchList.Count); return null; });
             press("btnPathGoStop"); See("w1"); state("start");
-            for (int q = 0; q < 8; q++) { Wait(1500); state("run" + q); if (!f.recPath.isDrivingRecordedPath) break; }
+            for (int q = 0; q < 20; q++) { Wait(1000); state("run" + q); if (!f.recPath.isDrivingRecordedPath) break; }
             See("w2"); Wait(4500);
-            Ui(() => { ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true; return null; }); press("btnPathGoStop"); See("w3"); state("again");
-            Environment.Exit(0);
+press("btnAutoPlan"); state("A"); See("w3"); Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
     }
