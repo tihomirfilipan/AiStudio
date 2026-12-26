@@ -577,11 +577,11 @@ namespace AgOpenGPS
 
         // Where a pass crosses the line at "wanted" (a row: y = wanted, or a column: x = wanted), as the other coordinate:
         // the crossing nearest to "near" that lies in the free part of the map. NaN = none.
-        private static double PassCrossing(double[] px, double wanted, bool column, double near, Func<double, double, bool> allowed)
+        private static double PassCrossing(double[] px, double wanted, bool column, double near, Func<double, double, bool> allowed, bool runOn)
         {
             double best = double.NaN;
-            int a = column ? 0 : 1;
-            for (int k = 0; k + 3 < px.Length; k += 2)
+            int a = column ? 0 : 1, skip = runOn ? 0 : 2;     // the first and the last piece are the pass run straight on
+            for (int k = skip; k + 3 < px.Length - skip; k += 2)
             {
                 double p = px[k + a], q = px[k + 2 + a];
                 if (double.IsNaN(px[k]) || double.IsNaN(px[k + 2]) || (p > wanted) == (q > wanted)) continue;
@@ -760,12 +760,13 @@ namespace AgOpenGPS
 
             // free part of the map: below the plan card, beside the touch buttons
             const double top = 132, rowStep = 14;
-            double halfW = HudWidth / 2.0, bottom = HudHeight - 30;
+            double halfW = HudWidth / 2.0, bottom = HudHeight - 30, gaugeLeft = halfW - HudWidth / 15 - 68;
             bool mini = IsMapLayout && IsMiniMapShown;
             Func<double, double, bool> allowed = (x, y) =>
                 Math.Abs(x) < halfW - 18 && y >= top - 1 && y < bottom
                 && !(mini && x < -halfW + 90 && y > PanIconY - 16 && y < PanIconY + MapTouchIcon + 16)   // pan icon; the mini map itself is only background
                 && !(x > halfW - 90 && y > 170 && y < 262)            // zoom button
+                && !(x > gaugeLeft && y > HudHeight - 100)             // tilt gauge and clock
                 && !(x < -halfW + 90 && y > HudHeight - 90);           // button that hides the bars
 
             // the passes on the screen: x from the middle of the map, y from its upper edge
@@ -776,14 +777,19 @@ namespace AgOpenGPS
                 RunLabel label = recPathLabels[i];
                 int from = Math.Max(0, label.StartIndex), to = Math.Min(list.Count - 1, label.EndIndex);
                 if (label.IsHeadland || to < from) continue;
-                var px = new double[(to - from + 1) * 2];
+                // with one more point at both ends: the pass run straight on, for numbers on the headland
+                bool runOn = to > from;
+                var px = new double[(to - from + 3) * 2];
                 bool inView = false;
-                for (int k = from; k <= to; k++)
+                for (int k = from - 1; k <= to + 1; k++)
                 {
-                    bool seen = ProjectToScreen(list[k].easting, list[k].northing, out double sx, out double sy);
+                    vec2 at = k < from ? (runOn ? RunOn(list[from + 1], list[from]) : new vec2(list[from].easting, list[from].northing))
+                        : k > to ? (runOn ? RunOn(list[to - 1], list[to]) : new vec2(list[to].easting, list[to].northing))
+                        : new vec2(list[k].easting, list[k].northing);
+                    bool seen = ProjectToScreen(at.easting, at.northing, out double sx, out double sy);
                     double x = sx - HudSide - halfW;
-                    px[(k - from) * 2] = seen ? x : double.NaN;
-                    px[(k - from) * 2 + 1] = sy;
+                    px[(k - from + 1) * 2] = seen ? x : double.NaN;
+                    px[(k - from + 1) * 2 + 1] = sy;
                     if (seen && allowed(x, sy)) inView = true;
                 }
                 if (inView) { passes.Add(i); points.Add(px); }
@@ -859,7 +865,7 @@ namespace AgOpenGPS
                         if (!column && Math.Abs(at - tractorY + 10) < 50) continue;
                         int count = 0;
                         for (int q = 0; q < points.Count; q++)
-                            if (!double.IsNaN(PassCrossing(points[q], at, column, column ? tractorY : tractorX, allowed))) count++;
+                            if (!double.IsNaN(PassCrossing(points[q], at, column, column ? tractorY : tractorX, allowed, false))) count++;
                         if (count == 0) continue;
                         double value = count * 10 - (column ? 25 + Math.Abs(at - tractorX) * 0.004 : (at > tractorY ? 35 : 0) + r * 0.06);
                         if (r == passRowIndex && column == passRowIsColumn) value += 12;
@@ -872,7 +878,9 @@ namespace AgOpenGPS
                 double row = (isColumn ? -halfW + 24 : top + 12) + bestIndex * rowStep;
                 for (int q = 0; q < passes.Count; q++)
                 {
-                    double other = PassCrossing(points[q], row, isColumn, isColumn ? tractorY : tractorX, allowed);
+                    double other = PassCrossing(points[q], row, isColumn, isColumn ? tractorY : tractorX, allowed, false);
+                    // a pass that ends before the row: straight on from its end, so its number is not missing
+                    if (double.IsNaN(other)) other = PassCrossing(points[q], row, isColumn, isColumn ? tractorY : tractorX, allowed, true);
                     if (!double.IsNaN(other)) places.Add(new KeyValuePair<int, PointF>(q, isColumn ? new PointF((float)row, (float)other) : new PointF((float)other, (float)row)));
                 }
             }

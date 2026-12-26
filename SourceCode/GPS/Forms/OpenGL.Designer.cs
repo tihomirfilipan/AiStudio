@@ -1864,12 +1864,12 @@ namespace AgOpenGPS
         {
             int sizer = HudWidth / 15;
             int center = HudWidth / 2 - sizer;
-            int bottomSide = HudHeight - sizer / 2;
+            int bottomSide = HudHeight - sizer / 2 - 22;     // room for the clock below
             XyDelta textureDelta = new XyDelta(sizer, sizer);
 
             //draw the clock
             GL.Color4(0.9752f, 0.80f, 0.3f, 0.98);
-            font.DrawText(center - 210, HudHeight - 26, DateTime.Now.ToString("T"), 0.8);
+            font.DrawText(Math.Min(center - 50, HudWidth / 2 - 104), HudHeight - 26, DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), 0.8);
 
             GL.PushMatrix();
 
