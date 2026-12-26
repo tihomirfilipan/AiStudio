@@ -57,12 +57,15 @@ public class SectionControlService : ISectionControlService
     /// </summary>
     public double TickHz { get; set; } = 10.0;
 
+    // In simulated time: with the simulator 10 times faster, a tick is 10 times longer.
+    private double SimTickHz => TickHz / AgOpenWeb.Models.Timing.Clock.Current.TimeScale;
+
     // Section ON/OFF phase ticks are derived from turnOnPhaseSec /
     // turnOffPhaseSec (which already include the SECTION_ON_DELAY_SECONDS /
     // 0.1 s minimum floors for debounce); see UpdateSection. Mapping
     // delays are separate concerns.
-    private int MappingOnDelayTicks => (int)Math.Round(MAPPING_ON_DELAY_SECONDS * TickHz);
-    private int MappingOffDelayTicks => (int)Math.Round(MAPPING_OFF_DELAY_SECONDS * TickHz);
+    private int MappingOnDelayTicks => (int)Math.Round(MAPPING_ON_DELAY_SECONDS * SimTickHz);
+    private int MappingOffDelayTicks => (int)Math.Round(MAPPING_OFF_DELAY_SECONDS * SimTickHz);
 
     // Default coverage overlap threshold (used if MinCoverage is 0)
     private const double DEFAULT_COVERAGE_THRESHOLD = 0.70; // 70%
@@ -510,7 +513,7 @@ public class SectionControlService : ISectionControlService
             // Use >= so the flip happens on the tick that completes the
             // debounce; > would add one extra tick of wait (visible as a
             // tick-period of late spray at any tick rate).
-            int turnOnPhaseTicks = Math.Max(1, (int)Math.Round(turnOnPhaseSec * TickHz));
+            int turnOnPhaseTicks = Math.Max(1, (int)Math.Round(turnOnPhaseSec * SimTickHz));
 
             if (section.SectionOnTimer >= turnOnPhaseTicks)
             {
@@ -546,7 +549,7 @@ public class SectionControlService : ISectionControlService
             // section stays on this many seconds after it's asked to go off — a plain
             // overrun, no anticipation. AgOpenGPS ignores it once look-ahead off is set (#110).
             double offWaitSec = turnOffPhaseSec > 0 ? turnOffPhaseSec : Math.Max(0, tool.TurnOffDelay);
-            int turnOffPhaseTicks = Math.Max(1, (int)Math.Round(offWaitSec * TickHz));
+            int turnOffPhaseTicks = Math.Max(1, (int)Math.Round(offWaitSec * SimTickHz));
 
             if (section.SectionOffTimer >= turnOffPhaseTicks)
             {

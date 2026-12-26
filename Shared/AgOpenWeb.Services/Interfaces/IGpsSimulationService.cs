@@ -47,6 +47,9 @@ namespace AgOpenWeb.Services.Interfaces
         /// </summary>
         double StepDistance { get; set; }
 
+        /// <summary>How many times faster than the clock the simulated time runs; the speed stays the set one.</summary>
+        double TimeFactor { get; set; }
+
         /// <summary>
         /// Current steer angle input (degrees)
         /// </summary>

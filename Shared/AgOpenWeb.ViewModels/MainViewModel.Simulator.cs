@@ -175,6 +175,7 @@ public partial class MainViewModel
 
             if (SetProperty(ref _isSimulatorEnabled, value))
             {
+                SetSimulatorTime(value);
                 // A change of GPS source takes AutoSteer off, before the pipeline is told.
                 // Engaged on the simulator, it would go on steering the real tractor to the
                 // simulated line as soon as the receiver's fix takes over (the simulator
@@ -277,7 +278,7 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// Simulator speed in kph. Range: -10 to +25 kph (or -100 to +250 with 10x enabled).
+    /// Simulator speed in kph. Range: -10 to +25 kph.
     /// Converts to/from stepDistance using formula: speedKph = stepDistance * 40
     /// </summary>
     public double SimulatorSpeedKph
@@ -294,7 +295,8 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// When enabled, multiplies the speed slider value by 10 for testing large fields.
+    /// When enabled, the simulated time runs 10 times faster, for testing large fields. The speed
+    /// stays the set one, so the sections and the steering work as at that speed.
     /// </summary>
     public bool IsSimulatorSpeed10x
     {
@@ -308,9 +310,20 @@ public partial class MainViewModel
         }
     }
 
+    // Real time whenever the simulator is not the GPS source.
+    private void SetSimulatorTime(bool simulated)
+    {
+        double factor = simulated && _isSimulatorSpeed10x ? 10 : 1;
+        _simulatorService.TimeFactor = factor;
+        Models.Timing.Clock.Current.TimeScale = factor;
+        // Short steps: guidance needs a place every few decimetres.
+        _simulatorTimer.Interval = TimeSpan.FromMilliseconds(factor > 1 ? 10 : 33);
+    }
+
     private void UpdateSimulatorSpeed()
     {
-        double effectiveSpeed = _isSimulatorSpeed10x ? _simulatorSpeedKph * 10 : _simulatorSpeedKph;
+        double effectiveSpeed = _simulatorSpeedKph;
+        SetSimulatorTime(_isSimulatorEnabled);
         PersistentState.SimulatorSpeed = effectiveSpeed; // persisted on close
         OnPropertyChanged(nameof(SimulatorSpeedDisplay));
         if (_isSimulatorEnabled)
@@ -330,7 +343,7 @@ public partial class MainViewModel
             // No "(10x)" suffix — the 10x toggle sits beside this readout and the
             // value already reflects the multiplier, so the readout stays compact
             // enough to hug the speed arrows while fitting a 3-digit speed.
-            double speed = _isSimulatorSpeed10x ? _simulatorSpeedKph * 10 : _simulatorSpeedKph;
+            double speed = _simulatorSpeedKph;
             if (ConfigStore.IsMetric)
                 return $"{speed:F1} kph";
             else

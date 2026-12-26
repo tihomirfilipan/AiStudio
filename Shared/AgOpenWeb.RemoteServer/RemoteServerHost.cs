@@ -208,10 +208,12 @@ public sealed class RemoteServerHost
     /// <summary>The open field's outer boundary as it is stored, lines "easting,northing" (the one
     /// in memory has fewer points); empty without one. For the AutoRouter page: the same boundary
     /// gives the same plan as in the Windows program.</summary>
-    public Func<string>? FieldBoundaryProvider { get; set; }
+    public Func<string, string>? FieldBoundaryProvider { get; set; }
 
     /// <summary>The outer boundaries of all saved fields: name and latitude, longitude pairs.</summary>
     public Func<IReadOnlyList<(string Name, IReadOnlyList<double[]> Ring)>>? FieldOutlinesProvider { get; set; }
+    /// <summary>The work being done, as JSON (the page's own choices).</summary>
+    public Func<string>? OperationProvider { get; set; }
 
     /// <summary>Where the drive of the plan starts, as JSON. Argument: a pass number, 0 = by the start mode.</summary>
     public Func<int, string>? PlanStartProvider { get; set; }
@@ -449,13 +451,15 @@ public sealed class RemoteServerHost
             ReadAsset("autorouter.AutoRouter.html").Replace("<head>", "<head><script src=\"/autorouter/bridge.js\"></script>", StringComparison.Ordinal),
             "text/html", noStore));
         server.MapPost("/fields/import", 256 * 1024 * 1024, req => Task.FromResult(ImportFields(req, authority)));
-        server.MapGet("/autorouter/boundary.txt", () => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke() ?? "", "text/plain", noStore));
+        server.MapGet("/autorouter/boundary.txt", () => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke("") ?? "", "text/plain", noStore));
+        server.MapGetPrefix("/autorouter/boundary/", name => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke(Uri.UnescapeDataString(name)) ?? "", "text/plain", noStore));
         server.MapGetPrefix("/autorouter/start/", pass => SimpleWebServer.Response.Text(
             int.TryParse(pass, out var number) ? PlanStartProvider?.Invoke(number) ?? "{}" : "{}", "application/json", noStore));
         // The map with no field open: the saved fields, and saving the satellite map ahead.
         server.MapGet("/fields/outlines", () => SimpleWebServer.Response.Text(System.Text.Json.JsonSerializer.Serialize(
             (FieldOutlinesProvider?.Invoke() ?? Array.Empty<(string, IReadOnlyList<double[]>)>())
                 .Select(f => new { name = f.Name, ring = f.Ring })), "application/json", noStore));
+        server.MapGet("/operation", () => SimpleWebServer.Response.Text(OperationProvider?.Invoke() ?? "{}", "application/json", noStore));
         server.MapGet("/satsave/progress", () => SaveProgress(noStore));
         server.MapPost("/satsave/start", 1024 * 1024, req => Task.FromResult(SaveSatellite(req, authority, noStore)));
         server.MapPost("/satsave/stop", 0, _ => { SatTileStore.Stop(); return Task.FromResult(SaveProgress(noStore)); });

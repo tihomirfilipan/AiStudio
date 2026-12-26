@@ -34,7 +34,8 @@ public interface IClock
     /// <summary>Elapsed milliseconds between two timestamps.</summary>
     double ElapsedMs(long startTimestamp, long endTimestamp);
 
-    /// <summary>Time multiplier. 1.0 = real time, 10.0 = 10x speed.</summary>
+    /// <summary>Time multiplier. 1.0 = real time, 10.0 = 10x speed. The timestamps stay real time; what
+    /// follows the simulated tractor (position between fixes, section delays) multiplies by it.</summary>
     double TimeScale { get; set; }
 }
 

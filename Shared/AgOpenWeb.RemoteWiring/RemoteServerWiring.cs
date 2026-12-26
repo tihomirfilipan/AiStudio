@@ -86,6 +86,10 @@ public static partial class RemoteServerWiring
                     }
 
                     var commandStore = services.GetRequiredService<AgOpenWeb.Models.Configuration.ConfigurationStore>();
+                    var operation = new AgOpenWeb.Services.WorkOperation(
+                        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(services.GetRequiredService<ISettingsService>().GetSettingsFilePath()) ?? ".", "operation.json"),
+                        services.GetRequiredService<AgOpenWeb.Services.Interfaces.IJobService>(),
+                        services.GetRequiredService<AgOpenWeb.Services.Interfaces.ICoverageMapService>());
                     server.CommandHandler = (cmd, arg) =>
                         dispatcher.Post(() =>
                         {
@@ -293,6 +297,9 @@ public static partial class RemoteServerWiring
                                     return;
                                 case "recpath.fromPass": // arg = number of the pass
                                     if (int.TryParse(arg, out var fromPass)) vm.DriveFromPass(fromPass);
+                                    return;
+                                case "operation.set": // arg = JSON of js/operation.js
+                                    if (!operation.Set(arg)) vm.ReportFailure("The operation could not be saved");
                                     return;
                                 case "recpath.use": vm.UsePath(); return; // the path instead of the line
                                 case "track.use": vm.UseLine(); return; // the line instead of the path
@@ -976,13 +983,19 @@ public static partial class RemoteServerWiring
                     server.PlanStartProvider = vm.DescribePlanStart;
                     var outlines = new AgOpenWeb.Services.FieldOutlines(services.GetRequiredService<AgOpenWeb.Services.IFieldService>().PeekField);
                     server.FieldOutlinesProvider = () => outlines.Read(vm.SavedFieldsFolder).Select(o => (o.Name, o.Ring)).ToList();
+                    server.OperationProvider = () => operation.Json;
                     AgOpenWeb.RemoteServer.SatTileStore.Folder = System.IO.Path.Combine(
                         System.IO.Path.GetDirectoryName(services.GetRequiredService<ISettingsService>().GetSettingsFilePath()) ?? ".", "SatelliteTiles");
-                    server.FieldBoundaryProvider = () =>
+                    // The open field ("") or a saved one by its name; a saved one with obstacles gives none.
+                    server.FieldBoundaryProvider = name =>
                     {
-                        var dir = services.GetRequiredService<AgOpenWeb.Services.IFieldService>().ActiveField?.DirectoryPath;
-                        if (string.IsNullOrEmpty(dir)) return "";
-                        var ring = AgOpenWeb.Services.GeoJson.GeoJsonFieldService.Load(dir).field.Boundary?.OuterBoundary;
+                        var fields = services.GetRequiredService<AgOpenWeb.Services.IFieldService>();
+                        var dir = name.Length == 0 ? fields.ActiveField?.DirectoryPath
+                            : System.IO.Path.GetFileName(name) == name ? System.IO.Path.Combine(vm.SavedFieldsFolder, name) : null;
+                        if (string.IsNullOrEmpty(dir) || !System.IO.Directory.Exists(dir)) return "";
+                        var saved = name.Length == 0 ? AgOpenWeb.Services.GeoJson.GeoJsonFieldService.Load(dir).field : fields.PeekField(dir);
+                        if (name.Length > 0 && saved.Boundary?.InnerBoundaries.Count > 0) return "";
+                        var ring = saved.Boundary?.OuterBoundary;
                         return ring == null ? "" : string.Concat(ring.Points.Select(p =>
                             System.FormattableString.Invariant($"{p.Easting:0.000},{p.Northing:0.000}\n")));
                     };

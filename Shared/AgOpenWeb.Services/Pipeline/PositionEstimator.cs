@@ -49,7 +49,7 @@ public sealed class PositionEstimator : IPositionEstimator
         var prev = Volatile.Read(ref _latest);
         if (prev is not null && Math.Abs(snapshot.YawRateRadPerSec) < 1e-9)
         {
-            double dt = Clock.Current.ElapsedSeconds(prev.TimestampTicks, snapshot.TimestampTicks);
+            double dt = Clock.Current.ElapsedSeconds(prev.TimestampTicks, snapshot.TimestampTicks) * Clock.Current.TimeScale;
             if (dt > 1e-6)
             {
                 double dh = snapshot.Heading - prev.Heading;
@@ -82,7 +82,7 @@ public sealed class PositionEstimator : IPositionEstimator
         if (snapshot is null)
             return default;
 
-        double dt = Clock.Current.ElapsedSeconds(snapshot.TimestampTicks, nowTicks);
+        double dt = Clock.Current.ElapsedSeconds(snapshot.TimestampTicks, nowTicks) * Clock.Current.TimeScale;
 
         // Clamp to non-negative — a clock skew or out-of-order read shouldn't
         // rewind the prediction.

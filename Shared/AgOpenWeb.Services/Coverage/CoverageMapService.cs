@@ -881,13 +881,15 @@ public class CoverageMapService : ICoverageMapService
         _dirtyValid = _displayWidth > 0 && _displayHeight > 0;
     }
 
+    public uint? OperationColor { get; set; }
+
     /// <summary>Compute RGB565 for a zone using the same policy as GetZoneColor (RGB888 → 565).</summary>
     private ushort GetZoneColorRgb565(int zoneIndex)
     {
         var tool = _configStore.Tool;
         uint rgb888 = tool.IsMultiColoredSections && tool.IsSectionsNotZones
             ? tool.GetSectionColor(zoneIndex)
-            : tool.SingleCoverageColor;
+            : OperationColor ?? tool.SingleCoverageColor;
         return Rgb888ToRgb565(rgb888);
     }
 
@@ -2934,7 +2936,7 @@ public class CoverageMapService : ICoverageMapService
         if (!tool.IsMultiColoredSections || !tool.IsSectionsNotZones)
         {
             // Use single coverage color
-            uint color = tool.SingleCoverageColor;
+            uint color = OperationColor ?? tool.SingleCoverageColor;
             return new CoverageColor(
                 (byte)((color >> 16) & 0xFF),
                 (byte)((color >> 8) & 0xFF),

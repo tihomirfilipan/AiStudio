@@ -109,6 +109,12 @@ public interface IJobService
     void RecordRig(JobRig rig);
 
     /// <summary>
+    /// Keep the work being done with the active job: its work type, and its notes when they are empty
+    /// or still <paramref name="lastNotes"/> (notes typed by the operator stay).
+    /// </summary>
+    void RecordWork(string workType, string notes, string lastNotes);
+
+    /// <summary>
     /// Fired whenever <see cref="ActiveJob"/> changes (including to null).
     /// </summary>
     event EventHandler<Job?>? ActiveJobChanged;

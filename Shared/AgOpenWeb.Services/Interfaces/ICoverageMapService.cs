@@ -207,6 +207,9 @@ public interface ICoverageMapService
     /// <param name="maxN">Maximum northing (with padding)</param>
     void SetFieldBounds(double minE, double maxE, double minN, double maxN);
 
+    /// <summary>The colour of the work being done (0xRRGGBB), in place of the tool's single coverage colour; null for that one.</summary>
+    uint? OperationColor { get; set; }
+
     /// <summary>
     /// Whether field bounds have been set (coverage can be tracked).
     /// </summary>

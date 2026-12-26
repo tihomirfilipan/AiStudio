@@ -99,6 +99,8 @@ namespace AgOpenWeb.Services
         /// </summary>
         public const double StepSeconds = 3.6 / 40.0;
 
+        public double TimeFactor { get; set; } = 1;
+
         private const double TimerSeconds = 1.0 / 30.0; // _simulatorTimer interval (33 ms)
 
         public void Tick(double steerAngleDegrees)
@@ -116,7 +118,7 @@ namespace AgOpenWeb.Services
                 dtSeconds = Math.Clamp(dtSeconds, TimerSeconds * 0.25, TimerSeconds * 4.0);
             }
             _lastTickTimestamp = nowTs;
-            Tick(steerAngleDegrees, dtSeconds);
+            Tick(steerAngleDegrees, dtSeconds * TimeFactor);
         }
 
         /// <summary>Advance the simulation by <paramref name="dtSeconds"/> at the reported speed.</summary>

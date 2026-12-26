@@ -27,17 +27,20 @@ const AutoRouter = (() => {
 
   async function fieldMessage() {
     const boundary = await (await fetch('/autorouter/boundary.txt', { cache: 'no-store' })).text();
-    const tool = config.tool, trailing = tool.type === 2 || tool.type === 3;
     return {
       type: 'field', name: scene.fieldName,
       boundary,
       note: '',
-      values: {
-        W: Math.round((tool.totalWidth - tool.overlap) * 100) / 100,
-        R: Math.round(config.uturn.radius * 10) / 10,
-        behind: toolBehind(),
-        hitch: trailing ? 'trailed' : 'mounted',
-      },
+      values: values(),
+    };
+  }
+  function values() {
+    const tool = config.tool, trailing = tool.type === 2 || tool.type === 3;
+    return {
+      W: Math.round((tool.totalWidth - tool.overlap) * 100) / 100,
+      R: Math.round(config.uturn.radius * 10) / 10,
+      behind: toolBehind(),
+      hitch: trailing ? 'trailed' : 'mounted',
     };
   }
 
@@ -190,5 +193,5 @@ const AutoRouter = (() => {
     } catch (e) { showToast(tr('The zip could not be read: {why}', { why: e.message }), 8000); }
   });
 
-  return { render, open, close, drive, switchToLine };
+  return { render, open, close, drive, switchToLine, values, isBusy: () => !!turning || box.classList.contains('open') };
 })();

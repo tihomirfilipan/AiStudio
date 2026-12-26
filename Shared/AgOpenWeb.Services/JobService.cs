@@ -206,6 +206,16 @@ public class JobService : IJobService
         JobJsonService.Save(ActiveJob, fieldDir); // not to a newer build's job (Save leaves it)
     }
 
+    public void RecordWork(string workType, string notes, string lastNotes)
+    {
+        if (ActiveJob == null) return;
+        var fieldDir = ResolveFieldDir(ActiveJob.FieldName);
+        if (fieldDir == null) return;
+        ActiveJob.WorkType = workType;
+        if (ActiveJob.Notes.Length == 0 || ActiveJob.Notes == lastNotes) ActiveJob.Notes = notes;
+        JobJsonService.Save(ActiveJob, fieldDir);
+    }
+
     public void SuspendCurrentJob()
     {
         if (ActiveJob == null) return;

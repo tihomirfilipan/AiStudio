@@ -1099,6 +1099,7 @@
       <button class="fo-btn" id="fo-resumelast"><img class="fo-ic" src="/icons/FilePrevious.png">Resume Last Job</button>
       <button class="fo-btn" id="fo-resumejob"><img class="fo-ic" src="/icons/FilePrevious.png">Resume Job</button>
       <button class="fo-btn" id="fo-drivein"><img class="fo-ic" src="/icons/SteerDriveOn.png">Drive In</button>
+      <button class="fo-btn" id="fo-operation"><img class="fo-ic" src="/icons/SectionMasterOn.png">Operation</button>
       <button class="fo-btn" id="fo-importzip"><img class="fo-ic" src="/icons/FileOpen.png">Fields from a zip</button>
       <input id="fo-zipfile" type="file" accept=".zip,application/zip" hidden>
       <button class="fo-btn" id="fo-close"><img class="fo-ic" src="/icons/FileClose.png">Close</button>
@@ -1358,6 +1359,21 @@
   </div>
   <!-- Field Tools fly-out: Field Builder, Boundary, Delete Applied Area, Import Tracks,
        Recorded Path, Offset Fix. -->
+  <!-- The work being done: fertilising, spraying, tillage (js/operation.js). -->
+  <div id="operation" class="ln-panel fm-panel">
+    <div class="ln-hdr"><button class="ln-back" data-back="fieldops">←</button><span class="ln-hdr-title">Operation</span><button class="ln-x ln-closex" title="Close">✕</button></div>
+    <div class="op-grid">
+      <label>Operation</label><div id="op-type" translate="no"></div>
+      <label id="op-kindname"></label><div id="op-kind" translate="no"></div>
+      <label class="op-prod" id="op-prodname"></label><div class="op-prod" id="op-prod" translate="no"></div>
+      <label class="op-prod" id="op-ratename"></label><div class="op-prod"><input class="cfg-num" id="op-rate" type="number" inputmode="decimal" min="0" max="5000" step="any"></div>
+      <label>Colour</label><div class="op-row"><input type="color" id="op-color"><button class="cfg-act" id="op-colordef">Default colour</button></div>
+    </div>
+    <label class="op-check"><input type="checkbox" id="op-usecolor"> <span>Coverage in the colour of the work</span></label>
+    <label class="op-check"><input type="checkbox" id="op-nosave"> <span>Do not save the operation with the job</span></label>
+    <div class="op-row"><button class="cfg-act op-ok" id="op-ok">Save</button><button class="cfg-act" id="op-none">No operation</button></div>
+  </div>
+  <div id="oplabel" translate="no"></div>
   <div id="fieldtools" class="ln-panel fm-panel">
     <div class="ln-hdr"><span class="ln-hdr-title">Field Tools</span><button class="ln-x ln-closex" title="Close">✕</button></div>
     <div class="fo-grid">
@@ -1606,6 +1622,7 @@
       <button class="sa-tgl as-tgl" data-key="display.keyboardEnabled">On-screen Kbd</button>
       <button class="sa-tgl as-tgl" data-key="display.startFullscreen">Start Fullscreen</button>
       <button class="sa-tgl as-tgl" data-key="display.elevationLogEnabled">Elevation Log</button>
+      <button class="sa-tgl" id="as-bgplans" title="Works out the plans of the fields nearby while the tractor stands">Plan nearby fields</button>
     </div>
     <div class="cfg-label" style="margin-top:10px">App Directories</div>
     <div id="as-dirs" class="as-dirs"></div>
@@ -1800,7 +1817,7 @@
       <span id="sim-speedval" class="sim-speed" translate="no">0.0 km/h</span>
       <button id="sim-speedup" class="sim-btn" data-cmd="sim.speedUp" title="Faster (+0.5 kph)">▲</button>
       <button id="sim-stop" class="sim-btn sim-stopbtn" data-cmd="sim.stop" title="Stop">Stop</button>
-      <button id="sim-10x" class="sim-toggle" data-cmd="sim.toggle10x" title="10× speed multiplier">10x</button>
+      <button id="sim-10x" class="sim-toggle" data-cmd="sim.toggle10x" title="Time runs 10 times faster">10x</button>
       <span class="sim-sep"></span>
       <button id="sim-reverse" class="sim-btn" data-cmd="sim.reverseDir" title="Reverse direction (flip 180°)">⇅</button>
       <button id="sim-close" class="sim-btn sim-closebtn" title="Close">✕</button>
@@ -2104,6 +2121,8 @@
   <script src="/js/map-layers.js"></script>
   <script src="/js/plan-map.js"></script>
   <script src="/js/field-map.js"></script>
+  <script src="/js/operation.js"></script>
+  <script src="/js/background-plans.js"></script>
   <script src="/js/hints.js"></script>
   <script src="/js/screen-layout.js"></script>
   <script src="/js/frame.js"></script>

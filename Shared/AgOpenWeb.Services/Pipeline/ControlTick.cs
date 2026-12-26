@@ -169,6 +169,6 @@ public sealed class ControlTick
         }
         _tipSpeeds.Sample(new Vec2(toolPosition.Easting, toolPosition.Northing), toolHeading,
             sections[0].PositionLeft, sections[last].PositionRight, speedMps,
-            _sectionControlService.IsReversing, timestampTicks / (double)Clock.Current.Frequency);
+            _sectionControlService.IsReversing, timestampTicks / (double)Clock.Current.Frequency * Clock.Current.TimeScale);
     }
 }

@@ -616,9 +616,8 @@ function renderSimBar() {
     SIM.steer.value = deg;
     SIM.steerVal.textContent = deg.toFixed(1) + '°';
   }
-  // Speed readout: apply 10× then format per units (mirrors SimulatorSpeedDisplay).
-  const eff = (s.simSpeedKph || 0) * (s.sim10x ? 10 : 1);
-  SIM.speedVal.textContent = fmtUnit(eff, 'kmh', 1);
+  // 10x runs the time faster, not the tractor.
+  SIM.speedVal.textContent = fmtUnit(s.simSpeedKph || 0, 'kmh', 1);
   // GPS (teleport) only while sim disabled.
   SIM.gps.disabled = !!s.simEnabled;
   SIM.gps.style.opacity = s.simEnabled ? '0.4' : '1';
