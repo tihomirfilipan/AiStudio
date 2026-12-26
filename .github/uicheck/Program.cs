@@ -100,6 +100,13 @@ static class UiCheck
             Action<string> press = b => { f.BeginInvoke(new Action(() => ((Button)f.GetType().GetField(b, All).GetValue(f)).PerformClick())); Wait(1500); };
             f.BeginInvoke(new Action(() => { ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true; }));
             Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
+            string got = null;
+            Action ask = () => Ui(() => { var t = f.GetType(); var l0 = f.recPath.recList; var m0 = l0[l0.Count / 2];
+                var json = Newtonsoft.Json.JsonConvert.SerializeObject(new { type = "turn", values = t.GetMethod("AutoRouterValues", All).Invoke(f, null), boundary = (string)t.GetMethod("FenceText", All).Invoke(null, new object[] { f.bnd.bndList[0].fenceLine }), from = new { e = m0.easting, n = m0.northing, h = m0.heading } });
+                Log("shot values " + json.Substring(0, 120));
+                var w = new AgOpenGPS.Forms.Field.AutoRouterWorker(json); w.Turned += (x, y) => { Log("shot plan " + (x == null ? "none " + y : x.Length.ToString())); got = x; }; w.Failed += x => Log("shot failed " + x); w.Start(); return null; });
+            ask(); for (int q = 0; q < 60 && got == null; q++) Wait(1000);
+            Ui(() => { var l = f.recPath.recList; l.Clear(); l.AddRange(AgOpenGPS.IO.RecPathFiles.Read(new System.IO.StringReader(got))); return null; }); Wait(1000);
             int end = 0; Ui(() => { var l = f.recPath.recList; while (!l[end].autoBtnState) end++; while (l[end + 1].autoBtnState) end++; return null; });
             put(end, -8, 6, Math.PI, true); Wait(1500);
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 0; f.recPath.currentPositonIndex = 0; return null; });
