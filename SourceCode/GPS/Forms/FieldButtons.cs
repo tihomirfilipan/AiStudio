@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace AgOpenGPS
 {
-    /// <summary>"Close the field" and "Delete the work" in the bottom bar.</summary>
+    /// <summary>"Close the field" and "Delete the work": above the path buttons at the left edge, or in the bottom bar of the old layout.</summary>
     public partial class FormGPS
     {
         private Button btnFieldClose, btnDeleteApplied;

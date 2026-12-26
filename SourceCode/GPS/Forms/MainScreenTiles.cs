@@ -250,8 +250,21 @@ namespace AgOpenGPS
             btnPathRecordStop.Image = PathRecordImage;
             panelDrag.SizeChanged += (s, e) => RoundCorners(panelDrag, 14);
             panelDrag.VisibleChanged += (s, e) => PlacePathPanel();
+
+            // closing the field and deleting the work: their own card above the path buttons
+            fieldButtonCard = new Panel { Name = "fieldButtonCard", BackColor = TopBarBack, Visible = false };
+            foreach (Button b in new[] { btnFieldClose, btnDeleteApplied })
+            {
+                fieldButtonCard.Controls.Add(b);
+                b.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                MakeTile(b);
+            }
+            fieldButtonCard.SizeChanged += (s, e) => RoundCorners(fieldButtonCard, 14);
+            Controls.Add(fieldButtonCard);
             PlacePathPanel();
         }
+
+        private Panel fieldButtonCard;
 
         private void PlacePathPanel()
         {
@@ -263,9 +276,23 @@ namespace AgOpenGPS
                 top = TopBarHeight + 116;
                 bottom = TopBarHeight + HudHeight - 78;
             }
-            int h = Math.Max(44, Math.Min(78, (bottom - top) / 5));
+            int h = Math.Max(40, Math.Min(78, (bottom - top - 6) / 7));
             panelDrag.Bounds = new Rectangle(x, bottom - h * 5, 78, h * 5);
             if (panelDrag.Visible) panelDrag.BringToFront();
+
+            // always at the same place, also while the path buttons are not shown
+            if (fieldButtonCard == null) return;
+            int y = 0;
+            foreach (Button b in new[] { btnFieldClose, btnDeleteApplied })
+            {
+                b.Visible = !IsBottomPanelHidden(b);
+                if (IsBottomPanelHidden(b)) continue;
+                b.Bounds = new Rectangle(3, y + 3, 72, h - 6);
+                y += h;
+            }
+            fieldButtonCard.Bounds = new Rectangle(x, bottom - h * 5 - 6 - y, 78, Math.Max(1, y));
+            fieldButtonCard.Visible = isJobStarted && !isPanelBottomHidden && y > 0;
+            if (fieldButtonCard.Visible) fieldButtonCard.BringToFront();
         }
 
         private Image pathRecordImage;
@@ -393,6 +420,7 @@ namespace AgOpenGPS
                 CutToChildren(panelRight, true);
             }
 
+            PlacePathPanel();
             if (!panelBottom.Visible) return;
             ApplyBottomPanelHidden();
             btnResetToolHeading.Visible = false;
