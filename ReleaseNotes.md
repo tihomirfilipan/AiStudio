@@ -1,3 +1,7 @@
+• Prozori (Konfiguracija i svi ostali): uvijek stanu na ekran i imaju X gore, i na slabijem tabletu i na svakom jeziku.
+• Prozori više ne bljeskaju bijelo pa crno: pokažu se tek kad su gotovi.
+
+Verzija 0.1.201
 • Kad traktor stoji u nekoj traci (dugi pritisak na broj, ili „najbliža točka“ i Play), plan se ponovno izračuna od te trake: ona postaje traka 1, zatim idu sve neobrađene, a obrađene preskače. Nema više plave crte preko polja.
 • Pomak karte (strelice): X sad stvarno ostavi pomak. U 0.1.200 ga je brisao kao i crvena tipka.
 • Poruke iskaču odmah do stisnute tipke i uvijek su unutar prozora programa. Pitanja (OK / odustani) su u sredini prozora programa.
