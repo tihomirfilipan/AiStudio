@@ -1,3 +1,6 @@
+• Simulator: tipka naprijed uvijek vozi naprijed. Prije je traktor znao ostati okrenut za 180°, pa se vožnja naprijed prikazivala kao vožnja unatrag.
+
+Verzija 0.1.196
 • Kreće se s kraja polja na kojem stojiš: Play na početku plana ili dugi pritisak na broj trake. Ako je traktor na drugom kraju, plan se okrene: iste trake, a svi okreti se preračunaju za novi smjer.
 • Linija vođenja i putanja više nisu uključene zajedno: kad uključiš jednu, druga se ugasi i nestane s karte. AutoTrack više ne vraća liniju dok je uključena putanja.
 • Ako je tipka A skrivena (Uredi), pojavi se sama kad je uključena linija vođenja, a putanja je učitana. Klik na nju vraća na putanju.

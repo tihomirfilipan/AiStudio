@@ -250,6 +250,9 @@ namespace AgOpenGPS
                                 if (gpsHeading < 0) gpsHeading += glm.twoPI;
                                 else if (gpsHeading >= glm.twoPI) gpsHeading -= glm.twoPI;
 
+                                //the simulator knows where its nose points, also when the first metres are driven backwards
+                                if (timerSim.Enabled) gpsHeading = sim.headingTrue;
+
                                 fixHeading = gpsHeading;
 
                                 //set the imu to gps heading offset
@@ -392,6 +395,14 @@ namespace AgOpenGPS
                         if (ahrs.imuHeading != 99999)
                         {
                             isChangingDirection = false;
+
+                            //simulator: a heading that got turned round (a jump of the position, turned on the spot) would show
+                            //driving forward as reverse from then on
+                            if (timerSim.Enabled && Math.Cos(imuCorrected - sim.headingTrue) < 0)
+                            {
+                                imuGPS_Offset = 0;
+                                imuCorrected = sim.headingTrue;
+                            }
 
                             if (ahrs.isReverseOn)
                             {
