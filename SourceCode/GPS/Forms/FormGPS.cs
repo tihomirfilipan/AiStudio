@@ -451,6 +451,9 @@ namespace AgOpenGPS
                     else
                     {
                         Log.EventWriter("Terms Accepted");
+                        // asked only once
+                        Properties.Settings.Default.setDisplay_isTermsAccepted = true;
+                        Properties.Settings.Default.Save();
                     }
                 }
             }
