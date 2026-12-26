@@ -75,8 +75,8 @@ jobs:
         name: Release ${{ env.GitVersion_SemVer }}
         tag_name: ${{ env.GitVersion_SemVer }}
         target_commitish: ${{ github.sha }}
-        body: |
-          Automated Release by GitHub Action CI
+        # what is new, shown by the updater: plain text in Croatian, the newest changes first
+        body_path: ReleaseNotes.md
         draft: false
         prerelease: ${{ contains(github.ref_name, 'release/') }}
         files: AgOpenGPS_${{ env.GitVersion_SemVer }}.zip

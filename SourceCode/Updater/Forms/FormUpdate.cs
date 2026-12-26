@@ -327,7 +327,7 @@ namespace AgOpenGPS.Updater.Forms
                 ? _availableUpdate.Body
                 : Lang.T("No release notes available.", "Nema opisa izdanja.");
 
-            FormReleaseNotes.ShowReleaseNotes(this, "AgOpenGPS Update", _availableUpdate.Version, notes);
+            FormReleaseNotes.ShowReleaseNotes(this, Lang.T("AgOpenGPS Update", "AgOpenGPS ažuriranje"), _availableUpdate.Version, notes);
         }
 
         private async System.Threading.Tasks.Task CheckForUpdatesAsync()

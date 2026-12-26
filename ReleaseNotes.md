@@ -1,0 +1,20 @@
+• Opis „Što je novo“ je na hrvatskom i pokazuje i nekoliko prethodnih verzija.
+
+Verzija 0.1.191
+• Dugi pritisak na broj trake: traktor se navodi na tu traku i plan se nastavlja od nje.
+• Brojevi traka uz uvratinu su uvijek uspravni.
+• Program za ažuriranje je na hrvatskom.
+
+Verzija 0.1.189
+• Brojevi se vide i za trake koje završavaju prije reda s brojevima.
+• Red s brojevima ne ide preko traktora.
+• Sat je ispod nagiba.
+
+Verzija 0.1.188
+• Brojevi traka se pomiču s poljem i dok traktor vozi prema početku plana.
+
+Verzija 0.1.187
+• Crta uvratine dolazi izravno iz plana, ista je kao u AutoRouteru. Polje treba ponovno spremiti s „Spremi u AgOpen“.
+• Dok se traktor okreće, brojevi traka stoje uz uvratinu.
+• Verzija programa piše u prozoru Pomoć.
+• Program za ažuriranje nudi izdanja iz ovog repozitorija.

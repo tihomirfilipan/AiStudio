@@ -25,7 +25,8 @@ namespace AgOpenGPS.Updater.Forms
             {
                 dialog.Text = title;
                 dialog.lblTitle.Text = Lang.T($"Release Notes - {version}", $"Što je novo – {version}");
-                dialog.txtNotes.Text = !string.IsNullOrEmpty(releaseNotes) ? releaseNotes : Lang.T("No release notes available.", "Nema opisa izdanja.");
+                // the text box breaks lines only at \r\n
+                dialog.txtNotes.Text = !string.IsNullOrEmpty(releaseNotes) ? releaseNotes.Replace("\r\n", "\n").Replace("\n", "\r\n") : Lang.T("No release notes available.", "Nema opisa izdanja.");
                 dialog.StartPosition = FormStartPosition.CenterParent;
 
                 if (parent != null && !parent.IsDisposed)
