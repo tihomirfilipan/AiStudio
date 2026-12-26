@@ -127,7 +127,9 @@ static class UiCheck
             ask(); for (int q = 0; q < 60 && got == null; q++) Wait(1000);
             Ui(() => { var l = f.recPath.recList; l.Clear(); l.AddRange(AgOpenGPS.IO.RecPathFiles.Read(new System.IO.StringReader(got))); return null; }); Wait(1000);
             int end = 0; Ui(() => { var l = f.recPath.recList; while (!l[end].autoBtnState) end++; while (l[end + 1].autoBtnState) end++; return null; });
-            put(end, -8, 6, Math.PI, true); Wait(1500);
+Ui(() => { f.trk.idx = -1; if (f.isBtnAutoSteerOn) f.btnAutoSteer.PerformClick(); var p = f.recPath.recList[end]; double h = p.heading;
+                f.sim.CurrentLatLon = f.AppModel.LocalPlane.ConvertGeoCoordToWgs84(new AgOpenGPS.Core.Models.GeoCoord(p.northing + Math.Cos(h) * 12 - Math.Sin(h) * 4, p.easting + Math.Sin(h) * 12 + Math.Cos(h) * 4));
+                f.sim.headingTrue = h + Math.PI; f.sim.stepDistance = 0.1; f.sim.steerAngleScrollBar = 0; return null; }); Wait(3000); Ui(() => { f.sim.stepDistance = 0; ((Control)Get("panelDrag")).Visible = true; return null; });
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 0; f.recPath.currentPositonIndex = 0; return null; });
             state("before"); where("before"); See("w1");
             f.BeginInvoke(new Action(() => typeof(FormGPS).GetMethods(All).First(m => m.Name == "DriveToPass" && m.GetParameters().Length == 1).Invoke(f, new object[] { "1" }))); Wait(1500); state("asked"); Wait(1000);
