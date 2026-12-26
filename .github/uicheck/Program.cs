@@ -121,7 +121,7 @@ static class UiCheck
             Ui(() => { AgOpenGPS.Helpers.FormFit.FitMenu((ToolStripDropDownItem)Get("fileToolStripMenuItem"), 574); Log("shot state      font for the tablet " + ((ToolStripDropDownItem)Get("fileToolStripMenuItem")).DropDownItems[0].Font.Size); return null; });
             var asm = typeof(FormGPS).Assembly; int shots = 4;
             Func<Form> top = () => Application.OpenForms.Cast<Form>().Where(x => x != f && x.Visible && x.Name != "ButtonHintWindow" && x.Name != "FormTimedMessage").LastOrDefault();
-            foreach (string type in new[] { "FormSteer", "Form_Keys", "FormJob", "FormConfig", "FormGrid", "FormABDraw", "FormSimCoords", "FormHeadAche", "FormColorSection" })
+            foreach (string type in new[] { "FormJob", "FormSteer", "Form_Keys", "FormAutoRouter", "FormButtonsRightPanel", "FormLoadVehicleTool", "FormFieldExisting", "FormTramLine" })
             {
                 f.BeginInvoke(new Action(() => { try { var t = asm.GetTypes().First(x => x.Name == type); var c = t.GetConstructors(All).OrderBy(x => x.GetParameters().Length).Last(); var w = (Form)c.Invoke(c.GetParameters().Select(p => p.ParameterType.IsAssignableFrom(typeof(FormGPS)) ? f : p.HasDefaultValue ? p.DefaultValue : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : p.ParameterType == typeof(string) ? "" : null).ToArray());
                     string h = "SIZES " + type + " made " + w.ClientSize + w.MaximumSize; w.Shown += (s, e) => h += " shown " + w.ClientSize; w.ClientSizeChanged += (s, e) => { h += " -> " + w.ClientSize; if (type == "FormJob" || type == "Form_Keys" || type == "FormSteer") h += string.Concat(new System.Diagnostics.StackTrace().GetFrames().Select(x => x.GetMethod().Name).Where(x => "ShrinkFitAddScaleShowPerformAutoScaleCreateHandleSetBoundsCoreset_Sizeset_ClientSizeset_MaximumSize".Contains(x)).Distinct().Select(x => "/" + x)); }; w.Disposed += (s, e) => Log(h);
@@ -129,7 +129,7 @@ static class UiCheck
                 bool open = (bool)Ui(() => { var w = top(); if (w == null) return false; 
                     var b = AgOpenGPS.Helpers.FormExit.ExitButton(w); Log("shot state " + (w.ControlBox && w.FormBorderStyle != FormBorderStyle.None && Screen.PrimaryScreen.WorkingArea.Contains(w.Bounds) ? "OK   " : "WRONG ") + type + " " + w.Bounds + " exit " + (b == null ? "-" : b.Name)); return true; });
                 if (!open) continue;
-                Wait(300); See("x_" + type);
+                Wait(300); if (type == "FormAutoRouter") Wait(5000); See("x_" + type);
                 Ui(() => { PostMessage(top().Handle, 0x112, (IntPtr)0xF060, IntPtr.Zero); return null; }); Wait(700);
                 Ui(() => { var w = top(); Log("shot state " + (w == null ? "OK    X closed " : "WRONG X left open " + w.Name + " after ") + type); foreach (var x in Application.OpenForms.Cast<Form>().Where(x => x != f && x.Name != "ButtonHintWindow").ToList()) x.Dispose(); return null; }); Wait(200);
             }
