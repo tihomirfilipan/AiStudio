@@ -58,7 +58,20 @@ namespace AgOpenGPS
             else if (x > HudWidth - 80 && x < HudWidth && y > 170 && y < 260) { name = "map.zoomOut"; r = new Rectangle(HudSide + HudWidth - 80, 170, 80, 90); }
             else if (isJobStarted && IsPanIcon(x, y)) name = "map.pan";
             else if (isJobStarted && IsHideBarIcon(x, y)) name = "map.hide";
-            return name == null ? null : HintOf(name, oglMain.RectangleToScreen(r));
+            if (name != null) return HintOf(name, oglMain.RectangleToScreen(r));
+
+            // number of a pass
+            int pass = PassNumberAt(p, out Rectangle place);
+            if (pass < 0) return null;
+            string number = recPathLabels[pass].Text;
+            return new ButtonHint
+            {
+                Title = T("Pass ", "Traka ") + number,
+                Text = T("Hold the number: the tractor is guided to this pass and the plan goes on from there.",
+                    "Drži broj: traktor se navodi na tu traku i plan se nastavlja od nje."),
+                Bounds = oglMain.RectangleToScreen(place),
+                Held = () => DriveToPass(number)
+            };
         }
 
         // name of the button -> English name and description, Croatian name and description

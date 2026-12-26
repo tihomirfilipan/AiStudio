@@ -78,6 +78,19 @@ namespace AgOpenGPS
 
         private int starPathIndx = 0;
 
+        /// <summary>The place on the path being driven, or the one the approach goes to.</summary>
+        public int PlanIndex => isFollowingRecPath ? currentPositonIndex : isFollowingDubinsToPath ? starPathIndx : 0;
+
+        /// <summary>Starts driving the path from the given point on; the chosen way of starting (resumeState) stays.</summary>
+        public void SetStartPoint(int index, Action start)
+        {
+            int old = resumeState;
+            resumeState = 1;
+            currentPositonIndex = index;
+            try { start(); }
+            finally { resumeState = old; }
+        }
+
         // Simulator speed while driving a path: the path speed scaled by the user's choice.
         // When the sim speed buttons are used, the new ratio to the path speed is kept, so turns
         // stay slower than passes but at the speed level the user picked.

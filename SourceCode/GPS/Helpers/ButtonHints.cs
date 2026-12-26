@@ -12,6 +12,7 @@ namespace AgOpenGPS.Helpers
     {
         public string Title, Text;
         public Rectangle Bounds;
+        public Action Held;      // what holding it does; the description is then only for the mouse
     }
 
     /// <summary>
@@ -173,7 +174,11 @@ namespace AgOpenGPS.Helpers
         {
             if (isPressed && !isShownByHold && Passed(heldSince + HoldTime))
             {
-                if (isFinger || (Control.MouseButtons & MouseButtons.Left) != 0) { isShownByHold = true; Show(held); }
+                if (isFinger || (Control.MouseButtons & MouseButtons.Left) != 0) 
+                {
+                    isShownByHold = true;
+                    if (held.Held == null) Show(held); else held.Held();
+                }
                 else EndHold();
             }
             else if (!isPressed && hover != null)

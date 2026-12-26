@@ -1257,6 +1257,9 @@ namespace AgOpenGPS
 
                 //the touch buttons are drawn in the part of the map beside the side buttons
                 Point mapPoint = point;
+
+                //a number of a pass: holding it guides the tractor to that pass (see MapHint)
+                if (isJobStarted && PassNumberAt(point, out _) >= 0) return;
                 point.X -= HudSide;
 
                 if (isJobStarted)
