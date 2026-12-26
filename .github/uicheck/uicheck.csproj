@@ -7,6 +7,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
     <Reference Include="../../out/AgOpenGPS.exe" />
     <Reference Include="../../out/AgLibrary.dll" />
     <Reference Include="../../out/AgOpenGPS.Core.dll" />

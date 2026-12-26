@@ -10,13 +10,17 @@ jobs:
   ui:
     runs-on: windows-latest
     timeout-minutes: 15
+    env:
+      GitVersion_SemVer: 0.1.150
     steps:
     - uses: actions/checkout@v5
     - uses: actions/setup-dotnet@v4
     - name: Build
       run: dotnet build SourceCode/GPS/AgOpenGPS.csproj -c Debug -o out -v q
     - name: Build check
-      run: dotnet build .github/uicheck/uicheck.csproj -o out -v q
+      run: |
+        dotnet build SourceCode/Updater/AgOpenGPS.Updater.csproj -c Debug -o out -v q
+        dotnet build .github/uicheck/uicheck.csproj -o out -v q
     - name: Software OpenGL
       shell: pwsh
       run: |
