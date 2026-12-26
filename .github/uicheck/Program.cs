@@ -138,7 +138,7 @@ static class UiCheck
             {
                 Rectangle r = Rectangle.Empty;
                 Ui(() => { var c = (Control)Get(b); r = c.RectangleToScreen(c.ClientRectangle); Cursor.Position = new Point(r.X + r.Width / 2, r.Y + r.Height / 2); return null; }); Wait(200);
-                mouse_event(2, 0, 0, 0, 0); Wait(60); mouse_event(4, 0, 0, 0, 0); Wait(500);
+                mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); Wait(500);
                 Ui(() => { Form m = Application.OpenForms["FormTimedMessage"]; Log("shot state " + (m != null && f.Bounds.Contains(m.Bounds) && !m.Bounds.IntersectsWith(r) && Math.Abs(m.Left - r.Right) < 20 ? "OK   " : "WRONG ") + b + " " + r + " message " + m?.Bounds + " in " + f.Bounds + " index " + f.recPath.currentPositonIndex + " | " + (m == null ? "" : string.Join(" / ", m.Controls[0].Controls.Cast<Control>().Select(c => c.Text.Replace("\n", " // "))))); return null; });
                 See("w" + shot++); Wait(4000);
             }
