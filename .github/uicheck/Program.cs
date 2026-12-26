@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 static class UiCheck
 {
-    const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    const BindingFlags All = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static FormGPS f;
     static int step;
     static void Log(string s) => File.AppendAllText("uicheck.log", s + Environment.NewLine);
