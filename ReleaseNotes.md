@@ -1,8 +1,6 @@
 • Radnja (Polja, Radnja): gnojidba, prskanje ili obrada, s vrstom, sredstvom, normom i bojom. Na karti piše što se radi, koliko je pokriveno i koliko je utrošeno. Sprema se uz posao, a spremanje se može isključiti.
 • Planovi polja u blizini računaju se unaprijed dok traktor stoji, pa ih AutoRouter odmah pokaže. Isključuje se u Postavkama aplikacije.
 • Simulator na 10x: vrijeme ide 10 puta brže, a traktor vozi istom brzinom, pa se obrađuje kao u stvarnoj vožnji.
-
-Verzija 0.1.5
 • Karta kad je polje zatvoreno: vide se sva polja s imenima. Dodir na polje pokaže površinu, udaljenost i smjer do njega, a Otvori polje ga otvori.
 • Satelitska slika na karti. Spremi kartu skine sliku svih polja za rad bez interneta.
 • Karta se povećava i smanjuje s dva prsta.

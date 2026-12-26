@@ -164,7 +164,7 @@ const FieldMap = (() => {
     showWay();
   }
   const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  const pointName = k => [tr('north'), tr('north-east'), tr('east'), tr('south-east'), tr('south'), tr('south-west'), tr('west'), tr('north-west')][k];
+  const pointName = k => [tr('north', {}), tr('north-east', {}), tr('east', {}), tr('south-east', {}), tr('south', {}), tr('south-west', {}), tr('west', {}), tr('north-west', {})][k];
   function showWay() {
     const rp = renderPose(); let text = '';
     if (rp && inside(chosen, rp.e, rp.n)) text = tr('The tractor is in this field');

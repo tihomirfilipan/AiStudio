@@ -7,7 +7,9 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using AgOpenWeb.Models;
+using AgOpenWeb.Services.YouTurn.Planner;
 
 namespace AgOpenWeb.Services;
 
@@ -29,9 +31,10 @@ public sealed class FieldOutlines
     public IReadOnlyList<Outline> Read(string root)
     {
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return Array.Empty<Outline>();
-        var all = Directory.GetDirectories(root).AsParallel().WithDegreeOfParallelism(2)
-            .Select(OutlineOf).OfType<Outline>().ToList();
-        return WithoutDoubles(all);
+        var dirs = Directory.GetDirectories(root);
+        var all = new Outline?[dirs.Length];
+        Parallel.For(0, dirs.Length, PlannerThreads.Options, i => all[i] = OutlineOf(dirs[i]));
+        return WithoutDoubles(all.OfType<Outline>());
     }
 
     // A field is read again only when one of its files was saved since.
@@ -63,7 +66,9 @@ public sealed class FieldOutlines
         }
     }
 
-    private static bool IsShape(string file) => Path.GetFileName(file).ToLowerInvariant() is "field.geojson" or "boundary.txt" or "field.txt";
+    private static readonly HashSet<string> ShapeFiles = new(StringComparer.OrdinalIgnoreCase) { "field.geojson", "Boundary.txt", "Field.txt" };
+
+    private static bool IsShape(string file) => ShapeFiles.Contains(Path.GetFileName(file));
 
     /// <summary>The same parcel is often saved in two folders with slightly different boundaries
     /// (a copy, another name): the one saved last is shown.</summary>
