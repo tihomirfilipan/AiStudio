@@ -97,34 +97,26 @@ static class UiCheck
         switch (step)
         {
             case 0: Shot("0_start"); Log("shot start " + f.Bounds + " " + f.WindowState); f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
-            case 1: Shot("1_nofield"); Drag("title", new Point(500, 25), new Point(700, 125)); break;
-            case 2: Drag("speed", new Point(f.Left + 130, f.Top + 25), new Point(130, 25)); break;
-            case 3: f.WindowState = FormWindowState.Maximized; Drag("maximized", new Point(960, 25), new Point(960, 225)); break;
-            case 4: f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); Drag("map", new Point(500, 500), new Point(600, 600)); break;
-            case 5: Shot("1b_moved"); break;
-            case 6:
+            case 1:
                 f.currentFieldDirectory = "Test";
                 Directory.CreateDirectory(Path.Combine(RegistrySettings.fieldsDirectory, "Test"));
                 f.JobNew();
                 double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
                 var b = new CBoundaryList();
-                double[][] c = { new double[] { -60, -40 }, new double[] { -50, 260 }, new double[] { 70, 230 }, new double[] { 60, -40 } };
-                for (int i = 0; i < 4; i++)
-                    for (int k = 0; k < 100; k++)
-                        b.fenceLine.Add(new vec3(e + c[i][0] + (c[(i + 1) % 4][0] - c[i][0]) * k / 100.0, n + c[i][1] + (c[(i + 1) % 4][1] - c[i][1]) * k / 100.0, 0));
+                foreach (string l in File.ReadAllLines("bnd.txt")) { var p = l.Split(','); b.fenceLine.Add(new vec3(e + double.Parse(p[0], inv), n + double.Parse(p[1], inv), 0)); }
                 b.CalculateFenceArea(0); b.FixFenceLine(0);
                 f.bnd.bndList.Add(b); f.bnd.BuildTurnLines();
-                f.trk.gArr.Add(new CTrk { name = "AB 0", mode = TrackMode.AB, heading = 0, isVisible = true, ptA = new vec2(e, n), ptB = new vec2(e, n + 100), endPtA = new vec2(e, n - 1000), endPtB = new vec2(e, n + 1000) });
-                f.trk.idx = 0;
-                f.panelDrag.Visible = true;
-                f.PanelUpdateRightAndBottom();
-                f.sim.stepDistance = 0.08;
+                string rec = string.Join("\r\n", File.ReadAllLines("rec.txt").Select((l, i) => { if (i < 2 || l == "") return l; var p = l.Split(','); p[0] = (e + double.Parse(p[0], inv)).ToString("F3", inv); p[1] = (n + double.Parse(p[1], inv)).ToString("F3", inv); return string.Join(",", p); }));
+                Call("ApplyAutoRouterPlan", rec, "", "");
+                f.camera.PitchInDegrees = 0;
+                f.recPath.isFollowingRecPath = true; f.recPath.currentPositonIndex = 1416;
+                f.sim.stepDistance = 0;
                 break;
-            case 7: Click("btnSectionMasterAuto"); Click("btnAutoSteer"); Click("btnAutoYouTurn"); break;
-            case 8: Shot("2_field"); Click("btnLeftMenu"); break;
-            case 9: Shot("3_leftmenu"); Click("btnLeftMenu"); Click("btnTrack"); Later("4_small"); break;
-            case 10: f.isPanelBottomHidden = true; Call("PanelsAndOGLSize"); break;
-            case 11: Shot("5_hidden"); break;
+            case 2: Shot("a_2d"); f.camera.PitchInDegrees = -65; break;
+            case 3: Shot("b_3d"); f.camera.PitchInDegrees = 0; f.camera.ZoomValue = 24; Call("SetZoom"); break;
+            case 4: Shot("c_far"); f.camera.ZoomValue = 5; Call("SetZoom"); Click("btnLeftMenu"); break;
+            case 5: Shot("d_near_menu"); Click("btnLeftMenu"); break;
             default: Environment.Exit(0); break;
         }
     }
