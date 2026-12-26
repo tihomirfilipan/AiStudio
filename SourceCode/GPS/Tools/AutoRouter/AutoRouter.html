@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v187</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v188</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -793,8 +793,29 @@ function planFieldOnce(boundary, o) {
   }
   res.workOk = workOk; // the same with the headland run straight on to the side of the field at a blunt corner (no thin tongue of work area
   // beside the end); for the headland line of AgOpenGPS
+  // where the points of the boundary cut off a corner, the short piece across it is no part of the end: the end is run on
+  // to the corner instead (otherwise that piece makes a kink in the headland line)
+  var lineSegs = endSegs.map(function (g) { return [g[0], g[1], g[2]]; }), lineGrid = endGrid, cutAny = false;
+  if (endsOnly) {
+    endSegs.forEach(function (g, i) {
+      [0, 1].forEach(function (z) {
+        var m = z ? g[2].pb : g[2].nb, len = dist(g[0], g[1]);
+        if ((z ? g[2].cb : g[2].ca) || !m || len > 1.6 * s) return;
+        var j = endSegs.indexOf(m), fi = fence.indexOf(g[z]), o1 = fence[(fi + (z ? 1 : -1) + n) % n];
+        var u = z ? dirOf(m[0], m[1]) : dirOf(m[1], m[0]), v = z ? dirOf(g[0], g[1]) : dirOf(g[1], g[0]), w = dirOf(g[z], o1);
+        var t1 = Math.atan2(u.e * v.n - u.n * v.e, u.e * v.e + u.n * v.n), t2 = Math.atan2(v.e * w.n - v.n * w.e, v.e * w.e + v.n * w.n);
+        if (t1 * t2 <= 0 || Math.abs(t1) < 0.2 || Math.abs(t2) < 0.2 || j < 0 || !lineSegs[j]) return;
+        var k = Math.max(0, u.e * v.e + u.n * v.n) * len, c = m[z], C = { e: c.e + u.e * k, n: c.n + u.n * k }, q = lineSegs[j];
+        var meta = {}; for (var x in q[2]) meta[x] = q[2][x]; if (z) { meta.cb = false; meta.nb = null; } else { meta.ca = false; meta.pb = null; }
+        lineSegs[j] = z ? [q[0], C, meta] : [C, q[1], meta]; lineSegs[i] = null; cutAny = true;
+      });
+    });
+    lineSegs = lineSegs.filter(function (g) { return g; });
+    if (cutAny) lineGrid = new SegGrid(lineSegs, Math.max(5, headWidth));
+  }
+  function lineIn(p) { return cutAny ? inField(p) && lineGrid.minDistStrip(p, headWidth + 1) >= headWidth - 0.01 : workIn(p); }
   res.workIn = function (p) {
-    return workIn(p) && !(endsOnly && endSegs.some(function (g) {
+    return lineIn(p) && !(endsOnly && lineSegs.some(function (g) {
       return [0, 1].some(function (z) {
         if (z ? g[2].cb : g[2].ca) return false;   // the end goes on here
         var c = g[z], u = dirOf(g[1 - z], c), a = (p.e - c.e) * u.e + (p.n - c.n) * u.n;
