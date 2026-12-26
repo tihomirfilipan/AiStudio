@@ -593,13 +593,15 @@ namespace AgOpenGPS
         }
 
         /// <summary>
-        /// While the tractor turns: the straight line in the field that the pass numbers stand on, just inside the ends of the
-        /// passes where it turns and along the slant of those ends. False when it is not turning from one pass to the next.
+        /// While the tractor turns: the straight line in the field that the pass numbers stand on, right beside the headland line
+        /// where it turns and along its slant, and the angle (degrees, clockwise) at which the numbers lie along the passes.
+        /// False when it is not turning from one pass to the next.
         /// </summary>
-        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction)
+        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction, out double angle)
         {
             origin = new vec2();
             direction = new vec2();
+            angle = 0;
             var list = recPath.recList;
             int next = recPathLabels.FindIndex(l => l.EndIndex >= idx);
             if (!recPath.isFollowingRecPath || next < 1 || idx >= recPathLabels[next].StartIndex) return false;
@@ -612,7 +614,8 @@ namespace AgOpenGPS
             if (length < 0.1) return false;
             double ue = (end.easting - before.easting) / length, un = (end.northing - before.northing) / length, ve = -un, vn = ue;
 
-            // ends of the passes on this side: x across, y outwards
+            // where the passes meet the headland line (without one: their ends) on this side: x across, y outwards
+            List<vec3> headland = bnd.bndList.Count > 0 ? bnd.bndList[0].hdLine : null;
             var ends = new List<PointF>();
             double shortest = double.MaxValue;
             foreach (RunLabel l in recPathLabels)
@@ -624,7 +627,7 @@ namespace AgOpenGPS
                 CRecPathPt p = ya > yb ? a : b;
                 double x = (p.easting - end.easting) * ve + (p.northing - end.northing) * vn, y = Math.Max(ya, yb);
                 if (Math.Abs(x) > 60 || Math.Abs(y) > 60) continue;
-                ends.Add(new PointF((float)x, (float)y));
+                ends.Add(new PointF((float)x, (float)HeadlandCrossing(headland, end, ue, un, x, y)));
                 shortest = Math.Min(shortest, Math.Abs(ya - yb));
             }
             if (ends.Count < 2) return false;
@@ -641,22 +644,49 @@ namespace AgOpenGPS
             foreach (PointF p in ends) values.Add(p.Y - slope * p.X);
             values.Sort();
 
-            // about 100 pixels inside the ends
+            // the plates of the numbers right beside the line, on the side of the passes
             if (!ProjectToScreen(end.easting, end.northing, out double x0, out double y0)
                 || !ProjectToScreen(end.easting - ue, end.northing - un, out double x1, out double y1)) return false;
             double pixels = Math.Max(0.5, Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
-            double inside = Math.Min(Math.Max(3, Math.Min(30, 100 / pixels)), Math.Max(1, shortest * 0.4));
+            double inside = Math.Min(18 / pixels, Math.Max(1, shortest * 0.4));
             double along = values[values.Count / 2] - inside;
+
+            // the numbers turn with the field, but are never upside down
+            angle = Math.Atan2(x1 - x0, y0 - y1) * 180 / Math.PI;
+            if (angle > 90) angle -= 180;
+            else if (angle <= -90) angle += 180;
 
             origin = new vec2(end.easting + ue * along, end.northing + un * along);
             direction = new vec2(ve + ue * slope, vn + un * slope);
             return true;
         }
 
+        // How far outwards (y) a pass "x" beside the last one meets the headland line, nearest to its end at "y"; "y" itself when
+        // the line is not near
+        private static double HeadlandCrossing(List<vec3> line, CRecPathPt end, double ue, double un, double x, double y)
+        {
+            double best = y, distance = 25;
+            if (line == null) return best;
+            for (int i = 0; i < line.Count; i++)
+            {
+                vec3 a = line[i], b = line[(i + 1) % line.Count];
+                double xa = -(a.easting - end.easting) * un + (a.northing - end.northing) * ue - x;
+                double xb = -(b.easting - end.easting) * un + (b.northing - end.northing) * ue - x;
+                if ((xa > 0) == (xb > 0)) continue;
+                double ya = (a.easting - end.easting) * ue + (a.northing - end.northing) * un;
+                double yb = (b.easting - end.easting) * ue + (b.northing - end.northing) * un;
+                double at = ya + (yb - ya) * xa / (xa - xb);
+                if (Math.Abs(at - y) >= distance) continue;
+                distance = Math.Abs(at - y);
+                best = at;
+            }
+            return best;
+        }
+
         /// <summary>
         /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits on round plates, all in one straight line:
         /// a level row in front of the tractor (a column where the passes lie across the screen), and while the tractor turns
-        /// a line that stays in the field at the ends of the passes. Numbers that have no room in the line are left out.
+        /// a line that stays in the field beside the headland line, turning with it. Numbers that have no room in the line are left out.
         /// </summary>
         private void DrawRecPathPassNumbers()
         {
@@ -703,7 +733,7 @@ namespace AgOpenGPS
 
             // places of the numbers: X, Y = place on the screen, Key = index in "passes"
             var places = new List<KeyValuePair<int, PointF>>();
-            if (TurnNumberLine(idx, out vec2 origin, out vec2 direction))
+            if (TurnNumberLine(idx, out vec2 origin, out vec2 direction, out double angle))
             {
                 for (int q = 0; q < passes.Count; q++)
                 {
@@ -734,6 +764,7 @@ namespace AgOpenGPS
             if (places.Count < Math.Min(2, passes.Count))
             {
                 places.Clear();
+                angle = 0;
                 // the row that meets the most passes; in front of the tractor and far ahead when equal, never over the
                 // tractor, and the row of the last frame stays unless another one is clearly better
                 double bestValue = double.MinValue;
@@ -767,6 +798,11 @@ namespace AgOpenGPS
                 }
             }
             if (places.Count == 0) return;
+
+            // from here on in the turned frame of the numbers
+            double cos = Math.Cos(angle * Math.PI / 180), sin = Math.Sin(angle * Math.PI / 180);
+            places = places.ConvertAll(p => new KeyValuePair<int, PointF>(p.Key,
+                new PointF((float)(p.Value.X * cos + p.Value.Y * sin), (float)(p.Value.Y * cos - p.Value.X * sin))));
 
             // digits as large as the distance of the passes allows, but never tiny
             double full = PassNumberHeight / 16.0, unit = full;
@@ -802,6 +838,8 @@ namespace AgOpenGPS
             GL.Disable(EnableCap.Texture2D);
             GL.Enable(EnableCap.Blend);
             GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            GL.PushMatrix();
+            GL.Rotate(angle, 0, 0, 1.0);
             var taken = new List<RectangleF>(places.Count);
             foreach (KeyValuePair<int, PointF> place in places)
             {
@@ -812,6 +850,7 @@ namespace AgOpenGPS
                 taken.Add(box);
                 DrawPassNumber(recPathLabels[i].Text, box, unit, i == current ? 0 : current >= 0 && i > current ? 1 : 2);
             }
+            GL.PopMatrix();
             GL.LineWidth(1.0f);
         }
 
