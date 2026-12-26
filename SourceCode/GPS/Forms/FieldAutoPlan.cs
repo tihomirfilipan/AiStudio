@@ -593,23 +593,20 @@ namespace AgOpenGPS
         }
 
         /// <summary>
-        /// While the tractor turns: the straight line in the field that the pass numbers stand on, right beside the headland line
+        /// While the tractor is not driving along a pass (turn, way to the start, headland): the straight line in the field that the pass numbers stand on, right beside the headland line
         /// where it turns and along its slant, and the angle (degrees, clockwise) at which the numbers lie along the passes.
-        /// False when it is not turning from one pass to the next.
+        /// "inward" is one screen pixel into the field, in metres. False while it drives along a pass.
         /// </summary>
-        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction, out double angle)
+        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction, out vec2 inward, out double angle)
         {
             origin = new vec2();
+            inward = new vec2();
             direction = new vec2();
             angle = 0;
             var list = recPath.recList;
-            int next = recPathLabels.FindIndex(l => l.EndIndex >= idx);
-            if (!recPath.isFollowingRecPath || next < 1 || idx >= recPathLabels[next].StartIndex) return false;
-            RunLabel last = recPathLabels[next - 1];
-            if (last.IsHeadland || recPathLabels[next].IsHeadland || last.EndIndex >= list.Count) return false;
+            if (!FieldEndOfPasses(idx, out CRecPathPt end, out CRecPathPt before)) return false;
 
-            // u: out of the field along the last pass, v: across the passes
-            CRecPathPt end = list[last.EndIndex], before = list[Math.Max(last.StartIndex, last.EndIndex - 10)];
+            // u: out of the field along that pass, v: across the passes
             double length = glm.Distance(before.easting, before.northing, end.easting, end.northing);
             if (length < 0.1) return false;
             double ue = (end.easting - before.easting) / length, un = (end.northing - before.northing) / length, ve = -un, vn = ue;
@@ -645,8 +642,10 @@ namespace AgOpenGPS
             values.Sort();
 
             // the plates of the numbers right beside the line, on the side of the passes
-            if (!ProjectToScreen(end.easting, end.northing, out double x0, out double y0)
-                || !ProjectToScreen(end.easting - ue, end.northing - un, out double x1, out double y1)) return false;
+            if ((!ProjectToScreen(end.easting, end.northing, out double x0, out double y0)
+                    || !ProjectToScreen(end.easting - ue, end.northing - un, out double x1, out double y1))
+                && (!ProjectToScreen(pivotAxlePos.easting, pivotAxlePos.northing, out x0, out y0)
+                    || !ProjectToScreen(pivotAxlePos.easting - ue, pivotAxlePos.northing - un, out x1, out y1))) return false;
             double pixels = Math.Max(0.5, Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
             double inside = Math.Min(18 / pixels, Math.Max(1, shortest * 0.4));
             double along = values[values.Count / 2] - inside;
@@ -658,7 +657,63 @@ namespace AgOpenGPS
 
             origin = new vec2(end.easting + ue * along, end.northing + un * along);
             direction = new vec2(ve + ue * slope, vn + un * slope);
+            inward = new vec2(-ue / pixels, -un / pixels);
             return true;
+        }
+
+        // The end of a pass on the side of the field where the tractor is or is going to: "end" itself and "before", a point of the
+        // same pass farther inside. False while the tractor drives along a pass.
+        private bool FieldEndOfPasses(int idx, out CRecPathPt end, out CRecPathPt before)
+        {
+            end = before = null;
+            var list = recPath.recList;
+            bool following = recPath.isFollowingRecPath;
+            Predicate<RunLabel> isPass = l => !l.IsHeadland && l.StartIndex >= 0 && l.EndIndex < list.Count && l.EndIndex > l.StartIndex;
+            int next = recPathLabels.FindIndex(l => l.EndIndex >= idx);
+            RunLabel label = null;
+            bool atStart = true;
+
+            if (next >= 0 && isPass(recPathLabels[next]))
+            {
+                label = recPathLabels[next];
+                if (following && idx < label.StartIndex)
+                {
+                    // turn from one pass to the next: the end of the last one
+                    if (next > 0 && isPass(recPathLabels[next - 1])) { label = recPathLabels[next - 1]; atStart = false; }
+                }
+                else if (!recPath.isFollowingDubinsToPath && IsAlongPass(label, idx)) return false;
+                else if (following) atStart = idx - label.StartIndex < label.EndIndex - idx;
+            }
+            else
+            {
+                // on the headland: the nearest end of a pass
+                double nearest = double.MaxValue;
+                foreach (RunLabel l in recPathLabels)
+                {
+                    if (!isPass(l)) continue;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        CRecPathPt p = list[side == 0 ? l.StartIndex : l.EndIndex];
+                        double d = glm.Distance(p.easting, p.northing, pivotAxlePos.easting, pivotAxlePos.northing);
+                        if (d < nearest) { nearest = d; label = l; atStart = side == 0; }
+                    }
+                }
+                if (label == null) return false;
+            }
+
+            end = list[atStart ? label.StartIndex : label.EndIndex];
+            before = list[atStart ? Math.Min(label.EndIndex, label.StartIndex + 10) : Math.Max(label.StartIndex, label.EndIndex - 10)];
+            return true;
+        }
+
+        // Does the tractor point along the pass (within 15 degrees, either way) at the place "idx"?
+        private bool IsAlongPass(RunLabel label, int idx)
+        {
+            int a = Math.Max(label.StartIndex, Math.Min(label.EndIndex - 1, idx)), b = Math.Min(label.EndIndex, a + 5);
+            CRecPathPt p = recPath.recList[a], q = recPath.recList[b];
+            double length = glm.Distance(p.easting, p.northing, q.easting, q.northing);
+            if (length < 0.01) return true;
+            return Math.Abs((q.easting - p.easting) * Math.Sin(fixHeading) + (q.northing - p.northing) * Math.Cos(fixHeading)) > 0.966 * length;
         }
 
         // 25 m straight on from b, coming from a
@@ -692,7 +747,7 @@ namespace AgOpenGPS
 
         /// <summary>
         /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits on round plates, all in one straight line:
-        /// a level row in front of the tractor (a column where the passes lie across the screen), and while the tractor turns
+        /// a level row in front of the tractor (a column where the passes lie across the screen), and while the tractor is not along a pass
         /// a line that stays in the field beside the headland line, turning with it. Numbers that have no room in the line are left out.
         /// </summary>
         private void DrawRecPathPassNumbers()
@@ -740,8 +795,19 @@ namespace AgOpenGPS
 
             // places of the numbers: X, Y = place on the screen, Key = index in "passes"
             var places = new List<KeyValuePair<int, PointF>>();
-            if (TurnNumberLine(idx, out vec2 origin, out vec2 direction, out double angle))
+            // never over the tractor
+            Predicate<KeyValuePair<int, PointF>> onTractor = p => Math.Abs(p.Value.X - tractorX) < 35 && p.Value.Y > tractorY - 85 && p.Value.Y < tractorY + 50;
+            bool turning = TurnNumberLine(idx, out vec2 origin, out vec2 direction, out vec2 inward, out double angle);
+            // the line beside the headland; when that is not on the screen, one across the passes beside the tractor
+            for (int attempt = 0; turning && attempt < 3; attempt++)
             {
+                places.Clear();
+                if (attempt > 0)
+                {
+                    double shift = attempt == 1 ? 110 : -110;
+                    origin = new vec2(pivotAxlePos.easting + inward.easting * shift, pivotAxlePos.northing + inward.northing * shift);
+                    direction = new vec2(-inward.northing, inward.easting);
+                }
                 for (int q = 0; q < passes.Count; q++)
                 {
                     RunLabel label = recPathLabels[passes[q]];
@@ -765,11 +831,12 @@ namespace AgOpenGPS
                         break;
                     }
                 }
+                if (places.FindAll(p => !onTractor(p)).Count >= Math.Min(2, passes.Count)) break;
             }
 
-            // never over the tractor; when it reaches the line on its new pass, the level row in front of it takes over
-            Predicate<KeyValuePair<int, PointF>> onTractor = p => Math.Abs(p.Value.X - tractorX) < 35 && p.Value.Y > tractorY - 85 && p.Value.Y < tractorY + 50;
-            if (places.Exists(p => passes[p.Key] == current && (onTractor(p) || Math.Abs(p.Value.X - tractorX) < 25 && p.Value.Y > tractorY))) places.Clear();
+            // when the tractor reaches the line on its new pass, the level row in front of it takes over
+            if (current >= 0 && recPath.isFollowingRecPath && IsAlongPass(recPathLabels[current], idx)
+                && places.Exists(p => passes[p.Key] == current && (onTractor(p) || Math.Abs(p.Value.X - tractorX) < 25 && p.Value.Y > tractorY))) places.Clear();
             places.RemoveAll(onTractor);
 
             // the level row, also when the line of the turn is not on the screen
