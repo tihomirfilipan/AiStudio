@@ -116,7 +116,7 @@ static class UiCheck
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 2", isVisible = true, heading = h, ptA = new vec2(e + 9, n), ptB = new vec2(e + 9 + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
                 AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = "btnAutoPlan"; f.trk.idx = -1; f.trk.isAutoTrack = false; f.PanelUpdateRightAndBottom(); return null; });
             Wait(2500); want("path on at the start", false, true);
-            Ui(() => { f.trk.idx = -1; f.recPath.currentPositonIndex = 600; f.camera.camSetDistance = -500; return null; }); Wait(500);
+            Ui(() => { f.trk.idx = -1; f.recPath.currentPositonIndex = 600; f.camera.DistanceToLookAt = 250; return null; }); Wait(500);
             foreach (string w in new[] { "w1", "w2", "w3" })
             {
                 press("btnResumePath"); See(w); object[] a = { null, 0.0, "" };
