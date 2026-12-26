@@ -324,8 +324,6 @@ namespace AgOpenGPS.Properties
             dest.setDisplay_camSmooth = source.setDisplay_camSmooth;
             dest.setDisplay_camZoom = source.setDisplay_camZoom;
             dest.setDisplay_camPitch = source.setDisplay_camPitch;
-            dest.setDisplay_camPanX = source.setDisplay_camPanX;
-            dest.setDisplay_camPanY = source.setDisplay_camPanY;
             dest.setDisplay_vehicleOpacity = source.setDisplay_vehicleOpacity;
             dest.setDisplay_colorDayFrame = source.setDisplay_colorDayFrame;
             dest.setDisplay_colorNightFrame = source.setDisplay_colorNightFrame;
