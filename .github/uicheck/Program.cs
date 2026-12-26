@@ -234,7 +234,7 @@ static class UiCheck
                 break;
             case 2: f.camera.PitchInDegrees = 0; new System.Threading.Thread(Hints).Start(); break;
             case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: break;
-            default: if (step > 19) Environment.Exit(0); break;
+            default: if (step > 60) Environment.Exit(0); break;
         }
     }
 }
