@@ -102,7 +102,7 @@ static class UiCheck
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true;
                 double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing, h = f.pivotAxlePos.heading;
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 1", isVisible = true, heading = h, ptA = new vec2(e, n), ptB = new vec2(e + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
-                f.trk.idx = -1; f.trk.isAutoTrack = true; return null; });
+                AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = "btnAutoPlan"; f.trk.idx = -1; f.trk.isAutoTrack = true; f.PanelUpdateRightAndBottom(); return null; });
             Wait(5000); state("path, AutoTrack"); See("w1");
             press("btnTrack"); Wait(1000); state("line"); See("w2");
             press("btnAutoPlan"); Wait(5000); state("path again"); See("w3");
