@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
 using AgLibrary.Controls;
+using AgOpenGPS.Controls;
 
 namespace AgOpenGPS
 {
@@ -89,13 +90,14 @@ namespace AgOpenGPS
             cboxpRowWidth.BackColor = MapTile;
             cboxpRowWidth.ForeColor = ModernTheme.Text;
 
-            foreach (Control card in new Control[] { panelLeft, panelSim, panelDrag, panelNavigation })
+            foreach (Control card in new Control[] { panelLeft, panelSim, panelNavigation })
             {
                 Control p = card;
                 p.BackColor = MapTile;
                 p.SizeChanged += (s, e) => RoundCorners(p, 12);
                 RoundCorners(p, 12);
             }
+            BuildPathPanel();
             panelSim.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
             // these are larger than their pictures now
             foreach (Control c in panelSim.Controls)
@@ -119,6 +121,8 @@ namespace AgOpenGPS
             tileStates[cboxIsSectionControlled] = () => cboxIsSectionControlled.Checked;
             tileStates[cboxAutoSnapToPivot] = () => cboxAutoSnapToPivot.Checked;
             tileStates[btnHydLift] = () => vehicle.isHydLiftOn;
+            tileStates[btnPathGoStop] = () => recPath.isDrivingRecordedPath;
+            tileStates[btnPathRecordStop] = () => recPath.isRecordOn;
             tileStates[btnTramDisplayMode] = () => tram.displayMode != 0;
 
             // opens and closes the left menu while a field is open
@@ -178,6 +182,93 @@ namespace AgOpenGPS
             lblCurrentField.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             lblCurrentField.TextAlign = ContentAlignment.MiddleLeft;
             lblCurrentField.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+
+            foreach (Control c in new Control[] { topInfoBar, lblCurrentField, panelControlBox }) DragsWindow(c);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>Dragging this part of the top bar moves the window; a tap keeps its own meaning.</summary>
+        private void DragsWindow(Control c)
+        {
+            Point down = Point.Empty;
+            bool pressed = false;
+            c.MouseDown += (s, e) => { pressed = e.Button == MouseButtons.Left; down = Cursor.Position; };
+            c.MouseUp += (s, e) => pressed = false;
+            c.MouseMove += (s, e) =>
+            {
+                if (!pressed || isKioskMode) return;
+                Point now = Cursor.Position;
+                bool full = WindowState == FormWindowState.Maximized;
+                // a full screen window needs a longer pull, so it is not shrunk by accident
+                if (Math.Max(Math.Abs(now.X - down.X), Math.Abs(now.Y - down.Y)) < (full ? 40 : 10)) return;
+                pressed = false;
+                if (full)
+                {
+                    double part = (double)(now.X - Left) / Math.Max(1, Width);
+                    WindowState = FormWindowState.Normal;
+                    Location = new Point(now.X - (int)(part * Width), now.Y - TopBarHeight / 2);
+                    PanelsAndOGLSize();
+                }
+                ReleaseCapture();
+                SendMessage(Handle, 0x00A1 /*WM_NCLBUTTONDOWN*/, (IntPtr)2 /*HTCAPTION*/, IntPtr.Zero);
+            };
+        }
+
+        /// <summary>The recorded path buttons as tiles in one column at the left edge.</summary>
+        private void BuildPathPanel()
+        {
+            panelDrag.Draggable(false);
+            panelDrag.BackColor = TopBarBack;
+            panelDrag.RowStyles[panelDrag.RowStyles.Count - 1].Height = 0;
+            foreach (Control c in panelDrag.Controls)
+            {
+                MakeTile(c);
+                c.Dock = DockStyle.Fill;
+            }
+            btnPathRecordStop.Image = PathRecordImage;
+            panelDrag.SizeChanged += (s, e) => RoundCorners(panelDrag, 14);
+            panelDrag.VisibleChanged += (s, e) => PlacePathPanel();
+            PlacePathPanel();
+        }
+
+        private void PlacePathPanel()
+        {
+            // beside the left menu when that is open, between the two touch icons of the map
+            int x = 2, top = TopBarHeight + 72, bottom = Height - 6;
+            if (isLeftMenuOpen)
+            {
+                x = 84;
+                top = TopBarHeight + 116;
+                bottom = TopBarHeight + HudHeight - 78;
+            }
+            int h = Math.Max(44, Math.Min(78, (bottom - top) / 5));
+            panelDrag.Bounds = new Rectangle(x, top, 78, h * 5);
+            if (panelDrag.Visible) panelDrag.BringToFront();
+        }
+
+        private Image pathRecordImage;
+
+        /// <summary>The record picture; its black letters are light on the dark tile.</summary>
+        private Image PathRecordImage
+        {
+            get
+            {
+                if (!IsMapLayout) return Properties.Resources.BoundaryRecord;
+                if (pathRecordImage != null) return pathRecordImage;
+                var bmp = new Bitmap(Properties.Resources.BoundaryRecord);
+                for (int y = bmp.Height / 2; y < bmp.Height; y++)
+                    for (int x = 0; x < bmp.Width; x++)
+                    {
+                        Color p = bmp.GetPixel(x, y);
+                        if (p.A > 0 && Math.Max(p.R, Math.Max(p.G, p.B)) - Math.Min(p.R, Math.Min(p.G, p.B)) < 40)
+                            bmp.SetPixel(x, y, Color.FromArgb(p.A, 236, 240, 246));
+                    }
+                return pathRecordImage = bmp;
+            }
         }
 
         /// <summary>Colours that the day / night switch and the theme set again on their own.</summary>
@@ -254,6 +345,8 @@ namespace AgOpenGPS
 
             lblCurrentField.Bounds = new Rectangle(topInfoBar.Right + 6, 0, Math.Max(40, panelControlBox.Left - topInfoBar.Right - 12), TopBarHeight);
             if (lblFertStatus != null) lblFertStatus.Location = new Point(HudSide, TopBarHeight + 6);
+
+            PlacePathPanel();
 
             // the simulator bar with its speed buttons in the middle of the free width
             int timeWidth = 0;

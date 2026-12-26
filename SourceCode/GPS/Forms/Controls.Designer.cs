@@ -1053,7 +1053,7 @@ namespace AgOpenGPS
             if (recPath.isRecordOn)
             {
                 recPath.isRecordOn = false;
-                btnPathRecordStop.Image = Properties.Resources.BoundaryRecord;
+                btnPathRecordStop.Image = PathRecordImage;
                 btnPathGoStop.Enabled = true;
                 btnPickPath.Enabled = true;
                 btnResumePath.Enabled = true;
@@ -2299,20 +2299,20 @@ namespace AgOpenGPS
 
         private void btnN2D_Click(object sender, EventArgs e)
         {
-            camera.FollowDirectionHint = false;
+            SetViewFollowsDirection(false);
             camera.PitchInDegrees = 0;
             navPanelCounter = 0;
         }
         private void btn2D_Click(object sender, EventArgs e)
         {
-            camera.FollowDirectionHint = true;
+            SetViewFollowsDirection(true);
             camera.PitchInDegrees = 0;
             navPanelCounter = 0;
         }
 
         private void btn3D_Click(object sender, EventArgs e)
         {
-            camera.FollowDirectionHint = true;
+            SetViewFollowsDirection(true);
             camera.PitchInDegrees = -65;
             navPanelCounter = 0;
         }

@@ -43,6 +43,8 @@ namespace AgOpenGPS
         public bool isFreeView;
         private double freeE, freeN, freeHeadingDeg;
         private bool freeViewSavedFollow;
+        private bool freeViewDefault = true;   // moving the map is on whenever no field is open
+        private bool freeViewFollows;          // the view stays with the vehicle until the map is moved
 
         // ---- picking ----
         private readonly double[] fbModel = new double[16];
@@ -65,10 +67,28 @@ namespace AgOpenGPS
         /// <summary>Camera look-at used by the main OpenGL view.</summary>
         private void SetMainCameraLookAt()
         {
+            if (isFreeView && !isJobStarted && freeViewFollows)
+            {
+                freeE = pivotAxlePos.easting;
+                freeN = pivotAxlePos.northing;
+                freeHeadingDeg = freeViewSavedFollow ? camHeading : 0;
+            }
             if (isFreeView && !isJobStarted)
                 camera.SetLookAt(freeE, freeN, freeHeadingDeg);
             else
                 camera.SetLookAt(pivotAxlePos.easting, pivotAxlePos.northing, camHeading);
+        }
+
+        /// <summary>View buttons: driving direction up, or north up.</summary>
+        private void SetViewFollowsDirection(bool follow)
+        {
+            if (!isFreeView)
+            {
+                camera.FollowDirectionHint = follow;
+                return;
+            }
+            freeViewSavedFollow = follow;
+            freeHeadingDeg = follow ? camHeading : 0;
         }
 
         /// <summary>Heading to use for 3D text, so it reads upright on screen.</summary>
@@ -134,11 +154,16 @@ namespace AgOpenGPS
             north.Click += (s, e) =>
             {
                 if (!isFreeView) SetFreeView(true);
+                freeViewFollows = false;
                 freeHeadingDeg = 0;
                 oglMain.Invalidate();
             };
             Button home = MakeFbButton("⌖ " + T("Vehicle", "Vozilo"), 130, "Segoe UI");
-            home.Click += (s, e) => SetFreeView(false);
+            home.Click += (s, e) =>
+            {
+                freeViewFollows = true;
+                oglMain.Invalidate();
+            };
 
             panelFieldBrowser.Controls.AddRange(new Control[] { btnFreeView, left, right, north, home });
             Controls.Add(panelFieldBrowser);
@@ -166,6 +191,7 @@ namespace AgOpenGPS
         private void RotateFreeView(double deg)
         {
             if (!isFreeView) SetFreeView(true);
+            freeViewFollows = false;
             freeHeadingDeg = (freeHeadingDeg + deg) % 360.0;
             if (freeHeadingDeg < 0) freeHeadingDeg += 360.0;
             oglMain.Invalidate();
@@ -176,6 +202,7 @@ namespace AgOpenGPS
             if (on == isFreeView) return;
             if (on)
             {
+                freeViewFollows = true;
                 freeE = pivotAxlePos.easting;
                 freeN = pivotAxlePos.northing;
                 freeHeadingDeg = camera.FollowDirectionHint ? camHeading : 0;
@@ -239,6 +266,7 @@ namespace AgOpenGPS
                 if (pickStartField != null) EndPickStart();
                 UpdateFieldBrowserPanel(false);
                 fieldBrowserWasJobStarted = isJobStarted;
+                freeViewDefault = true;
                 return;
             }
 
@@ -247,6 +275,12 @@ namespace AgOpenGPS
             {
                 fieldBrowserWasJobStarted = false;
                 savedFields = null;
+            }
+
+            if (freeViewDefault)
+            {
+                freeViewDefault = false;
+                SetFreeView(true);
             }
 
             UpdateFieldBrowserPanel(true);
@@ -602,6 +636,7 @@ namespace AgOpenGPS
             int dx = e.X - fbDownPoint.X, dy = e.Y - fbDownPoint.Y;
             if (!fbDragging && dx * dx + dy * dy < 100) return;
             fbDragging = true;
+            freeViewFollows = false;
 
             // both points with the matrices of the mouse down, so the grabbed spot follows the finger
             if (ScreenToGround(fbDownInverse, fbDownPoint, out double e0, out double n0)
@@ -749,6 +784,7 @@ namespace AgOpenGPS
                 try
                 {
                     await FileOpenField(f.FieldFile);
+                    if (!isJobStarted) freeViewDefault = true;
                     if (!isJobStarted || !withStart) return;
 
                     hasPlanStart = true;
