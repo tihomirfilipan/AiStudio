@@ -729,7 +729,8 @@ namespace AgOpenGPS
             if (!isKioskMode)
             {
                 //main window first
-                if (IsMapLayout)
+                // (the theme itself is switched on after the settings are loaded)
+                if (Settings.Default.setDisplay_modernTheme)
                 {
                     StartInTabletSize();
                 }

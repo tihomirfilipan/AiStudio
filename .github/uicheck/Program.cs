@@ -96,7 +96,7 @@ static class UiCheck
     {
         switch (step)
         {
-            case 0: Log("shot start " + f.Bounds + " " + f.WindowState); f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
+            case 0: Shot("0_start"); Log("shot start " + f.Bounds + " " + f.WindowState); f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
             case 1: Shot("1_nofield"); Drag("title", new Point(500, 25), new Point(700, 125)); break;
             case 2: Drag("speed", new Point(f.Left + 130, f.Top + 25), new Point(130, 25)); break;
             case 3: f.WindowState = FormWindowState.Maximized; Drag("maximized", new Point(960, 25), new Point(960, 225)); break;
