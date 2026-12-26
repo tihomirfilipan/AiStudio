@@ -35,7 +35,7 @@ namespace AgOpenGPS
 
             // room for the header
             foreach (Control c in Controls) c.Top += headerHeight;
-            ClientSize = new Size(ClientSize.Width, ClientSize.Height + headerHeight);
+            AgOpenGPS.Helpers.FormFit.SetClient(this, new Size(ClientSize.Width, ClientSize.Height + headerHeight));
 
             var header = new Panel { Location = new Point(0, 0), Size = new Size(ClientSize.Width, headerHeight), BackColor = Color.FromArgb(20, 24, 29), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             var title = new Label

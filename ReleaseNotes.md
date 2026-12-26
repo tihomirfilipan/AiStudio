@@ -1,3 +1,4 @@
+• AutoRouter: broj prolaza uvratine bira se tipkama 1, 2, 3, 4 i auto, a brojevi imaju velike tipke − i +. Računanje više ne blokira prozor i novi izbor odmah prekida staro računanje.
 • Mali ekran (tablet): glavni prozor stane iznad trake Windowsa pa se vide i donje tipke, a dugački izbornici imaju manja slova da stanu cijeli. Tipke putanje više nisu nabijene ni odrezane kad je lijevi izbornik otvoren.
 • Svi prozori s tipkama imaju X gore desno. X radi isto što i tipka za izlaz u tom prozoru.
 • Mali ekran (tablet): prozor koji je veći od ekrana, npr. Konfiguracija, sam se smanji zajedno s tipkama, pa se vide i Spremi i Izlaz.

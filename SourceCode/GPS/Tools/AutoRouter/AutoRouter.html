@@ -23,6 +23,9 @@ button.on{background:var(--acc);color:#000}
 .stepbox label{border-left:4px solid transparent;padding-left:6px}
 .stepbox input[type=number]{width:72px;flex:none;text-align:right}
 .stepbox label.dim{opacity:.45}
+.stepbox input[type=number]{width:52px;height:30px;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.stepbox input[type=number]::-webkit-inner-spin-button{display:none}
+.num{display:flex;gap:4px;flex:none}.num button{width:40px;height:38px;padding:0;font-size:20px;font-weight:bold}
 .row{display:flex;gap:6px;align-items:center;margin-top:6px}
 .row button{flex:none}
 .nm{color:var(--mut);font-size:12px;min-width:0;overflow-wrap:anywhere}
@@ -32,7 +35,7 @@ details{margin-top:6px}summary{cursor:pointer;color:var(--mut);font-size:13px}
 .links{display:flex;justify-content:space-between;align-items:center;margin:4px 0;gap:4px;border-left:4px solid var(--acc);padding:3px 0 3px 6px}
 .links .ch{white-space:nowrap;word-spacing:-1px}
 .links [hidden]{display:none}
-.links button{background:none;border:0;border-radius:3px;padding:3px;font:inherit;color:#4fb3dc;text-decoration:underline}
+.links button{background:none;border:0;border-radius:4px;padding:8px 7px;min-width:30px;min-height:36px;font:inherit;color:#4fb3dc;text-decoration:underline}
 .links button.off{color:#ef6a5a}
 .links button[aria-pressed=true]{background:var(--acc);color:#000;font-weight:bold;text-decoration:none}
 .links button.off[aria-pressed=true]{background:#ef6a5a}
@@ -48,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v191</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v192</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -82,7 +85,7 @@ legend{color:var(--mut)}
    <label title="u sredini šava, gdje je razmak veći od radne širine, prolazi se približe za najviše toliko (% po prolazu)">Širenje u sredini, najviše (%)<input id="edgeGap" type="number" value="1" step="0.1" min="0" max="3"></label>
   </fieldset>
   <fieldset class="stepbox" data-for="2"><legend>Korak 2 – uvratina</legend>
-   <label>Broj prolaza (0 = auto)<input id="laps" type="number" value="0" step="1" min="0"></label>
+   <label title="koliko prolaza ima uvratina">Broj prolaza<select id="laps"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="0" title="automatski" selected>auto</option></select></label>
    <label>Uvratina i uz duže strane<input id="longSides" type="checkbox"></label>
    <label>Prikaži vodilje uvratine<input id="showHead" type="checkbox" checked></label>
   </fieldset>
@@ -3979,9 +3982,9 @@ if (typeof document !== "undefined") (function () {
   var runMs = 0, reTimer = null;
   function stale(on) { $("btnPlan").textContent = on ? "Izračunaj plan (opcije su promijenjene)" : "Izračunaj plan"; $("btnPlan").style.background = on ? "#ffb300" : ""; $("btnPlan").style.color = on ? "#000" : ""; }
   function optionChanged() {
-    if (!res) return;
+    if (!res && !$("btnHost").disabled) return;   // neither a plan nor a calculation that has to start again
     stale(true); clearTimeout(reTimer);
-    if (runMs < 15000) reTimer = setTimeout(run, 700);   // a moment for further changes
+    reTimer = setTimeout(run, 700);   // a moment for further changes
   }
   // plans worked out in advance by AgOpenGPS in the background (see the end of the page): kept in the browser storage under
   // the version of the page, the boundary and every option, so a stored plan is always the one that would come out now
@@ -3995,11 +3998,28 @@ if (typeof document !== "undefined") (function () {
     if (!(window.chrome && window.chrome.webview)) return Promise.resolve(null);
     return idb("readonly", function (st) { return st.get(key); }).catch(function () { return null; });
   }
+  // the planner as a worker: the page stays usable while it works, and a newer choice stops the older calculation
+  var workerUrl = function () {
+    return URL.createObjectURL(new Blob([$("planner").textContent, "\nonmessage = function (e) { var r; try { r = e.data.from ? planFrom(e.data.b, e.data.o, e.data.from, e.data.done) : storedPlan(e.data.b, e.data.o); } catch (x) { r = { error: String(x) }; } postMessage(r); };"], { type: "text/javascript" }));
+  };
+  var work = null, ticker = null;
+  function stopWork() { if (work) { work.terminate(); work = null; } clearInterval(ticker); $("btnHost").disabled = false; }
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
     $("info").textContent = "Računam…"; clearTimeout(reTimer); stale(false);
     var no = ++runNo, bd = boundary, o = options();
-    storedGet(planKey(bd, o)).then(function (x) { if (no === runNo && bd === boundary) setTimeout(function () { if (no === runNo && bd === boundary) show(x, o); }, 20); });
+    stopWork(); $("btnHost").disabled = true;
+    storedGet(planKey(bd, o)).then(function (x) {
+      if (no !== runNo) return;
+      if (bd !== boundary) return stopWork();
+      if (x) { stopWork(); return show(x, o); }
+      var t0 = performance.now(), here = function () { stopWork(); setTimeout(function () { if (no === runNo && bd === boundary) show(null, o); }, 20); };
+      try { work = new Worker(workerUrl()); } catch (e) { return here(); }
+      ticker = setInterval(function () { $("info").textContent = "Računam… " + Math.round((performance.now() - t0) / 1000) + " s"; }, 1000);
+      work.onerror = function (e) { e.preventDefault(); if (no === runNo) here(); };
+      work.onmessage = function (e) { if (no !== runNo) return; stopWork(); if (bd === boundary) show({ res: e.data, ms: performance.now() - t0, now: true }, o); };
+      work.postMessage({ b: bd, o: o });
+    });
   }
   function show(stored, o) {
       var t0 = performance.now();
@@ -4014,7 +4034,7 @@ if (typeof document !== "undefined") (function () {
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
-        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((runMs = stored ? stored.ms : performance.now() - t0) / 1000).toFixed(1) + " s" + (stored ? " (unaprijed, u pozadini)" : "") +
+        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((runMs = stored ? stored.ms : performance.now() - t0) / 1000).toFixed(1) + " s" + (stored && !stored.now ? " (unaprijed, u pozadini)" : "") +
         "\nKlikni na kartu u koraku 1–2 za položaj vozila (početak).";
       draw();
   }
@@ -4087,7 +4107,7 @@ if (typeof document !== "undefined") (function () {
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
   // every choice of the steps (list or check box) is shown as a row of links; the hidden control keeps the value
   var linkRows = [];
-  function linksShow() { linkRows.forEach(function (r) { var v = r.el.type === "checkbox" ? (r.el.checked ? "1" : "0") : r.el.value; r.bs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === v); }); }); $("edgeSq").parentNode.classList.toggle("dim", $("edgeMode").value === "ne"); $("edgeGap").parentNode.classList.toggle("dim", $("edgeMode").value !== "auto"); }
+  function linksShow() { linkRows.forEach(function (r) { var v = r.el.type === "checkbox" ? (r.el.checked ? "1" : "0") : r.el.value; r.bs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === v); }); }); $("edgeSq").closest("label").classList.toggle("dim", $("edgeMode").value === "ne"); $("edgeGap").closest("label").classList.toggle("dim", $("edgeMode").value !== "auto"); }
   document.querySelectorAll(".stepbox select, .stepbox input[type=checkbox]").forEach(function (el) {
     var lab = el.parentNode, box = el.type === "checkbox", name = lab.firstChild.textContent, row = document.createElement("div"), right = document.createElement("span"), left = document.createElement("span"), bs = [];
     var ch = box ? [["1", "uklj", "uključeno"], ["0", "iskl", "isključeno"]] : Array.prototype.map.call(el.options, function (x) { return [x.value, x.text, x.title]; });
@@ -4103,6 +4123,15 @@ if (typeof document !== "undefined") (function () {
     el.hidden = true; row.appendChild(left); row.appendChild(right); lab.parentNode.replaceChild(row, lab); row.appendChild(el); linkRows.push({ el: el, bs: bs });
   });
   linksShow();
+  // the numbers of the steps get - and + buttons for a finger
+  document.querySelectorAll(".stepbox input[type=number]").forEach(function (el) {
+    var box = document.createElement("span"), add = function (text, name, up) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.setAttribute("aria-label", name);
+      b.onclick = function (e) { e.preventDefault(); var was = el.value; if (up) el.stepUp(); else el.stepDown(); if (el.value !== was) { el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); } };
+      box.appendChild(b);
+    };
+    box.className = "num"; el.parentNode.replaceChild(box, el); add("\u2212", "manje", false); box.appendChild(el); add("+", "više", true);
+  });
   $("showHead").addEventListener("change", draw);
   ["W", "wedge", "split", "seamShift", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind", "roto", "rotoDeg"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
@@ -4295,9 +4324,6 @@ if (typeof document !== "undefined") (function () {
       var last = {}, set = {}; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
       for (var k in m.values) if (last[k] !== m.values[k]) set[k] = m.values[k];
       cfgSet(set);
-    };
-    var workerUrl = function () {
-      return URL.createObjectURL(new Blob([$("planner").textContent, "\nonmessage = function (e) { var r; try { r = e.data.from ? planFrom(e.data.b, e.data.o, e.data.from, e.data.done) : storedPlan(e.data.b, e.data.o); } catch (x) { r = { error: String(x) }; } postMessage(r); };"], { type: "text/javascript" }));
     };
     // the plan of the field, with one of its passes (and what comes after it) driven the other way round, as a recorded path
     var planTurned = function (m) {
