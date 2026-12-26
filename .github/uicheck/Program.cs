@@ -99,20 +99,20 @@ static class UiCheck
             string far = Path.Combine(root, "Daleko", "Field.txt"); var l = File.ReadAllLines(far).ToList(); int k = l.FindIndex(x => x.StartsWith("StartFix")); l[k + 1] = "10.5,20.5"; File.WriteAllLines(far, l);
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             string b2 = Path.Combine(root, "Test2", "Boundary.txt"); File.WriteAllLines(b2, File.ReadAllLines(b2).Select(x => { var p = x.Split(','); if (p.Length < 3) return x; p[0] = (double.Parse(p[0], inv) * 1.2 + 300).ToString("F3", inv); return string.Join(",", p); }));
-            Log("shot sim before " + Sim());
+            Ui(() => { Call("RestartBackgroundPlans"); return null; }); Log("shot sim before " + Sim());
             for (int i = 0; i < 75; i++) { Wait(1000); Ui(() => Bg("")); if (i % 10 == 9) Log("shot state " + Ui(() => Bs())); if (((HashSet<string>)Get("backgroundPlanned")).Count > 1) break; }
             Wait(1500); Log("shot planned " + Ui(() => Bg("")) + " " + Bs());
-            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(15000); See("r_window");
+            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(8000); See("r_window"); Wait(15000); See("r_window2"); Log("shot " + Bs());
             Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1000);
             // closed at once: no error message
             f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(700); Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1500); Log("shot quick close, modal " + Ui(() => Application.OpenForms.Cast<Form>().Count(x => x.Modal)));
             // steering stops the background work, afterwards it goes on
             Work(); Ui(() => { Set("isBtnAutoSteerOn", true); return null; }); Wait(2500); Log("shot steering, idle seconds " + Get("backgroundIdleSeconds") + " worker " + (Get("backgroundWorker") != null)); Ui(() => { Set("isBtnAutoSteerOn", false); return null; });
-            Wait(17000); Log("shot again " + Ui(() => Bg("")));
+            Wait(30000); Log("shot again " + Ui(() => Bg("")));
             Ui(() => { Click("btnSectionMasterManual"); return null; }); See("s_on");
             var item = (ToolStripMenuItem)Get("simulatorOnToolStripMenuItem");
             Ui(() => { item.PerformClick(); return null; }); Wait(1500); See("s_off"); Log("shot sim off " + Sim());
-            Ui(() => { item.PerformClick(); return null; }); Wait(300); Log("shot sim on refused " + Sim());
+            Ui(() => { item.PerformClick(); return null; }); Wait(300); Log("shot sim on refused " + Sim()); Wait(3500);
             f.BeginInvoke(new Action(() => Click("btnFieldClose"))); Wait(5000); Log("shot closed " + Sim());
             // the same parcel once more, moved by 2 m, and in a folder with many parcels
             Directory.CreateDirectory(Path.Combine(root, "Kopija")); Directory.CreateDirectory(Path.Combine(root, "Zbirka"));
