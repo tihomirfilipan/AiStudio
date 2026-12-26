@@ -49,7 +49,10 @@ public sealed class WebBackend
         // Listening to the store before the first file is read into it: a value appsettings.json
         // holds that the store refuses is logged and told too (#1098).
         sp.GetRequiredService<Services.SettingRefusalReporter>();
-        sp.GetRequiredService<ISettingsService>().Load();
+        var settingsService = sp.GetRequiredService<ISettingsService>();
+        settingsService.Load();
+        // The Android app speaks Croatian until another language is picked.
+        if (OperatingSystem.IsAndroid() && !settingsService.Settings.LanguageChosen) settingsService.Settings.Language = "hr";
         var configService = sp.GetRequiredService<IConfigurationService>();
         configService.LoadAppSettings();
         sp.GetRequiredService<IPersistentStateService>().Load();

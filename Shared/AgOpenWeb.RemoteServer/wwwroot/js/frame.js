@@ -24,7 +24,7 @@ function renderSkia(canvas, rp) {
     if (scene.headland && tick && tick.tools && tick.tools.headlandOn)
       strokeFixedPtsSk(canvas, scene.headland, true, SKP.headland);
     drawExtraGuidelinesSk(canvas); // faint adjacent passes (under the bold lines)
-    for (const l of scene.recordedPaths || []) strokeFixedPtsSk(canvas, l, false, SKP.recPath);   // #110
+    PlanMap.draw(canvas); // recorded paths; the last one is the plan in use
     for (const l of scene.contourStrips || []) strokeFixedPtsSk(canvas, l, false, SKP.contourStrip);
     drawContourRefSk(canvas);
     // The next pass after the turn. An AB line's is its A and B moved over, so it is drawn across the
@@ -118,6 +118,7 @@ function skFrame(ts) {
   const _o0 = performance.now();
   try {
     CardPane.render();
+    PlanMap.render(rp);
     updateLightbarText();
     updateTramLights();
     updatePassHud();

@@ -73,25 +73,33 @@ const AutoRouter = (() => {
   });
 
   function send(m) {
-    const text = JSON.stringify({ recPath: m.recPath, tracks: m.tracks, headland: m.headland });
+    sendParts({ recPath: m.recPath, tracks: m.tracks, headland: m.headland }, 'autorouter.apply|' + field);
+  }
+  function sendParts(what, then) {
+    const text = JSON.stringify(what);
     transport.send('autorouter.begin');
     for (let i = 0; i < text.length; i += PART) transport.send('autorouter.part|' + text.slice(i, i + PART));
-    transport.send('autorouter.apply|' + field);
+    transport.send(then);
   }
 
   // ---- plan bar ----
-  const startText = (mode) => mode === 'Last' ? tr('Where I stopped') : mode === 'Closest' ? tr('Nearest place') : tr('From the start');
+  const START_ICON = { Last: 'pathResumeLast', Closest: 'pathResumeClose' };
+  const icon = (id, name) => { const i = document.getElementById(id).firstElementChild, p = '/icons/' + name + '.png'; if (!i.src.endsWith(p)) i.src = p; };
   function render() {
     const r = recPath, routes = scene && scene.hasField && scene.recordedPaths;
-    const has = !!(r && routes && routes.length && !r.isRecording && r.recordedPathInfo !== 'No path loaded');
-    bar.classList.toggle('open', has || !!(r && r.isPlaying));
+    const has = !!(r && ((routes && routes.length && !r.isRecording && r.recordedPathInfo !== 'No path loaded') || r.isPlaying));
+    document.body.classList.toggle('has-plan', has);
+    bar.classList.toggle('open', has);
+    document.body.classList.toggle('plan-on', !!r && r.isPlaying);
     if (!r) return;
-    const play = document.getElementById('pb-play');
-    play.classList.toggle('on', r.isPlaying);
-    document.getElementById('pb-playlbl').textContent = r.isPlaying ? tr('Stop') : tr('Drive');
-    const from = document.getElementById('pb-from');
-    from.hidden = r.isPlaying;
-    from.textContent = startText(r.resumeModeLabel);
+    document.getElementById('pb-play').classList.toggle('on', r.isPlaying);
+    icon('pb-play', r.isPlaying ? 'boundaryStop' : 'boundaryPlay');
+    icon('pb-from', START_ICON[r.resumeModeLabel] || 'pathResumeStart');
+    document.getElementById('pb-from').disabled = document.getElementById('pb-swap').disabled = r.isPlaying;
+    const p = has && PlanMap.progress(), km = m => (m / 1000).toFixed(2);
+    document.getElementById('pb-pass').textContent = p && p.passes ? tr('Pass {n}/{k}', { n: p.pass, k: p.passes }) : '';
+    document.getElementById('pb-km').textContent = p ? km(p.done) + ' / ' + km(p.total) + ' km' : '';
+    document.querySelector('#pb-bar i').style.width = p && p.total ? (100 * p.done / p.total).toFixed(1) + '%' : '0';
     const [dir, left] = (r.driveHint || '').split(':');
     const hint = document.getElementById('pb-hint');
     hint.hidden = !r.isPlaying || !dir;
@@ -100,11 +108,57 @@ const AutoRouter = (() => {
     hint.textContent = left === undefined ? word : word + ' ' + left + ' m';
   }
 
-  document.getElementById('ln-autorouter').addEventListener('pointerdown', e => { e.stopPropagation(); open(); });
+  // Drive: from a pass (its number), or 0 = by the start mode. When the tractor faces a pass the
+  // other way, or work before it is left, the plan is first made again to begin there.
+  let turning = null;
+  async function drive(pass) {
+    if (turning) { showToast(tr('The plan is being worked out')); return; }
+    if (!pass && recPath && recPath.isPlaying) { rnSend('recpath.play'); return; }
+    const s = await PlanMap.startOf(pass);
+    if (!s || !s.byPass) { rnSend(pass ? 'recpath.fromPass|' + pass : 'recpath.play'); return; }
+    const n = s.pass;
+    if (!s.replan || !config || !config.tool) { driveAsItIs(n); return; }
+    if (recPath.isPlaying) rnSend('recpath.play'); // stopped while the plan is made
+    showToast(tr('Working the plan out again. It starts from pass {n} and leaves out the worked passes', { n }), 30000);
+    const page = document.createElement('iframe');
+    page.style.cssText = 'position:fixed;left:-2000px;width:1000px;height:700px;visibility:hidden';
+    const job = turning = { page, start: s, field: scene.fieldName, timer: setTimeout(() => turned(job, null), 60000) };
+    page.src = '/autorouter/AutoRouter.html';
+    document.body.appendChild(page);
+  }
+  function driveAsItIs(n) {
+    rnSend('recpath.fromPass|' + n);
+    showToast(tr('Pass {n}: the tractor is guided to this pass', { n }));
+  }
+  function turned(job, recPathText) {
+    if (turning !== job) return;
+    turning = null; clearTimeout(job.timer); job.page.remove();
+    if (!scene || scene.fieldName !== job.field) return;
+    const s = job.start;
+    if (!recPathText) { driveAsItIs(s.pass); return; }
+    sendParts({ recPath: recPathText, pass: s.pass, e: s.from.e, n: s.from.n, h: s.from.h }, 'autorouter.turn|' + job.field);
+    showToast(tr('Pass {n}: the tractor is guided to this pass', { n: s.pass }));
+  }
+  window.addEventListener('message', e => {
+    const job = turning, m = e.data && e.data.autorouter;
+    if (!job || e.source !== job.page.contentWindow || e.origin !== location.origin || !m) return;
+    if (m.type === 'ready') fieldMessage().then(f => job.page.contentWindow.postMessage(
+      { autorouter: { type: 'turn', values: f.values, boundary: f.boundary, from: job.start.from } }, location.origin), () => turned(job, null));
+    else if (m.type === 'turned') turned(job, m.error ? null : m.recPath);
+  });
+
+  for (const id of ['ln-autorouter', 'bn-autorouter']) document.getElementById(id).addEventListener('click', open);
   document.getElementById('ar-close').addEventListener('click', close);
-  bar.addEventListener('pointerdown', e => e.stopPropagation());
-  document.getElementById('pb-play').addEventListener('click', () => rnSend('recpath.play'));
-  document.getElementById('pb-from').addEventListener('click', () => transport.send('recpath.cycleResume'));
+  const pathBar = document.getElementById('pathbar');
+  for (const b of [bar, pathBar]) b.addEventListener('pointerdown', e => e.stopPropagation());
+  const click = (id, f) => document.getElementById(id).addEventListener('click', f);
+  click('pb-play', () => drive(0));
+  click('pb-from', () => { transport.send('recpath.cycleResume'); setTimeout(PlanMap.showStart, 400); });
+  click('pb-swap', () => transport.send('recpath.reverse'));
+  click('pb-files', () => { recPathTab = document.body.classList.contains('has-plan') ? 1 : 0; lnOpen('recpath', 'ln-fieldtools', renderRecPath); });
+  click('pb-closefield', () => showConfirm(tr('Close the field'), tr('Close the open field?'), () => transport.send('field.close')));
+  click('pb-erase', () => showConfirm(tr('Delete Applied Area'), tr('Delete all applied area coverage? This cannot be undone.'),
+    () => transport.send('field.deleteApplied')));
 
   // ---- fields from a zip (Field Operations) ----
   const zip = document.getElementById('fo-zipfile');
@@ -121,5 +175,5 @@ const AutoRouter = (() => {
     } catch (e) { showToast(tr('The zip could not be read: {why}', { why: e.message }), 8000); }
   });
 
-  return { render, open, close };
+  return { render, open, close, drive };
 })();

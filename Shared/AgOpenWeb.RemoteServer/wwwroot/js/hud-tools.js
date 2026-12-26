@@ -329,7 +329,8 @@ function renderRecPath() {
       list.appendChild(row);
     }
   }
-  document.getElementById('rp-info').textContent = r.recordedPathInfo || '';
+  const points = (r.recordedPathInfo || '').match(/^(\d+) points/);
+  document.getElementById('rp-info').textContent = points ? tr('{n} points', { n: points[1] }) : r.recordedPathInfo || '';
 }
 
 // Boundary recording menu: the field's boundaries (Outer / Inner N) with area + the

@@ -327,7 +327,11 @@ function fillHubList(sel, entries, activeName, keepPick) {
   }
   sel.value = keepPick && entries.some(e => e.name === prev) ? prev : activeName;
 }
-function hubPreview(entries, name) { const e = entries.find(x => x.name === name); return e ? e.preview : ''; }
+// The host's summary, "Label: value" a line: the labels and the words among the values translated.
+function hubPreview(entries, name) {
+  const e = entries.find(x => x.name === name);
+  return e ? e.preview.split('\n').map(operatorText).join('\n') : '';
+}
 function hubUpdatePreviews() {
   if (!profiles) return;
   HUB.vehPrev.textContent = hubPreview(profiles.vehicles, HUB.vehList.value);
@@ -347,8 +351,8 @@ function refreshHub(keepPick) {
   const keepVeh = keepPick === true && profiles.activeVehicle === hubShownVeh;
   const keepTool = keepPick === true && profiles.activeTool === hubShownTool;
   hubShownVeh = profiles.activeVehicle; hubShownTool = profiles.activeTool;
-  HUB.curVeh.textContent = 'Current: ' + profiles.activeVehicle;
-  HUB.curTool.textContent = 'Current: ' + profiles.activeTool;
+  HUB.curVeh.textContent = tr('Current: {name}', { name: profiles.activeVehicle });
+  HUB.curTool.textContent = tr('Current: {name}', { name: profiles.activeTool });
   fillHubList(HUB.vehList, profiles.vehicles, profiles.activeVehicle, keepVeh);
   fillHubList(HUB.toolList, profiles.tools, profiles.activeTool, keepTool);
   hubNameFollows(HUB.vehName, HUB.vehList.value);

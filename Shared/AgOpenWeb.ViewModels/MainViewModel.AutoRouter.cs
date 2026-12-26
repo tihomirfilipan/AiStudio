@@ -49,6 +49,11 @@ public partial class MainViewModel
                 if (string.IsNullOrEmpty(text)) { ReportFailure("The plan did not arrive whole, send it again"); return; }
                 ApplyAutoRouterPlan(text, arg);
                 return;
+            case "autorouter.turn":
+                var turned = _planParts?.ToString();
+                _planParts = null;
+                ApplyTurnedPlan(turned ?? "", arg);
+                return;
         }
     }
 

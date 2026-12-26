@@ -101,7 +101,7 @@ public static partial class RemoteServerWiring
                             // Starting a line or path turns contour off first, like AgOpenGPS's
                             // track / AB+ / draw / record / path Go buttons (#110).
                             if (vm.IsContourModeOn && cmd is "track.activate" or "track.aPlus" or "track.latLonHeading" or "track.latLonAB" or "track.latLonPivot" or "track.drawStraight"
-                                    or "track.drawCurve" or "track.recordCurve" or "track.recordPivot" or "track.driveAB" or "recpath.play")
+                                    or "track.drawCurve" or "track.recordCurve" or "track.recordPivot" or "track.driveAB" or "recpath.play" or "recpath.fromPass" or "autorouter.turn")
                                 vm.ToggleContourModeCommand?.Execute(null);
 
                             // Sim ids that set a property or carry an arg (all Tier-1,
@@ -288,8 +288,11 @@ public static partial class RemoteServerWiring
                                     if (vm.ImportTracksFromFieldCommand?.CanExecute(arg) == true)
                                         vm.ImportTracksFromFieldCommand.Execute(arg);
                                     return;
-                                case "autorouter.begin": case "autorouter.part": case "autorouter.apply": // the plan, in parts
+                                case "autorouter.begin": case "autorouter.part": case "autorouter.apply": case "autorouter.turn": // the plan, in parts
                                     vm.ReceiveAutoRouterPlan(cmd, arg);
+                                    return;
+                                case "recpath.fromPass": // arg = number of the pass
+                                    if (int.TryParse(arg, out var fromPass)) vm.DriveFromPass(fromPass);
                                     return;
                                 case "recpath.save": // arg = name typed in the browser (Tier-1)
                                     vm.RecordedPathName = arg;
@@ -967,6 +970,7 @@ public static partial class RemoteServerWiring
                     // each tick; the saved-path names come off disk (cached until it changes). Read-only on the
                     // broadcaster thread, same race tolerance as the other projectors.
                     server.FieldsZipImporter = zip => AgOpenWeb.Services.AgOpenGpsFieldsZip.Extract(zip, vm.FieldsRootDirectory);
+                    server.PlanStartProvider = vm.DescribePlanStart;
                     server.FieldBoundaryProvider = () =>
                     {
                         var dir = services.GetRequiredService<AgOpenWeb.Services.IFieldService>().ActiveField?.DirectoryPath;
@@ -996,7 +1000,9 @@ public static partial class RemoteServerWiring
                             vm.ResumeModeLabel ?? "Start",
                             vm.RecordedPathName ?? "",
                             pts,
-                            st.RecordedPath.DriveHint);
+                            st.RecordedPath.DriveHint,
+                            vm.PlanPasses.Runs,
+                            vm.PlanIndex);
                     };
 
                     // Boundary projector: the menu list (VM BoundaryItems) + live

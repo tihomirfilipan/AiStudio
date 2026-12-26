@@ -184,15 +184,15 @@ public class DisplayConfig : SettingsObject
     }
 
     /// <summary>Scale of the web client's buttons, bars and dialogs, in percent (the map
-    /// itself is not scaled). One of <see cref="UiScaleSteps"/>.</summary>
-    private int _uiScale = 100;
+    /// itself is not scaled); 0 = by the size of the screen. One of <see cref="UiScaleSteps"/>.</summary>
+    private int _uiScale;
     public int UiScale
     {
         get => _uiScale;
         set => Set(ref _uiScale, value);
     }
 
-    public static readonly int[] UiScaleSteps = { 100, 115, 130, 150 };
+    public static readonly int[] UiScaleSteps = { 0, 70, 85, 100, 115, 130, 150 };
 
     private bool _lineSmoothEnabled = true;
     public bool LineSmoothEnabled

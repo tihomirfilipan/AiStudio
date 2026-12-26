@@ -505,6 +505,8 @@ public sealed class MapBroadcaster : IAsyncDisposable
         h = h * 31 + (r.ResumeModeLabel?.GetHashCode() ?? 0);
         h = h * 31 + (r.RecordedPathName?.GetHashCode() ?? 0);
         h = h * 31 + r.DriveHint.GetHashCode();
+        h = h * 31 + r.PlanIndex;
+        foreach (var p in r.Passes ?? Array.Empty<AgOpenWeb.Services.PathPlanning.RoutePass>()) h = h * 31 + p.GetHashCode();
         h = h * 31 + r.RecordingPoints.Count; // grows as the path is driven → re-send
         return h;
     }

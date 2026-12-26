@@ -173,7 +173,7 @@ public class SettingRefusalReaderTests
         Assert.That(_store.Connections.GpsUpdateRate, Is.EqualTo(10));
         Assert.That(_store.Connections.NtripCasterPort, Is.EqualTo(2101));
         Assert.That(_store.Display.ExtraGuidelinesCount, Is.EqualTo(10));
-        Assert.That(_store.Display.UiScale, Is.EqualTo(100));
+        Assert.That(_store.Display.UiScale, Is.EqualTo(0));
         Assert.That(_told.Single().Source, Is.EqualTo("The app's settings (appsettings.json)"));
         Assert.That(_told.Single().Refused, Has.Count.EqualTo(4));
     }

@@ -30,8 +30,12 @@ function applyMapTheme() {
 // (zoomRect) and --vw/--vh always come out at one viewport percent.
 let uiZoom = 1;
 let rectScale = 1;
+let uiPercent = 0;
+// Automatic size: a phone gets the controls at 70 %, a small tablet at 85 %.
+function autoUiPercent() { const h = Math.min(innerHeight, innerWidth); return h < 520 ? 70 : h < 700 ? 85 : 100; }
 function applyUiScale(pct) {
-  const z = pct >= 100 && pct <= 200 ? pct / 100 : 1;
+  uiPercent = pct || 0;
+  const z = pct >= 50 && pct <= 200 ? pct / 100 : autoUiPercent() / 100;
   if (z === uiZoom) return;
   uiZoom = z;
   document.documentElement.style.setProperty('--ui-zoom', String(z));
@@ -147,7 +151,8 @@ if (window.ResizeObserver) {
   ro.observe(document.getElementById('statusbar'));
   ro.observe(document.getElementById('sb-diag'));
 }
-addEventListener('resize', placeHud);
+addEventListener('resize', () => { applyUiScale(uiPercent); placeHud(); });
+applyUiScale(0);
 addEventListener('maparea', placeHud);
 placeHud();
 function applyTheme(isDay) {

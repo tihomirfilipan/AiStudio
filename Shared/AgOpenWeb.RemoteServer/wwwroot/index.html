@@ -33,9 +33,13 @@
        - host prompt, toast, GPS lost, on-screen keyboard, the dialog host and its cards;
        - the scripts: CanvasKit, transport, i18n, then js/ in load order. -->
   <canvas id="ck"></canvas>
+  <!-- The plan's pass numbers and start mark, over the map and under everything else. -->
+  <canvas id="plan-ov"></canvas>
+  <canvas id="minimap"></canvas>
   <!-- The letters on the track's points: on the map, under everything else (#522). -->
   <div id="ab-dot-labels"></div>
   <div id="statusbar">
+    <button id="sb-menu" title="Menu"><i></i><i></i><i></i></button>
     <!-- LEFT/RIGHT groups swapped so the fullscreen exit "✕" pill (top-left) only ever
          sits beside the NON-tappable Operator indicator. Left group = Operator indicator,
          Modules, Speed, Heading; everything tappable here is well right of the pill. -->
@@ -322,6 +326,9 @@
     </div>
     <div class="cfg-label">UI Size</div>
     <div class="sa-grid sa-uiscale">
+      <button class="sa-scale" data-scale="0">Auto</button>
+      <button class="sa-scale" data-scale="70">70%</button>
+      <button class="sa-scale" data-scale="85">85%</button>
       <button class="sa-scale" data-scale="100">100%</button>
       <button class="sa-scale" data-scale="115">115%</button>
       <button class="sa-scale" data-scale="130">130%</button>
@@ -1486,10 +1493,19 @@
     <iframe id="ar-frame" title="AutoRouter"></iframe>
   </div>
   <div id="planbar">
-    <button id="pb-play" class="rn-gated"><span id="pb-playlbl">Drive</span></button>
-    <button id="pb-from">From the start</button>
-    <span id="pb-hint" hidden></span>
+    <div class="pb-row"><span id="pb-pass"></span><span id="pb-hint" hidden></span><span id="pb-km"></span></div>
+    <div id="pb-bar"><i></i></div>
   </div>
+  <!-- Left column while a field is open: the field and the plan (the menu button brings the left nav back). -->
+  <div id="pathbar">
+    <button id="pb-closefield" class="ln-btn pb-crossed" title="Close the field"><img class="ln-ic" src="/icons/JobActive.png" alt="Close the field"><svg viewBox="0 0 48 48"><path d="M7 7 L41 41 M41 7 L7 41"/></svg></button>
+    <button id="pb-erase" class="ln-btn" title="Delete the work"><img class="ln-ic" src="/icons/WorkErase.png" alt="Delete the work"></button>
+    <button id="pb-play" class="ln-btn pb-plan rn-gated" title="Drive the plan / stop"><img class="ln-ic" src="/icons/boundaryPlay.png" alt="Drive"></button>
+    <button id="pb-from" class="ln-btn pb-plan" title="Where the drive starts"><img class="ln-ic" src="/icons/pathResumeStart.png" alt="Start mode"></button>
+    <button id="pb-swap" class="ln-btn pb-plan" title="Drive the plan the other way round"><img class="ln-ic" src="/icons/ABSwapPoints.png" alt="Turn round"></button>
+    <button id="pb-files" class="ln-btn" title="Saved paths and recording"><img class="ln-ic" src="/icons/FileExplorerWindows.png" alt="Saved paths"></button>
+  </div>
+  <button id="bn-hide" title="Hide or show the bottom buttons">▼</button>
   <div id="recpath" class="ln-panel fm-panel">
     <div class="ln-hdr"><button class="ln-x" id="rp-back" title="Back">←</button><span class="ln-hdr-title">Recorded Path</span><button class="ln-x ln-closex" title="Close">✕</button></div>
     <div class="ln-seg rp-tabs">
@@ -1771,7 +1787,7 @@
       <button id="sim-steerreset" class="sim-btn" data-cmd="sim.steerReset" title="Reset steering to 0">&gt;0&lt;</button>
       <span class="sim-sep"></span>
       <button id="sim-speeddown" class="sim-btn" data-cmd="sim.speedDown" title="Slower (−0.5 kph)">▼</button>
-      <span id="sim-speedval" class="sim-speed" translate="no">0.0 kph</span>
+      <span id="sim-speedval" class="sim-speed" translate="no">0.0 km/h</span>
       <button id="sim-speedup" class="sim-btn" data-cmd="sim.speedUp" title="Faster (+0.5 kph)">▲</button>
       <button id="sim-stop" class="sim-btn sim-stopbtn" data-cmd="sim.stop" title="Stop">Stop</button>
       <button id="sim-10x" class="sim-toggle" data-cmd="sim.toggle10x" title="10× speed multiplier">10x</button>
@@ -1844,6 +1860,7 @@
         </div>
       </div>
       <div class="bn-bar">
+        <button class="bn-btn" id="bn-autorouter" title="AutoRouter"><svg class="bn-ic" viewBox="0 0 48 48" style="fill:none;stroke:#68e054"><path d="M10 42 V14 a6 6 0 0 1 12 0 V34 a6 6 0 0 0 12 0 V10" stroke-width="4.5" stroke-linecap="round"/><path d="M27 15 L34 7 L41 15" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="bn-btn bn-abdep" id="bn-skipcycle" data-cmd="youturn.skipCycle" data-t2 title="U-Turn skip rows (tap to cycle 0–9)"><span id="bn-skipnum">0</span></button>
         <button class="bn-btn bn-abdep" id="bn-skiptoggle" data-cmd="youturn.skipToggle" data-t2 title="U-Turn skip mode: normal / alternative / skip worked tracks"><img class="bn-ic" id="bn-skip-ic" alt="Skip"></button>
         <button class="bn-btn" data-cmd="map.cycleColor" title="Section mapping colour"><img class="bn-ic" src="/icons/SectionMapping.png" alt="Mapping colour"></button>
@@ -2075,6 +2092,8 @@
   <script src="/js/autorouter.js"></script>
   <script src="/js/map-draw.js"></script>
   <script src="/js/map-layers.js"></script>
+  <script src="/js/plan-map.js"></script>
+  <script src="/js/screen-layout.js"></script>
   <script src="/js/frame.js"></script>
 </body>
 </html>

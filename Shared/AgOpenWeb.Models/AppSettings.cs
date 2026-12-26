@@ -22,7 +22,8 @@ namespace AgOpenWeb.Models
         public bool HeadlandDistanceVisible { get; set; } = true;
         public bool ExtraGuidelines { get; set; } = false;
         public int ExtraGuidelinesCount { get; set; } = 10;
-        public int UiScale { get; set; } = 100;
+        public int UiScale { get; set; } // 0 = by the size of the screen
+        public bool UiScaleChosen { get; set; } // false in files from before 0 existed: their 100 was only the default
         public bool AutoTrack { get; set; } = false; // AgOpenGPS default (see DisplayConfig)
         public bool FieldTextureVisible { get; set; } = true;
         public bool FieldTextureMoveable { get; set; } = true;
@@ -56,6 +57,7 @@ namespace AgOpenWeb.Models
 
         // Localization
         public string Language { get; set; } = "en";
+        public bool LanguageChosen { get; set; } // picked in the language list, not only the default
 
         // UI state
         public bool GridVisible { get; set; } = true;

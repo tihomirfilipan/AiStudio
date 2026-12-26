@@ -169,6 +169,11 @@ public partial class MainViewModel
                 StopDrivingRecordedPath();
                 return;
             }
+            if (recState.RecordedPoints.Count >= 5 && IsPlanFinished(GetResumeStartIndex()))
+            {
+                ReportFailure("All passes are worked, the drive is finished");
+                return;
+            }
 
             if (!StartDrivingRecordedPath())
             {
@@ -264,7 +269,7 @@ public partial class MainViewModel
     /// <summary>
     /// Start driving recorded path. Returns false if not enough points.
     /// </summary>
-    private bool StartDrivingRecordedPath()
+    private bool StartDrivingRecordedPath(int? from = null)
     {
         var recState = State.RecordedPath;
         if (recState.RecordedPoints.Count < 5) return false;
@@ -275,7 +280,8 @@ public partial class MainViewModel
             State.Vehicle.Heading);
 
         // Determine start index based on resume mode
-        int startIdx = GetResumeStartIndex();
+        int startIdx = from ?? GetResumeStartIndex();
+        _workDriven = false;
 
         recState.StartPathIndex = startIdx;
 
@@ -481,6 +487,7 @@ public partial class MainViewModel
         if (closestIdx < points.Count)
         {
             bool recordedAutoState = points[closestIdx].AutoBtnState;
+            if (EndsWithAllWorked(closestIdx, recordedAutoState)) return;
             if (IsSectionMasterOn != recordedAutoState)
             {
                 ToggleSectionMasterCommand?.Execute(null);

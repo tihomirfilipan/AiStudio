@@ -11,7 +11,8 @@ come from:
     <script>, <style> and translate="no" elements;
   * js/*.js — tr('…') calls, and text inside HTML that the script builds (">text<");
   * Shared/**/*.cs — what the host tells the operator in words the page translates:
-    the literal templates of OperatorText.Say("…") and .ThenSay("…").
+    the literal templates of OperatorText.Say("…") and .ThenSay("…"), and the plain
+    messages of ReportFailure("…") and its like.
 
 Usage:
   Tools/i18n-extract.py           rewrite en.json
@@ -110,6 +111,10 @@ def js_strings(src):
 HOST_TEXT = re.compile(r'(?:OperatorText\.Say|\.ThenSay)\(\s*"((?:[^"\\\n]|\\.)*)"')
 
 
+# ReportFailure("…") and its like: the plain message, or its words before the first value ("Import failed: {…}").
+HOST_PLAIN = re.compile(r'(?:\bReportFailure|\bFail|\bShowToast|\bStopAutoSteer\w*)\(\s*(\$?)"((?:[^"\\\n]|\\.)*)"')
+
+
 def host_strings():
     """The templates of what the host tells the operator (OperatorText)."""
     found = set()
@@ -118,6 +123,14 @@ def host_strings():
             continue
         for lit in HOST_TEXT.findall(cs.read_text(encoding="utf-8")):
             found.add(lit.replace('\\"', '"').replace("\\\\", "\\"))
+        for interpolated, lit in HOST_PLAIN.findall(cs.read_text(encoding="utf-8")):
+            if interpolated and "{" in lit:
+                lit = lit[:lit.index("{")]
+                if not lit.endswith(": "):
+                    continue
+            lit = norm(lit.replace('\\"', '"'))
+            if " " in lit and translatable(lit):
+                found.add(lit)
     return found
 
 
@@ -133,6 +146,7 @@ def collect():
     for script in client_scripts():
         strings |= js_strings(script.read_text(encoding="utf-8"))
     strings |= host_strings()
+    strings |= {"Width", "Attach", "Front fixed", "Rear fixed", "Min coverage", "Max steer angle"}  # profile summary (ConfigurationService)
     return {s: s for s in sorted(strings, key=lambda s: (s.lower(), s))}
 
 

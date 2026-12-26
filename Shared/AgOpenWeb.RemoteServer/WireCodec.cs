@@ -196,6 +196,14 @@ public static class WireCodec
         w.Write(r.RecordingPoints.Count);
         foreach (var v in r.RecordingPoints) w.Write((float)v); // field-local m, f32
         WriteStr(w, r.DriveHint);
+        w.Write(r.PlanIndex);
+        w.Write(r.Passes?.Count ?? 0);
+        foreach (var p in r.Passes ?? Array.Empty<AgOpenWeb.Services.PathPlanning.RoutePass>())
+        {
+            w.Write(p.Start);
+            w.Write(p.End);
+            w.Write(p.IsHeadland);
+        }
         return ms.ToArray();
     }
 

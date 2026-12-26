@@ -8,7 +8,12 @@
 // of en.json) and filled in, a quantity in the operator's units. A plain message is returned as it is:
 // the page translates it whole. No work at load: only the function, called when a toast comes.
 function operatorText(msg) {
-  if (msg.indexOf('\u001E') < 0 && msg.indexOf('\u001F') < 0) return msg;
+  if (msg.indexOf('\u001E') < 0 && msg.indexOf('\u001F') < 0) {
+    // "What failed: why" is translated in its two parts, unless the whole has a translation.
+    const colon = msg.indexOf(': ');
+    if (colon < 0 || I18n.text(msg) !== msg) return msg;
+    return I18n.text(msg.slice(0, colon)) + ': ' + I18n.text(msg.slice(colon + 2));
+  }
   return msg.split('\u001E').map(sentence => {
     const parts = sentence.split('\u001F');
     const params = {};

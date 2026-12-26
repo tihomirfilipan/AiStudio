@@ -33,6 +33,7 @@ public partial class MainViewModel
             // DTO, then persist via SaveAppSettings so the rest of the file stays
             // in sync with the store (avoids writing a stale DTO).
             _settingsService.Settings.Language = code;
+            _settingsService.Settings.LanguageChosen = true;
             _configurationService.SaveAppSettings();
 
             // Notify that language changed - Views layer applies via LanguageChanged event

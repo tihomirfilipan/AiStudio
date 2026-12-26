@@ -203,6 +203,9 @@ public sealed class RemoteServerHost
     /// gives the same plan as in the Windows program.</summary>
     public Func<string>? FieldBoundaryProvider { get; set; }
 
+    /// <summary>Where the drive of the plan starts, as JSON. Argument: a pass number, 0 = by the start mode.</summary>
+    public Func<int, string>? PlanStartProvider { get; set; }
+
     /// <summary>Copies the AgOpenGPS fields of a zip into the Fields folder; how many were added and
     /// how many were there already.</summary>
     public Func<Stream, (int Added, int Kept)>? FieldsZipImporter { get; set; }
@@ -437,6 +440,8 @@ public sealed class RemoteServerHost
             "text/html", noStore));
         server.MapPost("/fields/import", 256 * 1024 * 1024, req => Task.FromResult(ImportFields(req, authority)));
         server.MapGet("/autorouter/boundary.txt", () => SimpleWebServer.Response.Text(FieldBoundaryProvider?.Invoke() ?? "", "text/plain", noStore));
+        server.MapGetPrefix("/autorouter/start/", pass => SimpleWebServer.Response.Text(
+            int.TryParse(pass, out var number) ? PlanStartProvider?.Invoke(number) ?? "{}" : "{}", "application/json", noStore));
         server.MapGet("/autorouter/bridge.js", () => SimpleWebServer.Response.Text(ReadAsset("autorouter.bridge.js"), "text/javascript", noStore));
         server.MapGetPrefix("/css/", file => ClientFile(file, ".css", "css.", "text/css", noStore));
         // Translations (#143): the loader, and one JSON file per language (en.json is the

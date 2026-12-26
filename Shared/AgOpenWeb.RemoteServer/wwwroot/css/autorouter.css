@@ -10,13 +10,71 @@
 #ar-close { width: 64px; height: 44px; border: 0; border-radius: 8px; font-size: 22px; background: #b3392f; color: #fff; cursor: pointer; }
 #ar-frame { flex: 1; width: 100%; border: 0; }
 
-#planbar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--bar-bottom) + 64px); z-index: 30;
-  display: none; gap: 8px; align-items: stretch; padding: 6px; border-radius: 12px;
-  background: var(--panel); border: 1px solid var(--border); color: var(--text); }
-#planbar.open { display: flex; }
-#planbar button { min-height: 48px; border: 0; border-radius: 8px; padding: 0 16px; font-size: 17px; font-weight: 600; cursor: pointer;
-  background: rgba(var(--ov),0.10); color: var(--text); }
-#pb-play { background: #2f8f46 !important; color: #fff !important; min-width: 110px; }
-#pb-play.on { background: #b3392f !important; }
-#pb-hint { align-self: center; padding: 6px 16px; border-radius: 8px; font-size: 24px; font-weight: 700; white-space: nowrap; background: #2f8f46; color: #fff; }
+/* The plan: card with the pass, the way and the driving direction. */
+#planbar { position: fixed; left: calc(50% + var(--map-dx, 0px)); transform: translateX(-50%); top: calc(var(--bar-bottom) + 6px); z-index: 12;
+  display: none; padding: 7px 12px 8px; border-radius: 12px; min-width: 250px; box-sizing: border-box; pointer-events: none;
+  background: var(--float-bg); border: 1px solid var(--border); color: var(--text); font: 600 15px system-ui, sans-serif; }
+#planbar.open { display: block; }
+.pb-row { display: flex; gap: 14px; align-items: center; justify-content: space-between; white-space: nowrap; }
+#pb-km { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+#pb-bar { height: 5px; margin-top: 6px; border-radius: 3px; background: rgba(var(--ov),0.15); overflow: hidden; }
+#pb-bar i { display: block; height: 100%; width: 0; background: #68e054; }
+#pb-hint { padding: 3px 12px; border-radius: 8px; font-size: 19px; font-weight: 700; background: #2f8f46; color: #fff; }
 #pb-hint.rev { background: #d98000; }
+/* The other rows of the top centre go under the card. */
+body.has-plan #hud-top { padding-top: 62px; }
+/* The plan is driven: no turns or side steps by hand, and no pass of an AB line. */
+body.plan-on :is(#onscreenbtns, #pass-hud) { display: none !important; }
+
+/* Dark rounded tiles, as in AgOpenGPS with the AutoRouter. */
+#pathbar { position: fixed; left: calc(4px + var(--sal)); bottom: calc(4px + var(--sab)); z-index: 12; display: none; flex-direction: column; gap: 5px; }
+body.has-field:not(.menu-open) #pathbar { display: flex; }
+body.has-field:not(.menu-open) #leftnav { display: none; }
+body:not(.has-plan) .pb-plan { display: none; }
+#pathbar .ln-btn, #bn-hide { background: rgba(22,30,44,0.92); border: 1px solid #38465e; border-radius: 12px; position: relative; padding: 6px; }
+#pathbar .ln-btn:active { background: #28354a; }
+#pathbar .ln-btn:disabled { opacity: 0.45; }
+#pathbar #pb-play.on { border: 2px solid #68e054; }
+.pb-crossed svg { position: absolute; inset: 7px; fill: none; stroke: #ee322a; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 1px #000); }
+:root[data-theme="day"] #pathbar .ln-btn, :root[data-theme="day"] #bn-hide { background: rgba(244,247,251,0.95); border-color: var(--border); }
+
+/* Hides the bottom buttons and the simulator bar, or brings them back. */
+#bn-hide { position: fixed; left: calc(70px + var(--sal)); bottom: calc(4px + var(--sab)); z-index: 12; width: 48px; height: 44px; padding: 0;
+  color: var(--text-2); font-size: 18px; cursor: pointer; }
+body.bottom-hidden #bottomnav, body.bottom-hidden #simbar, body.bottom-hidden #sim-launch { display: none !important; }
+
+#plan-ov { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2; }
+#minimap { position: fixed; left: calc(70px + var(--sal)); top: calc(var(--bar-bottom) + 6px); width: 150px; height: 130px; display: none;
+  pointer-events: none; z-index: 1; opacity: 0.85; border-radius: 10px; background: rgba(12,16,24,0.45); }
+#minimap.open { display: block; }
+
+/* The menu button (hamburger). */
+#sb-menu { flex-direction: column; gap: 5px !important; order: -1; }
+#sb-menu i { width: 30px; height: 4px; border-radius: 2px; background: #68c850; }
+#sb-menu i:nth-child(2) { background: #f0b030; }
+body:not(.has-field) #sb-menu { visibility: hidden; }
+
+/* The other bars in the same look: separate dark tiles over the map, a green border = switched on. */
+#rightnav, #leftnav, #bottomnav .bn-bar { background: none; border: 0; box-shadow: none; gap: 5px; padding: 4px; }
+.rn-btn, #leftnav .ln-btn, #bottomnav .bn-bar > .bn-btn { background: rgba(22,30,44,0.92); border: 1px solid #38465e; border-radius: 12px; padding: 6px; }
+:root[data-theme="day"] :is(.rn-btn, #leftnav .ln-btn, #bottomnav .bn-bar > .bn-btn) { background: rgba(244,247,251,0.95); border-color: var(--border); }
+#leftnav .ln-btn.active { background: var(--sel); }
+.rn-btn.on-green, .rn-btn.steer-on, #bottomnav .bn-bar > .bn-btn.active { background: #1c3a2a; border: 2px solid #68e054; }
+.rn-btn.on-yellow { background: #3d3710; border: 2px solid #f7d000; }
+.rn-btn.steer-ready { background: #1c3350; border: 2px solid #3a8bd6; }
+#simbar, #sectionbar { background: rgba(22,30,44,0.92); border-color: #38465e; padding: 4px 6px; }
+:root[data-theme="day"] :is(#simbar, #sectionbar) { background: var(--float-bg2); border-color: var(--border); }
+#sectionbar .sec-btn { border-color: #0c1018; }
+#campad { grid-template-columns: 48px 48px; grid-template-rows: repeat(3, 44px); gap: 5px; justify-content: end; }
+#campad button { border-radius: 11px; background: rgba(60,66,76,0.85); font-size: 24px; }
+#campad :is(.cp-up, .cp-down) { font-size: 16px; }
+#campad .cp-up { grid-area: 1 / 1; } #campad .cp-down { grid-area: 2 / 1; }
+#campad .cp-right { grid-area: 1 / 2; } #campad .cp-left { grid-area: 2 / 2; }
+#campad .cp-center { grid-area: 3 / 2; font-size: 16px; background: #2f6ea8; } #campad .cp-center.free { background: rgba(60,66,76,0.85); }
+#clock { color: #e8b820; }
+
+/* A short screen: the menu in two columns, so nothing of it is out of sight. */
+@media (max-height: 520px) {
+  #leftnav { display: grid; grid-template-rows: repeat(auto-fill, 56px); grid-auto-flow: column; height: calc(100 * var(--vh) - var(--bar-bottom) - 18px - var(--sab)); max-height: none; }
+  .ln-panel { left: calc(134px + var(--sal)); }
+}

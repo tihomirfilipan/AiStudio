@@ -12,11 +12,13 @@ namespace AgOpenWeb.Models.Tests;
 public class DisplayConfigTests
 {
     [Test]
-    public void UiScale_DefaultsTo100()
+    public void UiScale_defaults_to_the_size_of_the_screen()
     {
-        Assert.That(new DisplayConfig().UiScale, Is.EqualTo(100));
+        Assert.That(new DisplayConfig().UiScale, Is.EqualTo(0));
     }
 
+    [TestCase(0)]
+    [TestCase(70)]
     [TestCase(100)]
     [TestCase(115)]
     [TestCase(150)]
@@ -26,7 +28,7 @@ public class DisplayConfigTests
         Assert.That(d.UiScale, Is.EqualTo(set));
     }
 
-    [TestCase(0)]     // a missing or broken saved value
+    [TestCase(1)]     // a broken saved value
     [TestCase(120)]
     [TestCase(125)]
     [TestCase(400)]

@@ -368,7 +368,9 @@ window.RemoteTransport = {
           const recordedPathInfo = str(), resumeModeLabel = str(), recordedPathName = str();
           const pc = i32(); const recordingPoints = new Array(pc);
           for (let k = 0; k < pc; k++) recordingPoints[k] = f32();
-          handlers.onRecordedPath && handlers.onRecordedPath({ recFiles, isRecording, isPlaying, hasUnsaved, recordedPathInfo, resumeModeLabel, recordedPathName, recordingPoints, driveHint: str() });
+          const driveHint = str(), planIndex = i32(), passes = new Array(i32());
+          for (let k = 0; k < passes.length; k++) passes[k] = { start: i32(), end: i32(), headland: !!u8() };
+          handlers.onRecordedPath && handlers.onRecordedPath({ recFiles, isRecording, isPlaying, hasUnsaved, recordedPathInfo, resumeModeLabel, recordedPathName, recordingPoints, driveHint, planIndex, passes });
           break;
         }
         case TYPE.BOUNDARY: {

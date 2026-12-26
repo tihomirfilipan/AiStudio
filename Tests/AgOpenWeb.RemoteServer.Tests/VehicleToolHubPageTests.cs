@@ -144,6 +144,7 @@ public class VehicleToolHubPageTests
               querySelectorAll: () => [],
               createElement: () => ({ value: '', textContent: '' }),
             };
+            globalThis.operatorText = s => s;
             globalThis.tr = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v && k in v ? v[k] : '');
             globalThis.transport = { send: m => sent.push(m) };
             globalThis.lnOpen = () => {};

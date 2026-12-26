@@ -34,7 +34,7 @@
    own insets are none: counted as well, the bars' room was taken twice (js/overlays.js, androidBarsIcon). */
 html.android-bars { --sat: 0px; --sab: 0px; --win-sal: 0px; --win-sar: 0px; }
 /* The map canvas and the letters pinned to map points stay unscaled. */
-body > :not(#ck, #maptap-ab, #ab-dot-labels, script) { zoom: var(--ui-zoom); }
+body > :not(#ck, #plan-ov, #maptap-ab, #ab-dot-labels, script) { zoom: var(--ui-zoom); }
 /* ===== Theme palette =====
    Day/Night theme. The dark (night) values below are the ORIGINAL literals the
    stylesheet used, so night is unchanged; [data-theme="day"] swaps the whole

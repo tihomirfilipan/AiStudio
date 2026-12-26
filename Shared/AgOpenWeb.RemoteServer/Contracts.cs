@@ -714,7 +714,10 @@ public record RecordedPathDto(
     // these as dots so the path is visible as it's driven (native shows the same).
     IReadOnlyList<double> RecordingPoints,
     // RecordedPathState.DriveHint: forward / reverse on the route being driven.
-    string DriveHint = "");
+    string DriveHint = "",
+    // The passes and headland laps of the plan (point ranges of the route in use), and the place on it.
+    IReadOnlyList<AgOpenWeb.Services.PathPlanning.RoutePass>? Passes = null,
+    int PlanIndex = 0);
 
 /// <summary>Boundary read-frame (host-driven). Items = the field's boundaries for the
 /// recording menu (Outer / Inner N, area, drive-thru / hard flags). The Player.* fields
