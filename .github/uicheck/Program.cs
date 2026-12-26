@@ -100,11 +100,11 @@ static class UiCheck
             Action<string> press = b => { f.BeginInvoke(new Action(() => ((Button)f.GetType().GetField(b, All).GetValue(f)).PerformClick())); Wait(1500); };
             f.BeginInvoke(new Action(() => { ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true; }));
             Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
-            int end = 90; Ui(() => { while (f.recPath.recList[end + 1].autoBtnState) end++; return null; });
-            put(end, 8, 6, 180, true); Wait(1500);
+            int end = 0; Ui(() => { var l = f.recPath.recList; while (!l[end].autoBtnState) end++; while (l[end + 1].autoBtnState) end++; return null; });
+            put(end, -8, 6, Math.PI, true); Wait(1500);
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 0; f.recPath.currentPositonIndex = 0; return null; });
             state("before"); where("before"); See("w1");
-            press("btnPathGoStop"); state("asked");
+            press("btnPathGoStop"); state("asked"); Wait(1000);
             for (int q = 0; q < 40; q++) { if ((bool)Ui(() => f.recPath.isDrivingRecordedPath)) break; Wait(500); }
             Wait(3000); state("turned"); where("turned"); See("w2"); Wait(15000); state("driving"); where("driving"); See("w3");
             Environment.Exit(0);
