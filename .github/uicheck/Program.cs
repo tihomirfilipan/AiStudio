@@ -126,6 +126,8 @@ static class UiCheck
                 press("btnPathGoStop"); Ui(() => { int at = f.recPath.PlanIndex, m = f.recPath.recList.IndexOf((CRecPathPt)a[0]); Log("shot state " + (Math.Abs(at - m) < 6 && f.recPath.isDrivingRecordedPath ? "OK   " : "WRONG ") + "starts at " + at + " marked " + m + " mark gone " + !(bool)Get("isStartMarkOn")); return null; });
                 press("btnPathGoStop"); Ui(() => { Log("shot state stopped driving " + f.recPath.isDrivingRecordedPath + " index " + f.recPath.currentPositonIndex + " state " + f.recPath.resumeState); return null; });
             }
+            for (int t = 0; t < 60; t++) { Wait(500); bool busy = true; Ui(() => { busy = Get("turnWorker") != null; return null; }); if (!busy) break; }
+            Ui(() => { if (f.recPath.isDrivingRecordedPath) f.recPath.StopDrivingRecordedPath(); return null; }); Wait(5500);
             Form pan = null; double px = 0;
             Ui(() => { pan = new FormPan(f); pan.Show(f); return null; }); Wait(1200);
             Ui(() => { typeof(FormPan).GetMethod("btnPanLeft_Click", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(pan, new object[] { null, EventArgs.Empty }); px = f.camera.PanX; Log("shot state title bar " + pan.ControlBox); return null; });
@@ -146,12 +148,28 @@ static class UiCheck
             Ui(() => { var t = new System.Windows.Forms.Timer { Interval = 900 }; t.Tick += (o, a) => { t.Stop(); Form q = Application.OpenForms.Cast<Form>().First(x => x.Name == "FormDialog"); Log("shot state " + (f.Bounds.Contains(q.Bounds) ? "OK   " : "WRONG ") + "question " + q.Bounds + " in " + f.Bounds); q.Close(); }; t.Start(); f.BeginInvoke(new Action(() => AgOpenGPS.Forms.FormDialog.ShowQuestion("Pitanje", "Test"))); return null; }); Wait(2500);
             Func<string> planText = () => { Call("UpdateRecPathLabels"); var l = ((System.Collections.IList)Get("recPathLabels")).Cast<AgOpenGPS.AutoPlan.RunLabel>().Where(x => !x.IsHeadland).ToList(); return l.Count + " passes, 1 at " + l[0].E.ToString("F0") + "," + l[0].N.ToString("F0") + " points " + f.recPath.recList.Count + " driving " + f.recPath.isDrivingRecordedPath + " index " + f.recPath.PlanIndex; };
             Ui(() => { f.Size = new Size(1024, 720); f.Location = Point.Empty; Log("shot state before " + planText() + " tractor " + f.pivotAxlePos.easting.ToString("F0") + "," + f.pivotAxlePos.northing.ToString("F0")); return null; }); Wait(300);
-            // the tractor stands on a pass: the plan starts with this pass
-            string held = null;
-            Ui(() => { var a = new object[] { 0, 0, false }; bool on = (bool)Call("FindPassUnderTractor", a); held = on ? ((System.Collections.IList)Get("recPathLabels")).Cast<AgOpenGPS.AutoPlan.RunLabel>().ElementAt((int)a[0]).Text : "2"; Log("shot state on a pass " + on + " " + held + " against " + a[2] + " left before " + Call("IsWorkLeftBefore", 5)); return null; });
-            Ui(() => { f.recPath.resumeState = 2; return null; }); press("btnPathGoStop"); Wait(500); See("w1");
-            for (int t = 0; t < 40; t++) { Wait(500); bool busy = true; Ui(() => { busy = Get("turnWorker") != null; return null; }); if (!busy) break; }
-            Wait(1500); Ui(() => { Log("shot state after " + planText()); return null; }); See("w2");
+            Action idle = () => { for (int t = 0; t < 60; t++) { Wait(500); bool busy = true; Ui(() => { busy = Get("turnWorker") != null; return null; }); if (!busy) break; } Wait(1200); };
+            string got = null; bool answered = false; object worker = null;
+            Ui(() => { if (f.recPath.isDrivingRecordedPath) f.recPath.StopDrivingRecordedPath(); Call("StopBackgroundPlans"); var m0 = f.recPath.recList[60]; var t = typeof(FormGPS);
+                var json = Newtonsoft.Json.JsonConvert.SerializeObject(new { type = "turn", values = Call("AutoRouterValues"), boundary = (string)t.GetMethod("FenceText", All).Invoke(null, new object[] { f.bnd.bndList[0].fenceLine }), from = new { e = m0.easting, n = m0.northing, h = m0.heading } });
+                var w = new AgOpenGPS.Forms.Field.AutoRouterWorker(json); w.Turned += (x, y) => { got = x; Log("shot state plan " + (x == null ? "none " + y : x.Length.ToString())); answered = true; }; w.Failed += x => { Log("shot state failed " + x); answered = true; }; w.Start(); worker = w; return null; });
+            for (int t = 0; t < 60 && !answered; t++) Wait(500);
+            Ui(() => { ((IDisposable)worker).Dispose(); f.recPath.recList.Clear(); Call("ApplyAutoRouterPlan", got, "", ""); f.recPath.resumeState = 0; return null; }); Wait(1000);
+            Func<List<AgOpenGPS.AutoPlan.RunLabel>> passes = () => { Call("UpdateRecPathLabels"); return ((System.Collections.IList)Get("recPathLabels")).Cast<AgOpenGPS.AutoPlan.RunLabel>().Where(x => !x.IsHeadland).ToList(); };
+            // the tractor on pass 5, against its direction, then on the third one of the new plan, along it
+            foreach (int turned in new[] { 1, 0 })
+            {
+                CRecPathPt stand = null; double h = 0;
+                Ui(() => { var l = passes()[turned == 1 ? 4 : 2]; stand = f.recPath.recList[l.StartIndex + (l.EndIndex - l.StartIndex) / 3]; h = stand.heading + turned * Math.PI;
+                    if (f.recPath.isDrivingRecordedPath) f.recPath.StopDrivingRecordedPath();
+                    f.pivotAxlePos = new vec3(stand.easting, stand.northing, h); f.recPath.resumeState = 2; Log("shot state " + planText() + " standing on " + l.Text);
+                    var a = new object[] { 0, 0, false }; Log("shot state found " + Call("FindPassUnderTractor", a) + " " + a[0] + " against " + a[2]);
+                    Log("shot state asked " + Call("TurnPlanAtStart")); return null; });
+                idle();
+                Ui(() => { var l = passes()[0]; bool on = Enumerable.Range(l.StartIndex, l.EndIndex - l.StartIndex + 1).Any(k => glm.Distance(f.recPath.recList[k].easting, f.recPath.recList[k].northing, stand.easting, stand.northing) < 1.5 && Math.Cos(f.recPath.recList[k].heading - h) > 0.9); Log("shot state " + (on ? "OK   " : "WRONG ") + "plan starts here; " + planText()); return null; });
+                See("w" + (2 - turned));
+            }
+            Log("shot state log " + string.Join(" | ", AgLibrary.Logging.Log.sbEvents.ToString().Split('\n').Where(x => x.Contains("turned"))));
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
