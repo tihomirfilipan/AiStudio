@@ -505,6 +505,7 @@ namespace AgOpenGPS
                     Enabled = false
                 };
                 Application.AddMessageFilter(_hotkeyFilter);
+                AddButtonHints();
             }
         }
 
