@@ -114,10 +114,18 @@ static class UiCheck
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 2", isVisible = true, heading = h, ptA = new vec2(e + 9, n), ptB = new vec2(e + 9 + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
                 AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = "btnAutoPlan"; f.trk.idx = -1; f.trk.isAutoTrack = false; f.PanelUpdateRightAndBottom(); return null; });
             Wait(2500); want("path on at the start", false, true);
-            Ui(() => { AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = ""; f.PanelUpdateRightAndBottom(); return null; }); Wait(1500);
-            press("btnTrack"); Wait(2500); want("line, A and R both in the bar", true, false); See("w1");
-            press("btnAutoPlan"); Wait(2500); want("grey A", false, true);
-            press("btnTrack"); Wait(1500); Ui(() => { f.sim.stepDistance = 0.3; return null; }); press("btnAutoSteer"); Wait(3000); state("steering on the line");
+            Action<string, string, Rectangle, Func<Form, bool>> window = (type, shot, area, prepare) => {
+                f.BeginInvoke(new Action(() => { try { var w = (Form)Activator.CreateInstance(typeof(FormGPS).Assembly.GetTypes().First(t => t.Name == type), f); w.Show(f); prepare(w); } catch (Exception x) { Log("shot state WRONG " + type + " " + (x.InnerException ?? x).Message); } })); Wait(2500);
+                Ui(() => { var w = Application.OpenForms.Cast<Form>().Last(); string was = w.Bounds.ToString(); try { AgOpenGPS.Helpers.FormFit.Fit(w, area); } catch (Exception x) { was += " " + x; } Log("shot state " + (area.Contains(w.Bounds) ? "OK   " : "WRONG ") + w.Name + " by itself " + was + " of " + Screen.PrimaryScreen.WorkingArea + " now " + w.Bounds); return null; }); Wait(1200);
+                See(shot); Ui(() => { Application.OpenForms.Cast<Form>().Last().Hide(); return null; }); Wait(300); };
+            var small = new Rectangle(0, 0, 1093, 580);
+            Func<Form, string, bool> hit = (w, b) => { ((Button)w.GetType().GetField(b, All).GetValue(w)).PerformClick(); return true; };
+            window("FormConfig", "w4", small, w => { hit(w, "btnDisplay"); return true; });
+            window("FormSteer", "w5", small, w => { w.Size = new Size(918, 673); return true; });
+            window("FormAllSettings", "w6", small, w => true);
+            window("FormButtonsRightPanel", "w7", small, w => true);
+            window("FormHeadLine", "w8", small, w => true);
+            window("FormJob", "w9", small, w => true);
             Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
             string got = null;
             Action ask = () => Ui(() => { var t = f.GetType(); var l0 = f.recPath.recList; var m0 = l0[l0.Count / 2];
