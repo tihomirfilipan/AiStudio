@@ -88,9 +88,20 @@ static class UiCheck
     {
         try
         {
+            Ui(() => { double e = f.pivotAxlePos.easting - 0, n = f.pivotAxlePos.northing; var hd = f.bnd.bndList[0].hdLine; hd.Clear();
+                var c = f.bnd.bndList[0].fenceLine; double me = c.Average(p => p.easting), mn = c.Average(p => p.northing);
+                foreach (var p in c) hd.Add(new vec3(me + (p.easting - me) * 0.78, mn + (p.northing - mn) * 0.78, p.heading)); f.bnd.isHeadlandOn = true; return null; });
+            foreach (int at in new[] { 47, 55, 62, 70, 76 })
+            {
+                Ui(() => { var l = f.recPath.recList; double de = f.pivotAxlePos.easting - l[at].easting, dn = f.pivotAxlePos.northing - l[at].northing;
+                    foreach (var p in l) { p.easting += de; p.northing += dn; }
+                    foreach (var q in f.bnd.bndList) foreach (var w in new[] { q.fenceLine, q.hdLine }) for (int k = 0; k < w.Count; k++) { var v = w[k]; w[k] = new vec3(v.easting + de, v.northing + dn, v.heading); }
+                    f.recPath.isFollowingRecPath = true; f.recPath.currentPositonIndex = at; f.sim.headingTrue = l[at].heading; f.sim.stepDistance = 0; return null; });
+                Wait(2000); See("t" + at);
+            }
             f.BeginInvoke(new Action(() => new FormHelp(f).ShowDialog(f)));
             Wait(2500); See("help");
-            Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).Close(); f.isJobStarted = false; return null; });
+            Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).Close(); f.JobClose(); return null; });
             Wait(500); Ui(() => { f.GetType().GetMethod("StartUpdater", All).Invoke(f, null); return null; });
             Wait(12000); See("updater_old");
             foreach (var p in System.Diagnostics.Process.GetProcessesByName("AgOpenGPS.Updater")) p.Kill();
