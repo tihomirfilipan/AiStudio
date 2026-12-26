@@ -594,15 +594,14 @@ namespace AgOpenGPS
 
         /// <summary>
         /// While the tractor is not driving along a pass (turn, way to the start, headland): the straight line in the field that the pass numbers stand on, right beside the headland line
-        /// where it turns and along its slant, and the angle (degrees, clockwise) at which the numbers lie along the passes.
+        /// where it turns and along its slant.
         /// "inward" is one screen pixel into the field, in metres. False while it drives along a pass.
         /// </summary>
-        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction, out vec2 inward, out double angle)
+        private bool TurnNumberLine(int idx, out vec2 origin, out vec2 direction, out vec2 inward)
         {
             origin = new vec2();
             inward = new vec2();
             direction = new vec2();
-            angle = 0;
             var list = recPath.recList;
             if (!FieldEndOfPasses(idx, out CRecPathPt end, out CRecPathPt before)) return false;
 
@@ -649,11 +648,6 @@ namespace AgOpenGPS
             double pixels = Math.Max(0.5, Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
             double inside = Math.Min(18 / pixels, Math.Max(1, shortest * 0.4));
             double along = values[values.Count / 2] - inside;
-
-            // the numbers turn with the field, but are never upside down
-            angle = Math.Atan2(x1 - x0, y0 - y1) * 180 / Math.PI;
-            if (angle > 90) angle -= 180;
-            else if (angle <= -90) angle += 180;
 
             origin = new vec2(end.easting + ue * along, end.northing + un * along);
             direction = new vec2(ve + ue * slope, vn + un * slope);
@@ -745,17 +739,83 @@ namespace AgOpenGPS
             return best;
         }
 
+        // the numbers on the screen: index in recPathLabels, place (x from the middle of the map)
+        private readonly List<KeyValuePair<int, RectangleF>> passNumberPlaces = new List<KeyValuePair<int, RectangleF>>();
+        private int passNumbersDrawn;
+
+        /// <summary>The pass (index in recPathLabels) whose number is at this point of the map, -1 if there is none.</summary>
+        private int PassNumberAt(Point p, out Rectangle place)
+        {
+            place = Rectangle.Empty;
+            if (!IsAutoPathActive || recPathLabels == null || unchecked(Environment.TickCount - passNumbersDrawn) > 2000) return -1;
+            float x = (float)(p.X - HudSide - HudWidth / 2.0);
+            int found = -1;
+            double nearest = double.MaxValue;
+            foreach (KeyValuePair<int, RectangleF> n in passNumberPlaces)
+            {
+                // a finger needs more room than the plate has
+                RectangleF box = RectangleF.Inflate(n.Value, 8, 12);
+                if (n.Key >= recPathLabels.Count || !box.Contains(x, p.Y)) continue;
+                double d = Math.Abs(x - box.X - box.Width / 2) + Math.Abs(p.Y - box.Y - box.Height / 2);
+                if (d >= nearest) continue;
+                nearest = d;
+                found = n.Key;
+                place = new Rectangle((int)(box.X + HudSide + HudWidth / 2.0), (int)box.Y, (int)box.Width, (int)box.Height);
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// Guides the tractor to a pass of the plan and goes on with the plan from there: onto the pass a little ahead when the
+        /// tractor is beside it and faces its driving direction, otherwise to the start of the pass.
+        /// </summary>
+        private void DriveToPass(string number)
+        {
+            if (!isJobStarted || recPath.isRecordOn || !UpdateRecPathLabels()) return;
+            int i = recPathLabels.FindIndex(l => !l.IsHeadland && l.Text == number);
+            if (i < 0) return;
+            var list = recPath.recList;
+            int from = Math.Max(0, recPathLabels[i].StartIndex), to = Math.Min(list.Count - 1, recPathLabels[i].EndIndex);
+            if (to <= from) return;
+
+            // the point of the pass beside the tractor
+            int near = from;
+            double nearest = double.MaxValue;
+            for (int k = from; k <= to; k++)
+            {
+                double d = glm.Distance(list[k].easting, list[k].northing, pivotAxlePos.easting, pivotAxlePos.northing);
+                if (d < nearest) { nearest = d; near = k; }
+            }
+            int start = from;
+            if (near > from && near < to && Math.Cos(list[near].heading - pivotAxlePos.heading) > 0.7)
+            {
+                // room for the curve over to it
+                double radius = yt.youTurnRadius * 1.2, room = 6 + Math.Max(8, Math.Min(2 * radius, Math.Sqrt(4 * radius * nearest)));
+                int k = near;
+                for (double on = 0; k < to && on < room; k++)
+                    on += glm.Distance(list[k].easting, list[k].northing, list[k + 1].easting, list[k + 1].northing);
+                if (k < to) start = k;
+            }
+
+            if (recPath.isDrivingRecordedPath) recPath.StopDrivingRecordedPath();
+            // no work on the way there; the plan switches it on again
+            if (autoBtnState == btnStates.Auto) btnSectionMasterAuto.PerformClick();
+            recPath.SetStartPoint(start, () => btnPathGoStop_Click(this, EventArgs.Empty));
+            if (recPath.isDrivingRecordedPath) TimedMessageBox(1500, T("Pass ", "Traka ") + number, T("The tractor is guided to this pass.", "Traktor se navodi na tu traku."));
+        }
+
         /// <summary>
         /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits on round plates, all in one straight line:
         /// a level row in front of the tractor (a column where the passes lie across the screen), and while the tractor is not along a pass
-        /// a line that stays in the field beside the headland line, turning with it. Numbers that have no room in the line are left out.
+        /// a line that stays in the field beside the headland line. The digits are always upright. Numbers that have no room in the line are left out.
         /// </summary>
         private void DrawRecPathPassNumbers()
         {
+            passNumberPlaces.Clear();
             if (!fbMatricesValid || !UpdateRecPathLabels()) return;
             var list = recPath.recList;
 
-            int idx = recPath.isFollowingRecPath ? recPath.currentPositonIndex : 0;
+            int idx = recPath.PlanIndex;
             int current = recPathLabels.FindIndex(l => !l.IsHeadland && l.EndIndex >= idx);
 
             // free part of the map: below the plan card, beside the touch buttons
@@ -803,7 +863,7 @@ namespace AgOpenGPS
             var places = new List<KeyValuePair<int, PointF>>();
             // never over the tractor
             Predicate<KeyValuePair<int, PointF>> onTractor = p => Math.Abs(p.Value.X - tractorX) < 35 && p.Value.Y > tractorY - 85 && p.Value.Y < tractorY + 50;
-            bool turning = TurnNumberLine(idx, out vec2 origin, out vec2 direction, out vec2 inward, out double angle);
+            bool turning = TurnNumberLine(idx, out vec2 origin, out vec2 direction, out vec2 inward);
             // the line beside the headland; when that is not on the screen, one across the passes beside the tractor
             for (int attempt = 0; turning && attempt < 3; attempt++)
             {
@@ -849,7 +909,6 @@ namespace AgOpenGPS
             if (places.Count < Math.Min(2, passes.Count))
             {
                 places.Clear();
-                angle = 0;
                 // the row that meets the most passes; in front of the tractor and far ahead when equal, never over the
                 // tractor, and the row of the last frame stays unless another one is clearly better
                 double bestValue = double.MinValue;
@@ -886,11 +945,6 @@ namespace AgOpenGPS
             }
             if (places.Count == 0) return;
 
-            // from here on in the turned frame of the numbers
-            double cos = Math.Cos(angle * Math.PI / 180), sin = Math.Sin(angle * Math.PI / 180);
-            places = places.ConvertAll(p => new KeyValuePair<int, PointF>(p.Key,
-                new PointF((float)(p.Value.X * cos + p.Value.Y * sin), (float)(p.Value.Y * cos - p.Value.X * sin))));
-
             // digits as large as the distance of the passes allows, but never tiny
             double full = PassNumberHeight / 16.0, unit = full;
             Func<int, double> plateWidth = q => Math.Max(21, recPathLabels[passes[q]].Text.Length * 12 + 6);
@@ -925,8 +979,6 @@ namespace AgOpenGPS
             GL.Disable(EnableCap.Texture2D);
             GL.Enable(EnableCap.Blend);
             GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            GL.PushMatrix();
-            GL.Rotate(angle, 0, 0, 1.0);
             var taken = new List<RectangleF>(places.Count);
             foreach (KeyValuePair<int, PointF> place in places)
             {
@@ -935,9 +987,10 @@ namespace AgOpenGPS
                 var box = new RectangleF((float)(place.Value.X - w / 2), (float)(place.Value.Y - h / 2), (float)w, (float)h);
                 if (taken.Exists(o => o.IntersectsWith(box))) continue;
                 taken.Add(box);
+                passNumberPlaces.Add(new KeyValuePair<int, RectangleF>(i, box));
                 DrawPassNumber(recPathLabels[i].Text, box, unit, i == current ? 0 : current >= 0 && i > current ? 1 : 2);
             }
-            GL.PopMatrix();
+            passNumbersDrawn = Environment.TickCount;
             GL.LineWidth(1.0f);
         }
 
@@ -1030,7 +1083,7 @@ namespace AgOpenGPS
             if (!UpdateRecPathLabels()) return;
 
             int n = recPath.recList.Count;
-            int idx = recPath.isFollowingRecPath ? recPath.currentPositonIndex : 0;
+            int idx = recPath.PlanIndex;
             if (idx < 0) idx = 0;
             if (idx >= n) idx = n - 1;
 
@@ -1236,7 +1289,7 @@ namespace AgOpenGPS
             }
 
             // plan: what is still ahead, passes yellow, turns grey
-            int idx = recPath.isFollowingRecPath ? recPath.currentPositonIndex : 0;
+            int idx = recPath.PlanIndex;
             int step = Math.Max(1, n / 4000);
             GL.LineWidth(1.2f);
             GL.Begin(PrimitiveType.LineStrip);

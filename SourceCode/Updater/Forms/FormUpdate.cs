@@ -32,6 +32,13 @@ namespace AgOpenGPS.Updater.Forms
         public FormUpdate(string currentVersion = null, string installPath = null)
         {
             InitializeComponent();
+            Text = lblTitle.Text = Lang.T("AgOpenGPS Updater", "AgOpenGPS ažuriranje");
+            chkIncludePrerelease.Text = Lang.T("Include pre-release", "Uključi i probne verzije");
+            btnCheckForUpdates.Text = Lang.T("Check for Updates", "Provjeri");
+            btnViewReleaseNotes.Text = Lang.T("View Release Notes", "Što je novo");
+            btnInstallUpdate.Text = Lang.T("Install Update", "Instaliraj");
+            btnClose.Text = Lang.T("Close", "Zatvori");
+            lblStatus.Text = Lang.T("Ready...", "Spremno...");
 
             _updateService = new UpdateService();
             _currentVersion = currentVersion ?? UpdateService.GetCurrentVersion();
@@ -76,18 +83,18 @@ namespace AgOpenGPS.Updater.Forms
             if (!_versionFromCommandLine)
             {
                 // Show error dialog and close
-                FormDialog.ShowError(this, "Updater Error",
-                    "The updater must be started from AgOpenGPS.\n\n" +
-                    "Please start AgOpenGPS first and use:\n" +
-                    "Menu → Tools → Check for Updates\n\n" +
-                    "This is required to detect your current version.");
+                FormDialog.ShowError(this, Lang.T("Updater Error", "Greška"),
+                    Lang.T("The updater must be started from AgOpenGPS.\n\nPlease start AgOpenGPS first and use:\n" +
+                        "Menu → Tools → Check for Updates\n\nThis is required to detect your current version.",
+                        "Ovaj program se pokreće iz AgOpenGPS-a.\n\nPrvo pokreni AgOpenGPS, pa u izborniku otvori Pomoć i klikni Ažuriraj.\n\n" +
+                        "Samo tako zna koju verziju imaš."));
 
                 this.BeginInvoke(new Action(() => this.Close()));
                 return;
             }
 
             // Display current version
-            lblCurrentVersion.Text = $"Current Version: {_currentVersion}";
+            lblCurrentVersion.Text = Lang.T($"Current Version: {_currentVersion}", $"Trenutna verzija: {_currentVersion}");
 
             UpdateService.RemoveOldUpdaterFiles(_installPath);
 
@@ -141,7 +148,7 @@ namespace AgOpenGPS.Updater.Forms
         {
             if (currentSource == _updateSource.Web)
             {
-                btnToggleSource.Text = "Use USB";
+                btnToggleSource.Text = Lang.T("Use USB", "Koristi USB");
                 btnToggleSource.BackColor = System.Drawing.Color.FromArgb(100, 100, 100);
                 btnToggleSource.Enabled = true;
                 btnCheckForUpdates.Enabled = !(_isInstalling && _isBusy);
@@ -149,20 +156,20 @@ namespace AgOpenGPS.Updater.Forms
 
                 if (_localUpdatePath != null && !string.IsNullOrEmpty(_localUpdateVersion))
                 {
-                    lblSourceInfo.Text = $"Web update (Local v{_localUpdateVersion} available)";
+                    lblSourceInfo.Text = Lang.T($"Web update (Local v{_localUpdateVersion} available)", $"S interneta (na USB-u je v{_localUpdateVersion})");
                 }
                 else if (_localUpdatePath != null)
                 {
-                    lblSourceInfo.Text = "Web update (Local update available)";
+                    lblSourceInfo.Text = Lang.T("Web update (Local update available)", "S interneta (ima i na USB-u)");
                 }
                 else
                 {
-                    lblSourceInfo.Text = "Web update (GitHub Releases)";
+                    lblSourceInfo.Text = Lang.T("Web update (GitHub Releases)", "S interneta (GitHub)");
                 }
             }
             else
             {
-                btnToggleSource.Text = "Use Web";
+                btnToggleSource.Text = Lang.T("Use Web", "Koristi internet");
                 btnToggleSource.BackColor = System.Drawing.Color.FromArgb(27, 151, 160);
                 btnToggleSource.Enabled = true;
                 btnCheckForUpdates.Enabled = false;
@@ -171,11 +178,11 @@ namespace AgOpenGPS.Updater.Forms
                 if (_localUpdatePath != null)
                 {
                     string versionText = !string.IsNullOrEmpty(_localUpdateVersion) ? $" v{_localUpdateVersion}" : "";
-                    lblSourceInfo.Text = $"Local{versionText}: {Path.GetFileName(_localUpdatePath)}";
+                    lblSourceInfo.Text = Lang.T("Local", "USB") + $"{versionText}: {Path.GetFileName(_localUpdatePath)}";
                 }
                 else
                 {
-                    lblSourceInfo.Text = "Local: No AgOpenGPS_*.zip found on USB";
+                    lblSourceInfo.Text = Lang.T("Local: No AgOpenGPS_*.zip found on USB", "USB: nema datoteke AgOpenGPS_*.zip");
                 }
             }
 
@@ -229,7 +236,7 @@ namespace AgOpenGPS.Updater.Forms
             }
             else
             {
-                lblSourceInfo.Text = "Web update - Click Check for Updates";
+                lblSourceInfo.Text = Lang.T("Web update - Click Check for Updates", "S interneta – klikni Provjeri");
                 UpdateUIState(_availableUpdate != null);
             }
 
@@ -249,13 +256,13 @@ namespace AgOpenGPS.Updater.Forms
             // Close button changes to Cancel when installing
             if (_isInstalling)
             {
-                btnClose.Text = "Cancel";
+                btnClose.Text = Lang.T("Cancel", "Prekini");
                 btnClose.BackColor = System.Drawing.Color.FromArgb(200, 60, 60); // Red
                 btnClose.Enabled = true;
             }
             else
             {
-                btnClose.Text = busy ? "Please wait..." : "Close";
+                btnClose.Text = busy ? Lang.T("Please wait...", "Pričekaj...") : Lang.T("Close", "Zatvori");
                 btnClose.BackColor = System.Drawing.Color.FromArgb(220, 80, 80); // Lighter red
                 btnClose.Enabled = !busy;
             }
@@ -271,12 +278,12 @@ namespace AgOpenGPS.Updater.Forms
 
             if (hasUpdate && _availableUpdate != null)
             {
-                lblLatestVersion.Text = $"Latest Version: {_availableUpdate.Version} (New!)";
+                lblLatestVersion.Text = Lang.T($"Latest Version: {_availableUpdate.Version} (New!)", $"Najnovija verzija: {_availableUpdate.Version} (novo!)");
                 lblLatestVersion.ForeColor = System.Drawing.Color.FromArgb(27, 151, 160);
             }
             else
             {
-                lblLatestVersion.Text = _isUpToDate ? $"Latest Version: {_currentVersion} (Up to date)" : "Latest Version: not checked yet";
+                lblLatestVersion.Text = _isUpToDate ? Lang.T($"Latest Version: {_currentVersion} (Up to date)", $"Najnovija verzija: {_currentVersion} (imaš je)") : Lang.T("Latest Version: not checked yet", "Najnovija verzija: još nije provjereno");
                 lblLatestVersion.ForeColor = System.Drawing.Color.FromArgb(60, 60, 80);
             }
         }
@@ -318,7 +325,7 @@ namespace AgOpenGPS.Updater.Forms
 
             string notes = !string.IsNullOrEmpty(_availableUpdate.Body)
                 ? _availableUpdate.Body
-                : "No release notes available.";
+                : Lang.T("No release notes available.", "Nema opisa izdanja.");
 
             FormReleaseNotes.ShowReleaseNotes(this, "AgOpenGPS Update", _availableUpdate.Version, notes);
         }
@@ -334,7 +341,7 @@ namespace AgOpenGPS.Updater.Forms
 
                 if (currentSource == _updateSource.Web)
                 {
-                    SetStatus("Checking GitHub releases...");
+                    SetStatus(Lang.T("Checking GitHub releases...", "Provjeravam na internetu..."));
                     bool includePrerelease = chkIncludePrerelease.Checked;
                     var (hasUpdate, releaseInfo, message) = await _updateService.CheckForUpdate(
                         _currentVersion, includePrerelease);
@@ -344,7 +351,7 @@ namespace AgOpenGPS.Updater.Forms
 
                     if (hasUpdate && releaseInfo != null)
                     {
-                        SetStatus($"Update available: {releaseInfo.Version} ({releaseInfo.ReleaseType})");
+                        SetStatus(Lang.T($"Update available: {releaseInfo.Version} ({releaseInfo.ReleaseType})", $"Dostupna je nova verzija: {releaseInfo.Version}"));
                         UpdateUIState(true);
                         UpdateSourceUI();
                     }
@@ -356,7 +363,7 @@ namespace AgOpenGPS.Updater.Forms
                 }
                 else // Local source
                 {
-                    SetStatus("Checking USB drive...");
+                    SetStatus(Lang.T("Checking USB drive...", "Provjeravam USB..."));
                     await Task.Delay(500); // Brief pause for UI update
 
                     var (found, filePath, version, location, message) = UsbUpdateService.CheckForLocalUpdate();
@@ -375,13 +382,13 @@ namespace AgOpenGPS.Updater.Forms
                             HtmlUrl = null
                         };
 
-                        SetStatus($"Local update found: {displayVersion}");
+                        SetStatus(Lang.T($"Local update found: {displayVersion}", $"Nađeno na USB-u: {displayVersion}"));
                         UpdateUIState(true);
                         UpdateSourceUI();
                     }
                     else
                     {
-                        SetStatus("No update found on USB drive.");
+                        SetStatus(Lang.T("No update found on USB drive.", "Na USB-u nema nove verzije."));
                         UpdateUIState(false);
                         UpdateSourceUI();
                     }
@@ -389,7 +396,7 @@ namespace AgOpenGPS.Updater.Forms
             }
             catch (Exception ex)
             {
-                SetStatus($"Error: {ex.Message}");
+                SetStatus(Lang.T($"Error: {ex.Message}", $"Greška: {ex.Message}"));
                 UpdateUIState(false);
             }
             finally
@@ -411,15 +418,21 @@ namespace AgOpenGPS.Updater.Forms
 
             var result = FormDialog.ShowConfirm(
                 this,
-                "Install Update",
-                $"Install update from {updateSource}?\n\nSource: {updateInfo}\n\nThis will:\n" +
-                "• Close AgOpenGPS and AgIO\n" +
-                "• Create a backup of your current installation\n" +
-                "• Install the update\n" +
-                "• Restart AgOpenGPS\n\n" +
-                "Do you want to continue?",
-                "Install",
-                "Cancel");
+                Lang.T("Install Update", "Instaliraj"),
+                Lang.T($"Install update from {updateSource}?\n\nSource: {updateInfo}\n\nThis will:\n" +
+                    "• Close AgOpenGPS and AgIO\n" +
+                    "• Create a backup of your current installation\n" +
+                    "• Install the update\n" +
+                    "• Restart AgOpenGPS\n\n" +
+                    "Do you want to continue?",
+                    $"Instalirati novu verziju ({updateSource})?\n\nVerzija: {updateInfo}\n\nProgram će:\n" +
+                    "• zatvoriti AgOpenGPS i AgIO\n" +
+                    "• spremiti kopiju sadašnje verzije\n" +
+                    "• instalirati novu verziju\n" +
+                    "• ponovno pokrenuti AgOpenGPS\n\n" +
+                    "Nastaviti?"),
+                Lang.T("Install", "Instaliraj"),
+                Lang.T("Cancel", "Odustani"));
 
             if (result != DialogResult.OK)
                 return;
@@ -446,19 +459,19 @@ namespace AgOpenGPS.Updater.Forms
             {
 
                 // Step 1: Close applications
-                SetStatus("Closing AgOpenGPS and AgIO...", true);
+                SetStatus(Lang.T("Closing AgOpenGPS and AgIO...", "Zatvaram AgOpenGPS i AgIO..."), true);
                 progressBar1.Value = 10;
 
                 var (closed, closeMsg) = await _updateService.CloseApplicationsAsync();
                 if (!closed)
                 {
                     // Non-fatal warning, continue
-                    SetStatus($"Warning: {closeMsg}");
+                    SetStatus(Lang.T($"Warning: {closeMsg}", $"Upozorenje: {closeMsg}"));
                 }
 
                 // Wait for applications to close
                 await System.Threading.Tasks.Task.Delay(2000);
-                SetStatus("Applications closed", true, 20);
+                SetStatus(Lang.T("Applications closed", "Programi su zatvoreni"), true, 20);
 
                 // Check for cancellation
                 token.ThrowIfCancellationRequested();
@@ -469,12 +482,12 @@ namespace AgOpenGPS.Updater.Forms
                 {
                     // Step 2: Download from GitHub
                     string tempDir = Path.Combine(Path.GetTempPath(), "AgOpenGPS_Update");
-                    SetStatus("Downloading from GitHub...", true, 30);
+                    SetStatus(Lang.T("Downloading from GitHub...", "Preuzimam..."), true, 30);
 
                     var progress = new Progress<double>(percent =>
                     {
                         int overallProgress = 30 + (int)(percent * 0.5); // 30-80% range
-                        SetStatus($"Downloading... {(int)percent}%", true, overallProgress);
+                        SetStatus(Lang.T($"Downloading... {(int)percent}%", $"Preuzimam... {(int)percent}%"), true, overallProgress);
                     });
 
                     var (downloaded, dlPath, downloadMsg) = await _updateService.DownloadUpdate(
@@ -484,17 +497,17 @@ namespace AgOpenGPS.Updater.Forms
 
                     if (!downloaded)
                     {
-                        ShowErrorFromBackground("Download Failed", $"Failed to download update:\n\n{downloadMsg}");
+                        ShowErrorFromBackground(Lang.T("Download Failed", "Preuzimanje nije uspjelo"), Lang.T($"Failed to download update:\n\n{downloadMsg}", $"Nova verzija nije preuzeta:\n\n{downloadMsg}"));
                         _isInstalling = false;
                         SetBusy(false);
-                        SetStatus("Download failed");
+                        SetStatus(Lang.T("Download failed", "Preuzimanje nije uspjelo"));
                         return;
                     }
 
                     downloadPath = dlPath;
 
                     // Step 3: Install update with progress
-                    SetStatus("Installing...", true, 85);
+                    SetStatus(Lang.T("Installing...", "Instaliram..."), true, 85);
                 }
                 else
                 {
@@ -506,28 +519,28 @@ namespace AgOpenGPS.Updater.Forms
                     downloadPath = Path.Combine(tempDir, tempFileName);
 
                     // Copy with progress
-                    SetStatus("Copying from USB...", true, 30);
+                    SetStatus(Lang.T("Copying from USB...", "Kopiram s USB-a..."), true, 30);
 
                     try
                     {
                         var fileProgress = new Progress<double>(percent =>
                         {
                             int overallProgress = 30 + (int)(percent * 0.5); // 30-80% range
-                            SetStatus($"Copying... {(int)percent}%", true, overallProgress);
+                            SetStatus(Lang.T($"Copying... {(int)percent}%", $"Kopiram... {(int)percent}%"), true, overallProgress);
                         });
 
                         await CopyFileWithProgressAsync(_localUpdatePath, downloadPath, fileProgress, token);
                     }
                     catch (Exception ex)
                     {
-                        ShowErrorFromBackground("Copy Failed", $"Failed to copy from USB:\n\n{ex.Message}");
+                        ShowErrorFromBackground(Lang.T("Copy Failed", "Kopiranje nije uspjelo"), Lang.T($"Failed to copy from USB:\n\n{ex.Message}", $"Kopiranje s USB-a nije uspjelo:\n\n{ex.Message}"));
                         _isInstalling = false;
                         SetBusy(false);
-                        SetStatus("Copy failed");
+                        SetStatus(Lang.T("Copy failed", "Kopiranje nije uspjelo"));
                         return;
                     }
 
-                    SetStatus("Installing...", true, 85);
+                    SetStatus(Lang.T("Installing...", "Instaliram..."), true, 85);
                 }
 
                 // Install update with progress
@@ -543,10 +556,10 @@ namespace AgOpenGPS.Updater.Forms
 
                 if (!installed)
                 {
-                    ShowErrorFromBackground("Installation Failed", $"Failed to install update:\n\n{installMsg}");
+                    ShowErrorFromBackground(Lang.T("Installation Failed", "Instalacija nije uspjela"), Lang.T($"Failed to install update:\n\n{installMsg}", $"Nova verzija nije instalirana:\n\n{installMsg}"));
                     _isInstalling = false;
                     SetBusy(false);
-                    SetStatus("Installation failed");
+                    SetStatus(Lang.T("Installation failed", "Instalacija nije uspjela"));
                     return;
                 }
 
@@ -561,13 +574,13 @@ namespace AgOpenGPS.Updater.Forms
                 catch { }
 
                 // Restart application
-                SetStatus("Restarting...", true, 100);
+                SetStatus(Lang.T("Restarting...", "Ponovno pokrećem..."), true, 100);
                 await System.Threading.Tasks.Task.Delay(1000);
 
                 var (restarted, restartMsg) = _updateService.RestartApplication(_installPath);
 
                 // Show success message briefly
-                SetStatus("Complete! Restarting...");
+                SetStatus(Lang.T("Complete! Restarting...", "Gotovo! Ponovno pokrećem..."));
                 await System.Threading.Tasks.Task.Delay(2000);
 
                 // Close updater
@@ -578,19 +591,19 @@ namespace AgOpenGPS.Updater.Forms
                 // User cancelled the operation
                 _isInstalling = false;
                 SetBusy(false);
-                SetStatus("Cancelled");
+                SetStatus(Lang.T("Cancelled", "Prekinuto"));
                 progressBar1.Visible = false;
 
-                ShowInfoFromBackground("Cancelled", "Update was cancelled.");
+                ShowInfoFromBackground(Lang.T("Cancelled", "Prekinuto"), Lang.T("Update was cancelled.", "Ažuriranje je prekinuto."));
             }
             catch (Exception ex)
             {
                 _isInstalling = false;
                 SetBusy(false);
-                SetStatus($"Error: {ex.Message}");
+                SetStatus(Lang.T($"Error: {ex.Message}", $"Greška: {ex.Message}"));
                 progressBar1.Visible = false;
 
-                ShowErrorFromBackground("Error", $"An error occurred:\n\n{ex.Message}");
+                ShowErrorFromBackground(Lang.T("Error", "Greška"), Lang.T($"An error occurred:\n\n{ex.Message}", $"Došlo je do greške:\n\n{ex.Message}"));
             }
         }
 
@@ -648,12 +661,12 @@ namespace AgOpenGPS.Updater.Forms
             {
                 // Cancel the ongoing operation
                 _cancellationTokenSource?.Cancel();
-                SetStatus("Cancelling...");
+                SetStatus(Lang.T("Cancelling...", "Prekidam..."));
             }
             else if (_isBusy)
             {
                 // Busy but not installing - can't cancel
-                FormDialog.ShowInfo(this, "Please Wait", "Please wait for the current operation to complete.");
+                FormDialog.ShowInfo(this, Lang.T("Please Wait", "Pričekaj"), Lang.T("Please wait for the current operation to complete.", "Pričekaj da se trenutna radnja završi."));
             }
             else
             {

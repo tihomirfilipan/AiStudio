@@ -18,7 +18,7 @@ namespace AgOpenGPS.Updater.Services
         private const string AgIOProcessName = "AgIO";
         private const int MaxWaitSeconds = 10;
 
-        public const string UpToDateMessage = "You're using the latest version. No update needed.";
+        public static string UpToDateMessage => Lang.T("You're using the latest version. No update needed.", "Imaš najnoviju verziju.");
 
         /// <summary>
         /// Checks for updates and returns the release info if an update is available.
@@ -37,7 +37,7 @@ namespace AgOpenGPS.Updater.Services
                         return (
                             true,
                             updateInfo,
-                            $"Update available: {updateInfo.Version} ({updateInfo.ReleaseType})"
+                            Lang.T($"Update available: {updateInfo.Version} ({updateInfo.ReleaseType})", $"Dostupna je nova verzija: {updateInfo.Version}")
                         );
                     }
 
@@ -46,7 +46,7 @@ namespace AgOpenGPS.Updater.Services
             }
             catch (Exception ex)
             {
-                return (false, null, $"Failed to check for updates: {ex.Message}");
+                return (false, null, Lang.T($"Failed to check for updates: {ex.Message}", $"Provjera nije uspjela: {ex.Message}"));
             }
         }
 
@@ -68,7 +68,7 @@ namespace AgOpenGPS.Updater.Services
 
                 if (asset == null)
                 {
-                    return (false, null, "No suitable download asset found in this release.");
+                    return (false, null, Lang.T("No suitable download asset found in this release.", "U ovom izdanju nema datoteke za preuzimanje."));
                 }
 
                 // Ensure target directory exists
@@ -84,11 +84,11 @@ namespace AgOpenGPS.Updater.Services
                     await githubService.DownloadAsset(asset.BrowserDownloadUrl, downloadPath, progress);
                 }
 
-                return (true, downloadPath, $"Successfully downloaded {asset.Name}");
+                return (true, downloadPath, Lang.T($"Successfully downloaded {asset.Name}", $"Preuzeto: {asset.Name}"));
             }
             catch (Exception ex)
             {
-                return (false, null, $"Download failed: {ex.Message}");
+                return (false, null, Lang.T($"Download failed: {ex.Message}", $"Preuzimanje nije uspjelo: {ex.Message}"));
             }
         }
 
@@ -112,7 +112,7 @@ namespace AgOpenGPS.Updater.Services
                 if (!createdNew)
                 {
                     // Another updater instance is already running
-                    return (false, "Another updater instance is already running.");
+                    return (false, Lang.T("Another updater instance is already running.", "Ažuriranje je već pokrenuto."));
                 }
 
                 bool agOpenClosed = await CloseProcessAsync(AgOpenGPSProcessName);
@@ -122,7 +122,7 @@ namespace AgOpenGPS.Updater.Services
                 {
                     updaterMutex.ReleaseMutex();
                     updaterMutex.Dispose();
-                    return (true, "No applications were running.");
+                    return (true, Lang.T("No applications were running.", "Programi nisu bili pokrenuti."));
                 }
 
                 // Keep mutex alive during update - will be released when UpdateService is disposed
@@ -130,12 +130,12 @@ namespace AgOpenGPS.Updater.Services
                 _updaterMutex = updaterMutex;
                 updaterMutex = null; // Don't dispose here, will be disposed in cleanup
 
-                return (true, "Applications closed successfully.");
+                return (true, Lang.T("Applications closed successfully.", "Programi su zatvoreni."));
             }
             catch (Exception ex)
             {
                 updaterMutex?.Dispose();
-                return (false, $"Failed to close applications: {ex.Message}");
+                return (false, Lang.T($"Failed to close applications: {ex.Message}", $"Programi se nisu zatvorili: {ex.Message}"));
             }
         }
 
@@ -210,30 +210,30 @@ namespace AgOpenGPS.Updater.Services
                 // Validate inputs
                 if (!File.Exists(zipPath))
                 {
-                    return (false, "Update file not found.");
+                    return (false, Lang.T("Update file not found.", "Datoteka nove verzije nije nađena."));
                 }
 
                 if (!Directory.Exists(installPath))
                 {
-                    return (false, "Installation directory does not exist.");
+                    return (false, Lang.T("Installation directory does not exist.", "Mapa programa ne postoji."));
                 }
 
                 // Step 1: Create backup
-                progress?.Report(new InstallProgress { Phase = "Creating backup...", Percent = 0, OverallPercent = 0 });
+                progress?.Report(new InstallProgress { Phase = Lang.T("Creating backup...", "Spremam kopiju..."), Percent = 0, OverallPercent = 0 });
                 await Task.Run(() =>
                 {
                     backupPath = CreateBackup(installPath, currentVersion);
                 });
 
                 // Step 2: Extract zip to temp
-                progress?.Report(new InstallProgress { Phase = "Extracting files...", Percent = 0, OverallPercent = 20 });
+                progress?.Report(new InstallProgress { Phase = Lang.T("Extracting files...", "Raspakiravam..."), Percent = 0, OverallPercent = 20 });
 
                 string tempExtractPath = await Task.Run(() =>
                 {
                     return ExtractZipToTemp(zipPath);
                 });
 
-                progress?.Report(new InstallProgress { Phase = "Installing files...", Percent = 30, OverallPercent = 50 });
+                progress?.Report(new InstallProgress { Phase = Lang.T("Installing files...", "Instaliram..."), Percent = 30, OverallPercent = 50 });
 
                 // Step 3: Copy files with progress reporting
                 var (success, errorMessage) = await CopyFilesWithProgressAsync(tempExtractPath, installPath, progress);
@@ -256,19 +256,19 @@ namespace AgOpenGPS.Updater.Services
                         try
                         {
                             await Task.Run(() => RestoreBackup(backupPath, installPath));
-                            return (false, $"{errorMessage}\nBackup was restored.");
+                            return (false, Lang.T($"{errorMessage}\nBackup was restored.", $"{errorMessage}\nVraćena je stara verzija."));
                         }
                         catch
                         {
-                            return (false, $"{errorMessage}\nBackup restoration also failed!");
+                            return (false, Lang.T($"{errorMessage}\nBackup restoration also failed!", $"{errorMessage}\nNi vraćanje stare verzije nije uspjelo!"));
                         }
                     }
                     return (false, errorMessage);
                 }
 
                 // Success
-                progress?.Report(new InstallProgress { Phase = "Complete!", Percent = 100, OverallPercent = 100 });
-                return (true, $"Update installed successfully.\n{errorMessage}\nBackup: {new DirectoryInfo(backupPath).Name}");
+                progress?.Report(new InstallProgress { Phase = Lang.T("Complete!", "Gotovo!"), Percent = 100, OverallPercent = 100 });
+                return (true, Lang.T($"Update installed successfully.\n{errorMessage}\nBackup: {new DirectoryInfo(backupPath).Name}", $"Nova verzija je instalirana.\n{errorMessage}\nKopija: {new DirectoryInfo(backupPath).Name}"));
             }
             catch (Exception ex)
             {
@@ -278,15 +278,15 @@ namespace AgOpenGPS.Updater.Services
                     try
                     {
                         await Task.Run(() => RestoreBackup(backupPath, installPath));
-                        return (false, $"Update failed: {ex.Message}\nBackup was restored.");
+                        return (false, Lang.T($"Update failed: {ex.Message}\nBackup was restored.", $"Ažuriranje nije uspjelo: {ex.Message}\nVraćena je stara verzija."));
                     }
                     catch
                     {
-                        return (false, $"Update failed: {ex.Message}\nBackup restoration also failed!");
+                        return (false, Lang.T($"Update failed: {ex.Message}\nBackup restoration also failed!", $"Ažuriranje nije uspjelo: {ex.Message}\nNi vraćanje stare verzije nije uspjelo!"));
                     }
                 }
 
-                return (false, $"Update failed: {ex.Message}");
+                return (false, Lang.T($"Update failed: {ex.Message}", $"Ažuriranje nije uspjelo: {ex.Message}"));
             }
         }
 
@@ -468,23 +468,23 @@ namespace AgOpenGPS.Updater.Services
                         int overallPercent = 50 + (currentPercent / 2); // 50-100% range
                         progress?.Report(new InstallProgress
                         {
-                            Phase = $"Installing... {currentPercent}%",
+                            Phase = Lang.T($"Installing... {currentPercent}%", $"Instaliram... {currentPercent}%"),
                             Percent = currentPercent,
                             OverallPercent = overallPercent
                         });
                     }
 
-                    string message = $"Extracted {copiedFiles} files";
+                    string message = Lang.T($"Extracted {copiedFiles} files", $"Datoteka: {copiedFiles}");
                     if (skippedFiles > 0)
-                        message += $", skipped {skippedFiles} preserved files";
+                        message += Lang.T($", skipped {skippedFiles} preserved files", $", zadržano: {skippedFiles}");
                     if (lockedFiles > 0)
-                        message += $", {lockedFiles} locked files";
+                        message += Lang.T($", {lockedFiles} locked files", $", zauzeto: {lockedFiles}");
 
                     return (true, message);
                 }
                 catch (Exception ex)
                 {
-                    return (false, $"Installation failed: {ex.Message}");
+                    return (false, Lang.T($"Installation failed: {ex.Message}", $"Instalacija nije uspjela: {ex.Message}"));
                 }
             });
         }
@@ -747,7 +747,7 @@ namespace AgOpenGPS.Updater.Services
 
                 if (!File.Exists(exePath))
                 {
-                    return (false, "AgOpenGPS.exe not found in installation directory.");
+                    return (false, Lang.T("AgOpenGPS.exe not found in installation directory.", "U mapi programa nema AgOpenGPS.exe."));
                 }
 
                 var startInfo = new ProcessStartInfo
@@ -760,11 +760,11 @@ namespace AgOpenGPS.Updater.Services
 
                 Process.Start(startInfo);
 
-                return (true, "AgOpenGPS restarted successfully.");
+                return (true, Lang.T("AgOpenGPS restarted successfully.", "AgOpenGPS je ponovno pokrenut."));
             }
             catch (Exception ex)
             {
-                return (false, $"Failed to restart AgOpenGPS: {ex.Message}");
+                return (false, Lang.T($"Failed to restart AgOpenGPS: {ex.Message}", $"AgOpenGPS se nije pokrenuo: {ex.Message}"));
             }
         }
 

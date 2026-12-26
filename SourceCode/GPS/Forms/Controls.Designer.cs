@@ -1643,7 +1643,7 @@ namespace AgOpenGPS
             // Prevent updater when field is open
             if (isJobStarted)
             {
-                FormDialog.Show("Updater", "Close Field first to run Updater", AgOpenGPS.Forms.DialogSeverity.Info);
+                FormDialog.Show("Updater", T("Close Field first to run Updater", "Prvo zatvori polje, pa onda ažuriraj."), AgOpenGPS.Forms.DialogSeverity.Info);
                 return;
             }
 
@@ -1665,7 +1665,7 @@ namespace AgOpenGPS
                 var processInfo = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = updaterPath,
-                    Arguments = $"--current-version \"{Program.SemVer}\"",
+                    Arguments = $"--current-version \"{Program.SemVer}\" --language {T("en", "hr")}",
                     UseShellExecute = true
                 };
 

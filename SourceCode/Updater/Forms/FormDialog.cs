@@ -14,6 +14,7 @@ namespace AgOpenGPS.Updater.Forms
         public FormDialog()
         {
             InitializeComponent();
+            Text = Lang.T("AgOpenGPS Updater", "AgOpenGPS ažuriranje");
         }
 
         /// <summary>

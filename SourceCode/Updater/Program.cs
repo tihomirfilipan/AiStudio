@@ -36,6 +36,10 @@ namespace AgOpenGPS.Updater
                 {
                     installPath = args[++i];
                 }
+                else if (arg.Equals("--language", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    Lang.Set(args[++i]);
+                }
                 else if (arg.Equals("--firmware", StringComparison.OrdinalIgnoreCase))
                 {
                     showFirmwareUpdate = true;

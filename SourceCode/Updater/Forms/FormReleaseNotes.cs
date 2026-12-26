@@ -12,6 +12,8 @@ namespace AgOpenGPS.Updater.Forms
         public FormReleaseNotes()
         {
             InitializeComponent();
+            Text = Lang.T("Release Notes", "Što je novo");
+            btnClose.Text = Lang.T("Close", "Zatvori");
         }
 
         /// <summary>
@@ -22,8 +24,8 @@ namespace AgOpenGPS.Updater.Forms
             using (var dialog = new FormReleaseNotes())
             {
                 dialog.Text = title;
-                dialog.lblTitle.Text = $"Release Notes - {version}";
-                dialog.txtNotes.Text = !string.IsNullOrEmpty(releaseNotes) ? releaseNotes : "No release notes available.";
+                dialog.lblTitle.Text = Lang.T($"Release Notes - {version}", $"Što je novo – {version}");
+                dialog.txtNotes.Text = !string.IsNullOrEmpty(releaseNotes) ? releaseNotes : Lang.T("No release notes available.", "Nema opisa izdanja.");
                 dialog.StartPosition = FormStartPosition.CenterParent;
 
                 if (parent != null && !parent.IsDisposed)

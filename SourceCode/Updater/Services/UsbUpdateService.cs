@@ -221,11 +221,11 @@ namespace AgOpenGPS.Updater.Services
                 }
 
                 return (false, null, null, null,
-                    "No update file found.\n\nPlace AgOpenGPS_X.Y.Z.zip in the root of your USB drive.");
+                    Lang.T("No update file found.\n\nPlace AgOpenGPS_X.Y.Z.zip in the root of your USB drive.", "Nema datoteke.\n\nStavi AgOpenGPS_X.Y.Z.zip na USB, izvan mapa."));
             }
             catch (Exception ex)
             {
-                return (false, null, null, null, $"Error checking USB: {ex.Message}");
+                return (false, null, null, null, Lang.T($"Error checking USB: {ex.Message}", $"Greška kod provjere USB-a: {ex.Message}"));
             }
         }
 
