@@ -107,8 +107,8 @@ namespace AgOpenGPS
                 "Linije vođenja", "Siva: prebacuje na liniju vođenja, putanja se gasi. U boji: otvara izbornik za nove linije i pomicanje.");
             Add("btnAutoPlan", "Automatic plan", "Grey: switches to the saved path, the guidance line goes off. Coloured: makes a new plan for the field.",
                 "Automatski plan", "Siva: prebacuje na spremljenu putanju, linija vođenja se gasi. U boji: izrađuje novi plan za polje.");
-            Add("btnAutoRouter", "AutoRouter", "Opens the AutoRouter: passes, headlands and the driving order of the field.",
-                "AutoRouter", "Otvara AutoRouter: prolazi, uvratine i redoslijed vožnje za polje.");
+            Add("btnAutoRouter", "AutoRouter", "Grey: switches to the saved path, the guidance line goes off. Coloured, or no saved path: opens the AutoRouter.",
+                "AutoRouter", "Siva: prebacuje na spremljenu putanju, linija vođenja se gasi. U boji, ili kad nema putanje: otvara AutoRouter.");
             Add("btnFieldClose", "Close the field", "Saves everything and closes the open field.",
                 "Zatvori polje", "Sprema sve i zatvara otvoreno polje.");
             Add("btnDeleteApplied", "Delete the work", "Deletes the worked area of this field, after a question. The boundary, lines and plans stay.",

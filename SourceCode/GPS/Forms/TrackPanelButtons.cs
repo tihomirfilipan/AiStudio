@@ -92,7 +92,8 @@ namespace AgOpenGPS
         {
             var hidden = HiddenSet(Properties.Settings.Default.setBottomPanel_hidden);
             // the way back from the guidance line to the loaded path is there also when the button is switched off
-            bool isPathWaiting = trk.idx > -1 && recPath.recList.Count > 4 && !recPath.isRecordOn;
+            bool isPathWaiting = hidden.Contains("btnAutoRouter") && (trk.idx > -1 || ct.isContourBtnOn)
+                && recPath.recList.Count > 4 && !recPath.isRecordOn;
             foreach (Control c in panelBottom.Controls)
                 if (hidden.Contains(c.Name)) c.Visible = c == btnAutoPlan && isPathWaiting;
         }

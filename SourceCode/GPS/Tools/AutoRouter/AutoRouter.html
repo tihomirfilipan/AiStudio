@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v190</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v191</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -2430,6 +2430,26 @@ function planFieldOnce(boundary, o) {
     best.cost = cost;
     return best;
   }
+  // turned round by much more than a U-turn: the path crosses itself
+  function loopsRound(t) {
+    var q = turnPoints(t), a = 0, p = null, h, d; if (!q) return false;
+    for (var i = 1; i < q.length; i++) {
+      if (dist(q[i - 1], q[i]) < 0.02) continue;
+      h = headOf(q[i - 1], q[i]);
+      if (p !== null) { d = h - p; a += Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(a) > 4.5) return true; }
+      p = h;
+    }
+    return false;
+  }
+  function withoutLoop(sa, sb, Rt, t) {
+    var over = Math.max(TIGHT_OVER, overFence(turnPoints(t))), best = null, axle = Math.max(0.3, axleOver(turnPoints(t)));
+    [shuttleFor, tightFor].forEach(function (f) {
+      var x = f(sa.pass, !sa.rev, sb.pass, sb.rev, Rt); if (!x) return;
+      var q = turnPoints(x); if (overFence(q) > over + 0.5 || axleOver(q) > axle) return;
+      if (!best || x.len < best.len) best = x;
+    });
+    return best && best.len <= t.len + 20 ? best : t;
+  }
   function solveTurn1(A, aB, B, bB, Rt, fine, shift, minA, minB) {
     var b0 = solveTurn0(A, aB, B, bB, Rt, fine, shift, minA, minB);
     if (b0 && b0.clean && b0.rot <= ROT_OK) return b0;
@@ -3166,6 +3186,8 @@ function planFieldOnce(boundary, o) {
             if (lt4 && lt4.bare <= 0.7 * bare) t = lt4;
           }
         }
+        // a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
+        if (t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
         out.sol.push(t);
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass

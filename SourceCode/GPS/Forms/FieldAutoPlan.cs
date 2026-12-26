@@ -99,7 +99,7 @@ namespace AgOpenGPS
             && (panelDrag.Visible || recPath.isDrivingRecordedPath);
 
         /// <summary>The path is on the map unless a guidance line is on in place of it.</summary>
-        private bool IsPathShown => trk.idx < 0 || IsAutoPathActive || recPath.isRecordOn;
+        private bool IsPathShown => trk.idx < 0 && !ct.isContourBtnOn || IsAutoPathActive || recPath.isRecordOn;
 
         private void UpdateAutoPlanButtons()
         {
@@ -121,6 +121,7 @@ namespace AgOpenGPS
             {
                 autoPlanButtonState = state;
                 btnAutoPlan.Image = state == 1 ? autoPlanIconOn : autoPlanIconOff;
+                if (btnAutoRouter != null) btnAutoRouter.Image = state == 1 ? routerIconOn : routerIconOff;
             }
 
             int trackState = trk.idx > -1 ? 1 : 0;

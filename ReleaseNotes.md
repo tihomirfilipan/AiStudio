@@ -1,3 +1,6 @@
+• Tipka R (AutoRouter) je siva dok je uključena linija vođenja. Klik na sivu prebacuje na spremljenu putanju i gasi liniju, AutoRouter se ne otvara. AutoRouter se otvara kad je R u boji ili kad putanje nema.
+• Kontura i putanja također više nisu uključene zajedno.
+• Plan bez suvišnih petlji: gdje bi traktor vozio puni krug, okrene se s vožnjom unatrag ako ima mjesta. Za to treba ponovno izračunati plan.
 • Simulator: tipka naprijed uvijek vozi naprijed. Prije je traktor znao ostati okrenut za 180°, pa se vožnja naprijed prikazivala kao vožnja unatrag.
 
 Verzija 0.1.196

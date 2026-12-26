@@ -41,6 +41,8 @@ namespace AgOpenGPS
 
             if (ct.isContourBtnOn)
             {
+                //only one of them is on: the path is switched off
+                PathOff();
                 DisableYouTurnButtons();
                 guidanceLookAheadTime = 0.5;
                 btnContourLock.Image = Resources.ColorUnlocked;
@@ -2416,11 +2418,8 @@ namespace AgOpenGPS
 
         private void btnSimSpeedUp_MouseDown(object sender, System.Windows.Forms.MouseEventArgs e)
         {
-            if (sim.stepDistance < 0)
-            {
-                sim.stepDistance = 0;
-                return;
-            }
+            //forward means forward, also from driving backwards
+            if (sim.stepDistance < 0) sim.stepDistance = 0;
             if (sim.stepDistance < 0.2) sim.stepDistance += 0.02;
             else sim.stepDistance *= 1.15;
 

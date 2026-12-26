@@ -20,6 +20,7 @@ namespace AgOpenGPS
     public partial class FormGPS
     {
         private Button btnAutoRouter;
+        private Bitmap routerIconOn, routerIconOff;
 
         private void AddAutoRouter(int menuIndex)
         {
@@ -42,12 +43,15 @@ namespace AgOpenGPS
                 FlatStyle = FlatStyle.Flat,
                 Margin = new Padding(0),
                 Size = btnTrack.Size,
-                Image = AutoPlanIcon(48, "R"),
                 ImageAlign = ContentAlignment.MiddleCenter,
                 UseVisualStyleBackColor = false
             };
             btnAutoRouter.FlatAppearance.BorderSize = 0;
-            btnAutoRouter.Click += (s, e) => OpenAutoRouter();
+            routerIconOn = AutoPlanIcon(48, "R");
+            routerIconOff = GreyIcon(routerIconOn);
+            btnAutoRouter.Image = routerIconOff;
+            // grey: to the saved path, like the A button; in colour, or no path yet: a plan
+            btnAutoRouter.Click += (s, e) => { if (IsAutoPathActive || !SwitchToPath()) OpenAutoRouter(); };
             panelBottom.Controls.Add(btnAutoRouter);
             panelBottom.Controls.SetChildIndex(btnAutoRouter, panelBottom.Controls.GetChildIndex(btnAutoPlan) + 1);
 
