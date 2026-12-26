@@ -174,7 +174,7 @@ namespace AgOpenGPS.Helpers
         {
             if (isPressed && !isShownByHold && Passed(heldSince + HoldTime))
             {
-                if (isFinger || (Control.MouseButtons & MouseButtons.Left) != 0) 
+                if (isFinger || (Control.MouseButtons & MouseButtons.Left) != 0)
                 {
                     isShownByHold = true;
                     if (held.Held == null) Show(held); else held.Held();
