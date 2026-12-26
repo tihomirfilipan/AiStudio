@@ -670,7 +670,7 @@ namespace AgOpenGPS
             bool following = recPath.isFollowingRecPath;
             Predicate<RunLabel> isPass = l => !l.IsHeadland && l.StartIndex >= 0 && l.EndIndex < list.Count && l.EndIndex > l.StartIndex;
             int next = recPathLabels.FindIndex(l => l.EndIndex >= idx);
-            RunLabel label = null;
+            RunLabel label = default(RunLabel);
             bool atStart = true;
 
             if (next >= 0 && isPass(recPathLabels[next]))
@@ -698,7 +698,7 @@ namespace AgOpenGPS
                         if (d < nearest) { nearest = d; label = l; atStart = side == 0; }
                     }
                 }
-                if (label == null) return false;
+                if (nearest == double.MaxValue) return false;
             }
 
             end = list[atStart ? label.StartIndex : label.EndIndex];
