@@ -438,7 +438,7 @@ namespace AgOpenGPS
         }
 
         // Runs on a background thread
-        private static List<SavedFieldOutline> ReadSavedFields(string root)
+        private static List<SavedFieldOutline> ReadSavedFields(string root, string first = null)
         {
             var list = new List<SavedFieldOutline>();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
@@ -471,7 +471,63 @@ namespace AgOpenGPS
                     Log.EventWriter("Field browser: skipped " + dir + " " + ex.Message);
                 }
             }
+            RemoveDoubleOutlines(list, first);
             return list;
+        }
+
+        /// <summary>
+        /// The same parcel may be saved in several folders (a copy under another name, a folder with all parcels of a KML),
+        /// often with slightly different boundaries. Only one outline of it stays: a field of its own goes before a collection
+        /// of parcels, then the boundary saved last. The files are not touched.
+        /// </summary>
+        private static void RemoveDoubleOutlines(List<SavedFieldOutline> list, string first)
+        {
+            const int collection = 5;       // more rings than that: many parcels in one folder
+            var kept = new List<Tuple<SavedFieldOutline, double, double, double>>();   // field, lat, lon, area
+            var saved = new Dictionary<SavedFieldOutline, DateTime>();
+            foreach (SavedFieldOutline f in list)
+                saved[f] = File.GetLastWriteTimeUtc(Path.Combine(Path.GetDirectoryName(f.FieldFile), "Boundary.txt"));
+
+            foreach (SavedFieldOutline f in list.OrderBy(x => x.Name == first ? 0 : x.RingsWgs.Count <= collection ? 1 : 2)
+                .ThenByDescending(x => saved[x]).ToList())
+            {
+                f.RingsWgs.RemoveAll(ring =>
+                {
+                    if (!RingCentre(ring, out double lat, out double lon, out double area)) return false;
+                    double mLon = 111320 * Math.Cos(lat * Math.PI / 180);
+                    foreach (var k in kept)
+                    {
+                        double dn = (k.Item2 - lat) * 111132, de = (k.Item3 - lon) * mLon;
+                        if (k.Item1 != f && dn * dn + de * de < 64 && k.Item4 > 0.88 * area && area > 0.88 * k.Item4) return true;
+                    }
+                    kept.Add(Tuple.Create(f, lat, lon, area));
+                    return false;
+                });
+            }
+            list.RemoveAll(f => f.RingsWgs.Count == 0);
+        }
+
+        // Centre of the area and the area in m2; false for a line without an area
+        private static bool RingCentre(List<Wgs84> ring, out double lat, out double lon, out double area)
+        {
+            double lat0 = ring[0].Latitude, lon0 = ring[0].Longitude, mLon = 111320 * Math.Cos(lat0 * Math.PI / 180);
+            double a2 = 0, se = 0, sn = 0;
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                double e1 = (ring[j].Longitude - lon0) * mLon, n1 = (ring[j].Latitude - lat0) * 111132;
+                double e2 = (ring[i].Longitude - lon0) * mLon, n2 = (ring[i].Latitude - lat0) * 111132;
+                double c = e1 * n2 - e2 * n1;
+                a2 += c;
+                se += (e1 + e2) * c;
+                sn += (n1 + n2) * c;
+            }
+            lat = lat0;
+            lon = lon0;
+            area = Math.Abs(a2) / 2;
+            if (area < 1) return false;
+            lat += sn / (3 * a2) / 111132;
+            lon += se / (3 * a2) / mLon;
+            return true;
         }
 
         private void ConvertSavedFields(LocalPlane plane)

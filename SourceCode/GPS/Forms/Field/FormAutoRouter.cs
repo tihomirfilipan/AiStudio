@@ -79,7 +79,7 @@ namespace AgOpenGPS.Forms.Field
             }
             catch (Exception ex)
             {
-                if (IsDisposed) return;
+                if (IsDisposed || Disposing || !Visible) return;   // closed before the page was there
                 Log.EventWriter("AutoRouter window: " + ex);
                 string msg = ex is WebView2RuntimeNotFoundException
                     ? FormGPS.T("Microsoft Edge WebView2 Runtime is missing on this computer. Install it from the Microsoft page and open the AutoRouter again.",

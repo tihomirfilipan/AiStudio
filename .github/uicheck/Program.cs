@@ -84,7 +84,9 @@ static class UiCheck
         Wait(2500);
     }
     static void Work() { Ui(() => { f.sim.stepDistance = 0.4; Click("btnSectionMasterManual"); return null; }); Wait(6000); Ui(() => { f.sim.stepDistance = 0; return null; }); Wait(500); }
-    static string Bg(string from) { string l = AgLibrary.Logging.Log.sbEvents.ToString(); return string.Join(" | ", l.Split('\r').Where(x => x.Contains("AutoRouter"))); }
+    static string Bg(string from) { string l = AgLibrary.Logging.Log.sbEvents.ToString(); foreach (string x in l.Split('\r')) if (x.Contains("AutoRouter") && !seen.Contains(x)) seen.Add(x); return string.Join(" | ", seen); }
+    static readonly List<string> seen = new List<string>();
+    static string Bs() => "planned " + ((HashSet<string>)Get("backgroundPlanned")).Count + " idle " + Get("backgroundIdleSeconds") + " worker " + (Get("backgroundWorker") != null) + " failed " + Get("backgroundPlansFailed");
     static string Sim() => (string)Ui(() => "timer " + f.timerSim.Enabled + " panel " + ((Control)Get("panelSim")).Visible + " mark " + ((ToolStripMenuItem)Get("simulatorOnToolStripMenuItem")).Checked + " setting " + Settings.Default.setMenu_isSimulatorOn + " steer " + f.isBtnAutoSteerOn + " manual " + f.manualBtnState + " job " + f.isJobStarted);
     static void Hints()
     {
@@ -98,10 +100,12 @@ static class UiCheck
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             string b2 = Path.Combine(root, "Test2", "Boundary.txt"); File.WriteAllLines(b2, File.ReadAllLines(b2).Select(x => { var p = x.Split(','); if (p.Length < 3) return x; p[0] = (double.Parse(p[0], inv) * 1.2 + 300).ToString("F3", inv); return string.Join(",", p); }));
             Log("shot sim before " + Sim());
-            for (int i = 0; i < 45; i++) { Wait(1000); if (Bg("").Split('|').Count(x => x.Contains(" ms")) > 1) break; }
-            Wait(1500); Log("shot planned " + Ui(() => Bg("")) + " worker " + (Get("backgroundWorker") != null));
-            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(6000); See("r_window");
+            for (int i = 0; i < 75; i++) { Wait(1000); Ui(() => Bg("")); if (i % 10 == 9) Log("shot state " + Ui(() => Bs())); if (((HashSet<string>)Get("backgroundPlanned")).Count > 1) break; }
+            Wait(1500); Log("shot planned " + Ui(() => Bg("")) + " " + Bs());
+            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(15000); See("r_window");
             Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1000);
+            // closed at once: no error message
+            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(700); Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1500); Log("shot quick close, modal " + Ui(() => Application.OpenForms.Cast<Form>().Count(x => x.Modal)));
             // steering stops the background work, afterwards it goes on
             Work(); Ui(() => { Set("isBtnAutoSteerOn", true); return null; }); Wait(2500); Log("shot steering, idle seconds " + Get("backgroundIdleSeconds") + " worker " + (Get("backgroundWorker") != null)); Ui(() => { Set("isBtnAutoSteerOn", false); return null; });
             Wait(17000); Log("shot again " + Ui(() => Bg("")));
@@ -110,7 +114,18 @@ static class UiCheck
             Ui(() => { item.PerformClick(); return null; }); Wait(1500); See("s_off"); Log("shot sim off " + Sim());
             Ui(() => { item.PerformClick(); return null; }); Wait(300); Log("shot sim on refused " + Sim());
             f.BeginInvoke(new Action(() => Click("btnFieldClose"))); Wait(5000); Log("shot closed " + Sim());
-            Ui(() => { item.PerformClick(); return null; }); Wait(3000); See("s_again"); Log("shot sim on again " + Sim());
+            // the same parcel once more, moved by 2 m, and in a folder with many parcels
+            Directory.CreateDirectory(Path.Combine(root, "Kopija")); Directory.CreateDirectory(Path.Combine(root, "Zbirka"));
+            var b = File.ReadAllLines(Path.Combine(d, "Boundary.txt")).ToList(); b = b.Take(b.FindIndex(x => x.Split(',').Length > 2) + int.Parse(b[b.FindIndex(x => x.Split(',').Length > 2) - 1])).ToList();
+            Func<double, IEnumerable<string>> mv = m => b.Skip(1).Select(x => { var p = x.Split(','); if (p.Length < 3) return x; p[0] = (double.Parse(p[0], inv) + m).ToString("F3", inv); return string.Join(",", p); });
+            File.WriteAllLines(Path.Combine(root, "Kopija", "Boundary.txt"), new[] { b[0] }.Concat(mv(2))); File.SetLastWriteTimeUtc(Path.Combine(root, "Kopija", "Boundary.txt"), new DateTime(2020, 1, 1));
+            File.WriteAllLines(Path.Combine(root, "Zbirka", "Boundary.txt"), new[] { b[0] }.Concat(Enumerable.Range(0, 7).SelectMany(m => mv(3 - m * 250))));
+            foreach (string n in new[] { "Kopija", "Zbirka" }) File.Copy(Path.Combine(d, "Field.txt"), Path.Combine(root, n, "Field.txt"), true);
+            var rs = (System.Collections.IEnumerable)typeof(FormGPS).GetMethod("ReadSavedFields", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { root, null });
+            foreach (object o in rs) Log("shot outline " + o.GetType().GetField("Name").GetValue(o) + " rings " + ((System.Collections.ICollection)o.GetType().GetField("RingsWgs").GetValue(o)).Count);
+            Ui(() => { item.PerformClick(); return null; }); Wait(6000); See("s_again"); Log("shot sim on again " + Sim());
+            // the state from before: mark gone, simulator running, no field open
+            Ui(() => { item.Checked = false; item.PerformClick(); return null; }); Wait(1000); See("s_closedoff"); Log("shot sim off, no field " + Sim());
         }
         catch (Exception x) { Log("STEP hints " + x); }
         Environment.Exit(0);

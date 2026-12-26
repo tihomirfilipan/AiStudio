@@ -1746,9 +1746,10 @@ namespace AgOpenGPS
                 simulatorOnToolStripMenuItem.Enabled = false;
                 return;
             }
+            // the simulator itself says whether this click switches it on or off, the mark only follows
+            simulatorOnToolStripMenuItem.Checked = !timerSim.Enabled;
             if (isJobStarted && simulatorOnToolStripMenuItem.Checked)
             {
-                // the click has already set the mark
                 simulatorOnToolStripMenuItem.Checked = false;
                 TimedMessageBox(2000, gStr.gsFieldIsOpen, gStr.gsCloseFieldFirst);
                 return;
@@ -1785,6 +1786,9 @@ namespace AgOpenGPS
 
             Settings.Default.setMenu_isSimulatorOn = simulatorOnToolStripMenuItem.Checked;
             Settings.Default.Save();
+
+            // without positions nothing draws the map again: the picture of the simulator bar would stay on the screen
+            if (!timerSim.Enabled) ShowNoGPSWarning();
         }
         private void colorsToolStripMenuItem_Click(object sender, EventArgs e)
         {

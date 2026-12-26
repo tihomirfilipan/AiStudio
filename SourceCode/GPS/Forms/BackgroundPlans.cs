@@ -163,7 +163,7 @@ namespace AgOpenGPS
         private static List<NearField> NearFields(string root, Wgs84 here, string open, string machine)
         {
             var near = new List<Tuple<double, SavedFieldOutline>>();
-            foreach (SavedFieldOutline f in ReadSavedFields(root))
+            foreach (SavedFieldOutline f in ReadSavedFields(root, open))
             {
                 if (f.RingsWgs.Count != 1) continue;   // the AutoRouter does not plan around inner boundaries
                 double km = f.Name == open ? -1 : f.RingsWgs[0].Min(p => p.DistanceInKiloMeters(here));
