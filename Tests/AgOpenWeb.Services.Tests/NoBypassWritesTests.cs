@@ -26,6 +26,7 @@ public class NoBypassWritesTests
     private static readonly HashSet<string> Allowed = new()
     {
         "Language", // localization preference, read directly at startup
+        "LanguageChosen", // whether Language was picked by the operator: goes with it
     };
 
     private static readonly Regex DtoWrite =
