@@ -124,16 +124,22 @@ static class UiCheck
                 Move(at); Wait(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); Wait(1500);
                 Ui(() => { bool gone = f.fd.workedAreaTotal == 0; Log("shot state " + (gone == (how == "buttonOK") && modal() == null ? "OK   " : "WRONG ") + how + " deleted " + gone + " still open " + (modal() != null) + " worked " + f.fd.workedAreaTotal); if (modal() != null) modal().DialogResult = DialogResult.Cancel; return null; }); Wait(2500); };
             Action<string, Action<Form>> step1 = (name, act) => {
-                f.BeginInvoke(new Action(() => { using (var d = new Form { ControlBox = false, ClientSize = new Size(300, 200), FormBorderStyle = name.StartsWith("bare") ? FormBorderStyle.None : FormBorderStyle.Sizable, Name = "ButtonHintWindow", Text = "x" }) {
+                f.BeginInvoke(new Action(() => { using (var d = new Form { ControlBox = false, ClientSize = new Size(300, 200), FormBorderStyle = name.StartsWith("bare") ? FormBorderStyle.None : FormBorderStyle.Sizable, Name = "ButtonHintWindow", Text = name == "empty" ? "" : "x" }) {
                     string h = ""; bool did = false; Action<string> st = w => h += " | " + w + " " + string.Join("<", new System.Diagnostics.StackTrace().GetFrames().Skip(2).Take(14).Select(x => x.GetMethod().Name));
                     d.FormClosing += (s, e) => st("closing"); d.VisibleChanged += (s, e) => { if (!d.Visible) st("hidden"); }; d.HandleDestroyed += (s, e) => st("destroyed");
                     EventHandler idle = (s, e) => { if (did || !d.Visible) return; did = true; h = ""; act(d); }; Application.Idle += idle; var r = d.ShowDialog(); Application.Idle -= idle;
                     Log("shot state modal " + name + " " + r + h); } }));
                 Wait(700); Ui(() => { var d = modal(); Log("shot state modal " + name + (d == null ? " CLOSED BY ITSELF" : " stays")); if (d != null) d.DialogResult = DialogResult.OK; return null; }); Wait(400); };
-            step1("nothing", d => { }); step1("box", d => d.ControlBox = true); step1("minmax", d => { d.MinimizeBox = false; d.MaximizeBox = false; }); step1("icon", d => d.ShowIcon = false);
-            step1("bare border", d => d.FormBorderStyle = FormBorderStyle.FixedDialog); step1("bare text", d => d.Text = ""); step1("maxsize", d => d.MaximumSize = new Size(4000, 3000));
-            step1("client", d => AgOpenGPS.Helpers.FormFit.SetClient(d, new Size(310, 210))); step1("add", d => { d.Name = "q"; AgOpenGPS.Helpers.FormExit.Add(d); d.Name = "ButtonHintWindow"; });
+            step1("empty", d => { d.Name = "q"; AgOpenGPS.Helpers.FormExit.Add(d); d.Name = "ButtonHintWindow"; });
+            step1("bare add", d => { d.Name = "q"; AgOpenGPS.Helpers.FormExit.Add(d); d.Name = "ButtonHintWindow"; });
+            step1("fit", d => { d.Controls.Add(new Button()); AgOpenGPS.Helpers.FormFit.SetClient(d, new Size(900, 900)); AgOpenGPS.Helpers.FormFit.Fit(d, new Rectangle(0, 0, 800, 500)); });
             ask("buttonOK", "w1", true); ask("buttonCancel", "w2", true); ask("X", "w3", true); ask("buttonOK", "w4", true);
+            foreach (var t in typeof(FormGPS).Assembly.GetTypes().Where(x => typeof(Form).IsAssignableFrom(x) && !x.IsAbstract && x != typeof(FormGPS) && x.Name != "FormAutoRouter" && x.Name != "FormTermsAndConditions" && x.Name != "ButtonHintWindow").OrderBy(x => x.Name))
+            {
+                string r = "", made = ""; Form w = null;
+                f.BeginInvoke(new Action(() => { try { var c = t.GetConstructors(All).OrderBy(x => x.GetParameters().Length).Last(); w = (Form)c.Invoke(c.GetParameters().Select(p => p.ParameterType.IsAssignableFrom(typeof(FormGPS)) ? f : p.HasDefaultValue ? p.DefaultValue : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : p.ParameterType == typeof(string) ? "text" : null).ToArray()); made = " border " + w.FormBorderStyle + " box " + w.ControlBox + " text '" + w.Text + "'"; r = "open"; r = w.ShowDialog(f).ToString(); } catch (Exception x) { r = "error " + (x.InnerException ?? x).Message; } })); Wait(900);
+                Ui(() => { Log("shot state " + (r == "open" ? "OK   " : r.StartsWith("error") ? "?    " : "WRONG ") + t.Name + " stays open: " + r + made); foreach (var x in Application.OpenForms.Cast<Form>().Where(x => x != f && x.Name != "ButtonHintWindow").Reverse().ToList()) { if (x.Modal) x.DialogResult = DialogResult.Cancel; x.Dispose(); } return null; }); Wait(200);
+            }
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
