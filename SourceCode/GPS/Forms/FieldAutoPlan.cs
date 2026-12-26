@@ -567,33 +567,34 @@ namespace AgOpenGPS
             new[] { new double[] { 9,5.5, 8,8.5, 5,9.3, 2,8, 1,5, 2,1.5, 5,0, 8,1.5, 9,5.5, 8.5,11, 5.5,15.5, 2,16 } }
         };
 
-        // height of a pass number on the screen in pixels, the same at any zoom
+        // height of a pass number on the screen in pixels (smaller only where the passes are very close together)
         private const double PassNumberHeight = 17;
 
-        // Point of a pass on the screen (px: x, y per path point, NaN = not in view) where it crosses the wanted height, or
-        // the nearest one to it. x is measured from the middle of the map, y from its upper edge.
-        private static bool PassPointAtHeight(double[] px, double wanted, Func<double, double, bool> allowed, out double x, out double y)
+        // row of the pass numbers of the last frame: its place (index of the step) and whether it is a column; -1 = none yet
+        private int passRowIndex = -1;
+        private bool passRowIsColumn;
+
+        // Where a pass crosses the line at "wanted" (a row: y = wanted, or a column: x = wanted), as the other coordinate:
+        // the crossing nearest to "near" that lies in the free part of the map. NaN = none.
+        private static double PassCrossing(double[] px, double wanted, bool column, double near, Func<double, double, bool> allowed)
         {
-            x = y = 0;
-            double best = double.MaxValue;
-            for (int k = 0; k + 1 < px.Length; k += 2)
+            double best = double.NaN;
+            int a = column ? 0 : 1;
+            for (int k = 0; k + 3 < px.Length; k += 2)
             {
-                if (double.IsNaN(px[k])) continue;
-                double cx = px[k], cy = px[k + 1];
-                if (k + 3 < px.Length && !double.IsNaN(px[k + 2]) && (cy - wanted) * (px[k + 3] - wanted) < 0)
-                {
-                    cx += (px[k + 2] - cx) * (wanted - cy) / (px[k + 3] - cy);
-                    cy = wanted;
-                }
-                double d = Math.Abs(cy - wanted);
-                if (d < best && allowed(cx, cy)) { best = d; x = cx; y = cy; }
+                double p = px[k + a], q = px[k + 2 + a];
+                if (double.IsNaN(px[k]) || double.IsNaN(px[k + 2]) || (p > wanted) == (q > wanted)) continue;
+                double other = px[k + 1 - a] + (px[k + 3 - a] - px[k + 1 - a]) * (wanted - p) / (q - p);
+                if (!double.IsNaN(best) && Math.Abs(other - near) >= Math.Abs(best - near)) continue;
+                if (column ? allowed(wanted, other) : allowed(other, wanted)) best = other;
             }
-            return best < double.MaxValue;
+            return best;
         }
 
         /// <summary>
-        /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits, one for every pass in view, in a row in
-        /// front of the tractor. Where the passes are close together the numbers step down, so they do not cover each other.
+        /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits, one for every pass in view, all in one
+        /// straight level row in front of the tractor (in one column where the passes lie across the screen). Where the
+        /// passes are close together the digits get smaller, then a second row right behind the first one is used.
         /// </summary>
         private void DrawRecPathPassNumbers()
         {
@@ -602,13 +603,9 @@ namespace AgOpenGPS
 
             int idx = recPath.isFollowingRecPath ? recPath.currentPositonIndex : 0;
             int current = recPathLabels.FindIndex(l => !l.IsHeadland && l.EndIndex >= idx);
-            // the current pass and the ones after it come first, then the passes already done
-            var order = new List<int>(recPathLabels.Count);
-            for (int i = current < 0 ? recPathLabels.Count : current; i < recPathLabels.Count; i++) if (!recPathLabels[i].IsHeadland) order.Add(i);
-            for (int i = (current < 0 ? recPathLabels.Count : current) - 1; i >= 0; i--) if (!recPathLabels[i].IsHeadland) order.Add(i);
 
             // free part of the map: below the plan card, beside the touch buttons
-            const double top = 132;
+            const double top = 132, rowStep = 14;
             double halfW = HudWidth / 2.0, bottom = HudHeight - 30;
             bool mini = IsMapLayout && IsMiniMapShown;
             Func<double, double, bool> allowed = (x, y) =>
@@ -617,62 +614,150 @@ namespace AgOpenGPS
                 && !(x > halfW - 90 && y > 170 && y < 262)            // zoom button
                 && !(x < -halfW + 90 && y > HudHeight - 90);           // button that hides the bars
 
-            GL.Disable(EnableCap.Texture2D);
-            GL.Enable(EnableCap.Blend);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            double unit = PassNumberHeight / 16.0, step = PassNumberHeight + 8;
-            var taken = new List<RectangleF>(order.Count);
-            foreach (int i in order)
+            // the passes on the screen: x from the middle of the map, y from its upper edge
+            var passes = new List<int>();
+            var points = new List<double[]>();
+            for (int i = 0; i < recPathLabels.Count; i++)
             {
                 RunLabel label = recPathLabels[i];
                 int from = Math.Max(0, label.StartIndex), to = Math.Min(list.Count - 1, label.EndIndex);
-                if (to < from) continue;
+                if (label.IsHeadland || to < from) continue;
                 var px = new double[(to - from + 1) * 2];
+                bool inView = false;
                 for (int k = from; k <= to; k++)
                 {
                     bool seen = ProjectToScreen(list[k].easting, list[k].northing, out double sx, out double sy);
-                    px[(k - from) * 2] = seen ? sx - HudSide - halfW : double.NaN;
+                    double x = sx - HudSide - halfW;
+                    px[(k - from) * 2] = seen ? x : double.NaN;
                     px[(k - from) * 2 + 1] = sy;
+                    if (seen && allowed(x, sy)) inView = true;
                 }
+                if (inView) { passes.Add(i); points.Add(px); }
+            }
+            if (passes.Count == 0) { passRowIndex = -1; return; }
 
-                double w = label.Text.Length * 12 * unit + 6, h = PassNumberHeight + 6;
-                if (!PassPointAtHeight(px, top + h / 2, allowed, out double _, out double first)) continue;
-                // down along the pass from its place in the row, until the number has a free place
-                for (double wanted = first; wanted < bottom; wanted += step / 2)
+            double tractorX = 0, tractorY = bottom;
+            if (ProjectToScreen(pivotAxlePos.easting, pivotAxlePos.northing, out double tx, out double ty)) { tractorX = tx - HudSide - halfW; tractorY = ty; }
+
+            // the row that meets the most passes; in front of the tractor and far ahead when equal, and the row of the last
+            // frame stays unless another one is clearly better
+            double bestValue = double.MinValue;
+            int bestIndex = 0;
+            bool isColumn = false;
+            for (int c = 0; c < 2; c++)
+            {
+                bool column = c == 1;
+                double start = column ? -halfW + 24 : top + 12, end = column ? halfW - 24 : bottom - 12;
+                for (int r = 0; start + r * rowStep <= end; r++)
                 {
-                    if (!PassPointAtHeight(px, wanted, allowed, out double x, out double y) || y < wanted - step) break;
-                    var box = new RectangleF((float)(x - w / 2), (float)(y - h / 2), (float)w, (float)h);
-                    if (taken.Exists(o => o.IntersectsWith(box))) continue;
-                    taken.Add(box);
-
-                    GL.Color4(0.06, 0.08, 0.12, 0.72);
-                    GL.Begin(PrimitiveType.Quads);
-                    GL.Vertex2(box.Left, box.Top);
-                    GL.Vertex2(box.Right, box.Top);
-                    GL.Vertex2(box.Right, box.Bottom);
-                    GL.Vertex2(box.Left, box.Bottom);
-                    GL.End();
-
-                    if (i == current) GL.Color3(1.0f, 0.84f, 0.31f);
-                    else if (current >= 0 && i > current) GL.Color3(1.0f, 1.0f, 1.0f);
-                    else GL.Color3(0.62f, 0.66f, 0.70f);
-                    GL.LineWidth(1.6f);
-                    double left = x - w / 2 + 3 + unit;
-                    foreach (char c in label.Text)
-                    {
-                        if (c >= '0' && c <= '9')
-                            foreach (double[] line in ThinDigits[c - '0'])
-                            {
-                                GL.Begin(PrimitiveType.LineStrip);
-                                for (int k = 0; k + 1 < line.Length; k += 2) GL.Vertex2(left + line[k] * unit, y - PassNumberHeight / 2 + line[k + 1] * unit);
-                                GL.End();
-                            }
-                        left += 12 * unit;
-                    }
-                    break;
+                    double at = start + r * rowStep;
+                    int count = 0;
+                    foreach (double[] px in points) if (!double.IsNaN(PassCrossing(px, at, column, column ? tractorY : tractorX, allowed))) count++;
+                    double value = count * 10 - (column ? 25 + Math.Abs(at - tractorX) * 0.004 : (at > tractorY - 60 ? 15 : 0) + r * 0.06);
+                    if (r == passRowIndex && column == passRowIsColumn) value += 12;
+                    if (value > bestValue) { bestValue = value; bestIndex = r; isColumn = column; }
                 }
             }
+            passRowIndex = bestIndex;
+            passRowIsColumn = isColumn;
+            double rowAt = (isColumn ? -halfW + 24 : top + 12) + bestIndex * rowStep, near = isColumn ? tractorY : tractorX;
+
+            // places in the row, from left to right (top to bottom)
+            var places = new List<KeyValuePair<double, int>>();
+            for (int q = 0; q < passes.Count; q++)
+            {
+                double other = PassCrossing(points[q], rowAt, isColumn, near, allowed);
+                if (!double.IsNaN(other)) places.Add(new KeyValuePair<double, int>(other, q));
+            }
+            places.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+            // digits as large as the distance of the passes allows
+            double full = PassNumberHeight / 16.0, unit = full;
+            if (places.Count > 1)
+            {
+                var gaps = new List<double>();
+                for (int q = 1; q < places.Count; q++)
+                {
+                    double chars = (recPathLabels[passes[places[q].Value]].Text.Length + recPathLabels[passes[places[q - 1].Value]].Text.Length) / 2.0;
+                    gaps.Add((places[q].Key - places[q - 1].Key - 1) / (isColumn ? 22 : chars * 12 + 5));
+                }
+                gaps.Sort();
+                unit = Math.Max(full * 0.62, Math.Min(full, Math.Floor(gaps[gaps.Count / 6] * 20) / 20));
+            }
+
+            GL.Disable(EnableCap.Texture2D);
+            GL.Enable(EnableCap.Blend);
+            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            double h = 21 * unit;
+            var taken = new List<RectangleF>(passes.Count);
+            var done = new bool[passes.Count];
+            Func<int, double, double, bool> draw = (q, x, y) =>
+            {
+                int i = passes[q];
+                double w = (recPathLabels[i].Text.Length * 12 + 4) * unit;
+                var box = new RectangleF((float)(x - w / 2), (float)(y - h / 2), (float)w, (float)h);
+                if (taken.Exists(o => o.IntersectsWith(box))) return false;
+                taken.Add(box);
+                DrawPassNumber(recPathLabels[i].Text, box, unit, i == current ? 0 : current >= 0 && i > current ? 1 : 2);
+                return done[q] = true;
+            };
+
+            foreach (KeyValuePair<double, int> place in places)
+            {
+                int q = place.Value;
+                // the row itself, else the next one right behind it
+                for (int line = 0; line < 4 && !done[q]; line++)
+                {
+                    double at = rowAt + line * (isColumn ? 28 * unit : h + 2);
+                    double other = line == 0 ? place.Key : PassCrossing(points[q], at, isColumn, place.Key, allowed);
+                    if (!double.IsNaN(other)) draw(q, isColumn ? at : other, isColumn ? other : at);
+                }
+            }
+
+            // passes in view that do not reach the row: at their point nearest to it
+            for (int q = 0; q < passes.Count; q++)
+            {
+                if (done[q]) continue;
+                double[] px = points[q];
+                double best = double.MaxValue, x = 0, y = 0;
+                for (int k = 0; k < px.Length; k += 2)
+                {
+                    if (double.IsNaN(px[k])) continue;
+                    double d = Math.Abs(px[k + (isColumn ? 0 : 1)] - rowAt);
+                    if (d < best && allowed(px[k], px[k + 1])) { best = d; x = px[k]; y = px[k + 1]; }
+                }
+                if (best < double.MaxValue) draw(q, x, y);
+            }
             GL.LineWidth(1.0f);
+        }
+
+        // One pass number on its dark plate. state: 0 = the pass being driven, 1 = still to come, 2 = done
+        private static void DrawPassNumber(string text, RectangleF box, double unit, int state)
+        {
+            GL.Color4(0.06, 0.08, 0.12, 0.72);
+            GL.Begin(PrimitiveType.Quads);
+            GL.Vertex2(box.Left, box.Top);
+            GL.Vertex2(box.Right, box.Top);
+            GL.Vertex2(box.Right, box.Bottom);
+            GL.Vertex2(box.Left, box.Bottom);
+            GL.End();
+
+            if (state == 0) GL.Color3(1.0f, 0.84f, 0.31f);
+            else if (state == 1) GL.Color3(1.0f, 1.0f, 1.0f);
+            else GL.Color3(0.62f, 0.66f, 0.70f);
+            GL.LineWidth(1.6f);
+            double left = box.Left + 3 * unit, up = box.Top + 2.5 * unit;
+            foreach (char c in text)
+            {
+                if (c >= '0' && c <= '9')
+                    foreach (double[] line in ThinDigits[c - '0'])
+                    {
+                        GL.Begin(PrimitiveType.LineStrip);
+                        for (int k = 0; k + 1 < line.Length; k += 2) GL.Vertex2(left + line[k] * unit, up + line[k + 1] * unit);
+                        GL.End();
+                    }
+                left += 12 * unit;
+            }
         }
 
         /// <summary>
