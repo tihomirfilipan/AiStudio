@@ -98,15 +98,15 @@ static class UiCheck
                     f.recPath.isFollowingRecPath = follow; f.recPath.isFollowingDubinsToPath = !follow; f.recPath.currentPositonIndex = at; f.sim.headingTrue = h + turn; f.sim.stepDistance = 0; return null; });
             Action<string> state = w => Ui(() => { Log("shot state " + w + " steer " + f.isBtnAutoSteerOn + " track " + f.trk.idx + " driving " + f.recPath.isDrivingRecordedPath + " panel " + ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible + " index " + f.recPath.PlanIndex + "/" + f.recPath.currentPositonIndex + " resume " + f.recPath.resumeState + " n " + f.recPath.recList.Count); return null; });
             Action<string> press = b => { f.BeginInvoke(new Action(() => ((Button)f.GetType().GetField(b, All).GetValue(f)).PerformClick())); Wait(1500); };
-            put(90, 0, 0, 0, true); Wait(1500);
-            Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true;
-                double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing, h = f.pivotAxlePos.heading;
-                f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 1", isVisible = true, heading = h, ptA = new vec2(e, n), ptB = new vec2(e + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
-                AgOpenGPS.Properties.Settings.Default.setBottomPanel_hidden = "btnAutoPlan"; f.trk.idx = -1; f.trk.isAutoTrack = true; f.PanelUpdateRightAndBottom(); return null; });
-            Wait(5000); state("path, AutoTrack"); See("w1");
-            press("btnTrack"); Wait(1000); state("line"); See("w2");
-            press("btnAutoPlan"); Wait(5000); state("path again"); See("w3");
-            press("btnAutoSteer"); Wait(4000); state("drive"); press("btnTrack"); Wait(4000); state("line again");
+            f.BeginInvoke(new Action(() => { ((Control)f.GetType().GetField("panelDrag", All).GetValue(f)).Visible = true; }));
+            Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
+            int end = 90; Ui(() => { while (f.recPath.recList[end + 1].autoBtnState) end++; return null; });
+            put(end, 8, 6, 180, true); Wait(1500);
+            Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; f.recPath.resumeState = 0; f.recPath.currentPositonIndex = 0; return null; });
+            state("before"); where("before"); See("w1");
+            press("btnPathGoStop"); state("asked");
+            for (int q = 0; q < 40; q++) { if ((bool)Ui(() => f.recPath.isDrivingRecordedPath)) break; Wait(500); }
+            Wait(3000); state("turned"); where("turned"); See("w2"); Wait(15000); state("driving"); where("driving"); See("w3");
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
