@@ -1033,6 +1033,9 @@ namespace AgOpenGPS
                 return;
             }
 
+            //the tractor stands at the other end of the first pass
+            if (TurnPlanAtStart()) return;
+
             //start the recorded path driving process
             if (!recPath.StartDrivingRecordedPath())
             {

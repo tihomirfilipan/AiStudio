@@ -48,6 +48,44 @@ namespace AgOpenGPS
             return any;
         }
 
+        /// <summary>Do the two paths have the same passes? At least 95 % of the work of each lies on the line of the other.</summary>
+        public static bool IsSameWork(IList<CRecPathPt> a, IList<CRecPathPt> b, double tolerance)
+        {
+            return ShareOn(a, b, tolerance) > 0.95 && ShareOn(b, a, tolerance) > 0.95;
+        }
+
+        private static double ShareOn(IList<CRecPathPt> a, IList<CRecPathPt> b, double tolerance)
+        {
+            var cells = new Dictionary<long, List<int>>();
+            for (int i = 0; i + 1 < b.Count; i++)
+            {
+                long key = Key(Floor(b[i].easting), Floor(b[i].northing));
+                if (!cells.TryGetValue(key, out List<int> list)) cells[key] = list = new List<int>();
+                list.Add(i);
+            }
+            int all = 0, on = 0;
+            foreach (CRecPathPt p in a)
+            {
+                if (!p.autoBtnState) continue;
+                all++;
+                int x = Floor(p.easting), y = Floor(p.northing);
+                bool found = false;
+                for (int cx = x - 1; cx <= x + 1 && !found; cx++)
+                    for (int cy = y - 1; cy <= y + 1 && !found; cy++)
+                        if (cells.TryGetValue(Key(cx, cy), out List<int> list))
+                            found = list.Exists(i => DistanceTo(p, b[i], b[i + 1]) < tolerance);
+                if (found) on++;
+            }
+            return all == 0 ? 0 : (double)on / all;
+        }
+
+        private static double DistanceTo(CRecPathPt p, CRecPathPt a, CRecPathPt b)
+        {
+            double x = b.easting - a.easting, y = b.northing - a.northing, l = (x * x) + (y * y);
+            double t = l < 1e-9 ? 0 : Math.Max(0, Math.Min(1, (((p.easting - a.easting) * x) + ((p.northing - a.northing) * y)) / l));
+            return glm.Distance(p.easting, p.northing, a.easting + (t * x), a.northing + (t * y));
+        }
+
         private static int Floor(double v) => (int)Math.Floor(v / Cell);
 
         private static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;

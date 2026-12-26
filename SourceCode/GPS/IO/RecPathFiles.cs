@@ -16,39 +16,44 @@ namespace AgOpenGPS.IO
             if (!File.Exists(path)) return list;
 
             using (var reader = new StreamReader(path))
+                return Read(reader);
+        }
+
+        /// <summary>Reads a path from the text of a RecPath.txt.</summary>
+        public static List<CRecPathPt> Read(TextReader reader)
+        {
+            var list = new List<CRecPathPt>();
+            string headerOrCount = reader.ReadLine();
+            string cntLine = reader.ReadLine();
+            int numPoints;
+
+            if (cntLine == null && headerOrCount != null && int.TryParse(headerOrCount.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out numPoints))
             {
-                string headerOrCount = reader.ReadLine();
-                string cntLine = reader.ReadLine();
-                int numPoints;
+                // single-line count
+            }
+            else
+            {
+                if (cntLine == null || !int.TryParse(cntLine.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out numPoints))
+                    return list;
+            }
 
-                if (cntLine == null && headerOrCount != null && int.TryParse(headerOrCount.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out numPoints))
-                {
-                    // single-line count
-                }
-                else
-                {
-                    if (cntLine == null || !int.TryParse(cntLine.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out numPoints))
-                        return list;
-                }
+            for (int i = 0; i < numPoints && reader.Peek() >= 0; i++)
+            {
+                var words = (reader.ReadLine() ?? string.Empty).Split(',');
+                if (words.Length < 5) continue;
 
-                for (int i = 0; i < numPoints && !reader.EndOfStream; i++)
-                {
-                    var words = (reader.ReadLine() ?? string.Empty).Split(',');
-                    if (words.Length < 5) continue;
-
-                    var pt = new CRecPathPt(
-                        double.Parse(words[0], CultureInfo.InvariantCulture), // easting
-                        double.Parse(words[1], CultureInfo.InvariantCulture), // northing
-                        double.Parse(words[2], CultureInfo.InvariantCulture), // heading
-                        double.Parse(words[3], CultureInfo.InvariantCulture), // speed
-                        bool.Parse(words[4]));
-                    list.Add(pt);
-                }
+                var pt = new CRecPathPt(
+                    double.Parse(words[0], CultureInfo.InvariantCulture), // easting
+                    double.Parse(words[1], CultureInfo.InvariantCulture), // northing
+                    double.Parse(words[2], CultureInfo.InvariantCulture), // heading
+                    double.Parse(words[3], CultureInfo.InvariantCulture), // speed
+                    bool.Parse(words[4]));
+                list.Add(pt);
             }
 
             return list;
-
         }
+
         public static void Save(string fieldDirectory, IReadOnlyList<CRecPathPt> recList, string fileName = "RecPath.txt")
         {
             var filename = Path.Combine(fieldDirectory, fileName ?? "RecPath.txt");

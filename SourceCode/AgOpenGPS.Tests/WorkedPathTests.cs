@@ -48,6 +48,16 @@ namespace AgOpenGPS.Tests
         }
 
         [Test]
+        public void SameWork_WhenDrivenTheOtherWayRound()
+        {
+            List<CRecPathPt> turned = Path();
+            turned.Reverse();
+            Assert.That(WorkedPath.IsSameWork(Path(), turned, 0.6), Is.True);
+            List<CRecPathPt> other = Path().GetRange(0, 230);
+            Assert.That(WorkedPath.IsSameWork(Path(), other, 0.6), Is.False);
+        }
+
+        [Test]
         public void NoWorkLeft_IsNotWorked()
         {
             List<CRecPathPt> path = Path();

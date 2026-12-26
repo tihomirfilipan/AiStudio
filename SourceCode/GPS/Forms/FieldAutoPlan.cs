@@ -855,12 +855,19 @@ namespace AgOpenGPS
         /// </summary>
         private void DriveToPass(string number)
         {
-            if (!isJobStarted || recPath.isRecordOn || !UpdateRecPathLabels()) return;
+            if (!isJobStarted || recPath.isRecordOn || turnWorker != null || !UpdateRecPathLabels()) return;
             int i = recPathLabels.FindIndex(l => !l.IsHeadland && l.Text == number);
             if (i < 0) return;
             var list = recPath.recList;
             int from = Math.Max(0, recPathLabels[i].StartIndex), to = Math.Min(list.Count - 1, recPathLabels[i].EndIndex);
             if (to <= from) return;
+            if (IsAtOtherEnd(from, to) && TurnPlan(number, from, to)) return;
+            DriveToPass(number, from, to);
+        }
+
+        private void DriveToPass(string number, int from, int to)
+        {
+            var list = recPath.recList;
 
             // the point of the pass beside the tractor
             int near = from;

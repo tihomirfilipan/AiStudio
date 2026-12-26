@@ -45,6 +45,7 @@ namespace AgOpenGPS
             {
                 backgroundPlanTimer.Dispose();
                 StopBackgroundPlans();
+                StopTurningPlan();
             };
         }
 
@@ -67,7 +68,7 @@ namespace AgOpenGPS
         }
 
         private bool HasTimeForPlans =>
-            Properties.Settings.Default.setAutoRouter_background && !backgroundPlansFailed && !isShuttingDown && !isAutoRouterOpen
+            Properties.Settings.Default.setAutoRouter_background && !backgroundPlansFailed && !isShuttingDown && !isAutoRouterOpen && turnWorker == null
             && !isBtnAutoSteerOn && !recPath.isDrivingRecordedPath && !recPath.isRecordOn;
 
         private void BackgroundPlanTick()

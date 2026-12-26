@@ -544,10 +544,11 @@ function planField(boundary, o) {
   var parts = splitField(boundary, o); if (!parts) return r;
   var b0 = bareArea(r); if (o.split !== "force" && b0 < 100) return r;
   var x = planParts(parts, r, o); if (!x) return r;
+  if (o.from) x.turned = planParts(parts, r, o, o.from);
   if (o.split !== "force") { var b1 = bareArea(x); if (b1 > 0.5 * b0) return r; x.splitAuto = { from: b0, to: b1 }; }
   return x;
 }
-function planParts(parts, base, o) {
+function planParts(parts, base, o, turned) {
   var len = function (x) { var l = 0; for (var i = 1; i < x.plan4.length; i++) l += dist(x.plan4[i - 1], x.plan4[i]); return l; };
   var with_ = function (w) { var q = {}; for (var k in o) q[k] = o[k]; q.split = false; q.wedge = w; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = door; return q; };
   var R0 = [], i, door, La = o.behind > 0.05 ? o.behind : 0;
@@ -566,12 +567,17 @@ function planParts(parts, base, o) {
   // the order of the parts with the shortest ways between them; the ways run inside the whole field
   var mpt = function (p) { return p.me !== undefined ? { e: p.me, n: p.mn } : { e: p.e, n: p.n }; }, id = 0;
   var thin = function (pl) { var t = []; for (var k = 0; k < pl.length; k += 4) t.push(mpt(pl[k])); return t; };
-  R0.forEach(function (x) { var p = x.plan4; x._a = { pts: thin(p.slice(0, 80)), part: true, _id: "part" + id++ }; x._b = { pts: thin(p.slice(-80).reverse()).reverse(), part: true, _id: "part" + id++ }; });
+  var ends = function (x) { var p = x.plan4; x._a = { pts: thin(p.slice(0, 80)), part: true, _id: "part" + id++ }; x._b = { pts: thin(p.slice(-80).reverse()).reverse(), part: true, _id: "part" + id++ }; };
+  R0.forEach(ends);
   var best = null, go = function (seq, left, c) {
     if (best && c >= best.c) return; if (!left.length) { best = { seq: seq, c: c }; return; }
     left.forEach(function (k) { go(seq.concat([k]), left.filter(function (z) { return z !== k; }), c + (seq.length ? base.way(R0[seq[seq.length - 1]]._b, R0[k]._a) : 0)); });
   };
   go([], R0.map(function (x, k) { return k; }), 0); if (!best) return null;
+  if (turned) {   // only the part with the chosen pass
+    var kt = 0, dt = 1e18; R0.forEach(function (x, k) { x.passes.forEach(function (p) { var d = nearestTo(p.pts, turned); if (d < dt) { dt = d; kt = k; } }); });
+    R0[kt] = turnedPlan(parts[kt], R0[kt].o, turned); if (!R0[kt]) return null; ends(R0[kt]);
+  }
   var res = { error: null, o: o, parts: parts, fence: base.fence, refEdge: base.refEdge, laps: base.laps, headWidth: base.headWidth, endsOnly: base.endsOnly, passes: [], steps: [], order: [], headLines: [], plan3: [], plan4: [], turns3: [], turns4: [], kinds3: [], kinds4: [], wedge: false, orderName: "dio po dio" };
   res.workOk = function (p) { return R0.some(function (x) { return x.workOk(p); }); };
   res.workIn = function (p) { return R0.some(function (x) { return x.workIn(p); }); };
@@ -600,6 +606,20 @@ function planParts(parts, base, o) {
     res.headLines = res.headLines.concat(x.headLines || []); res.wedge = res.wedge || !!x.wedge;
   });
   return best.bad ? null : res;
+}
+// the same passes in the same order, but the pass at the point "from" is driven in the direction from.h and the ones after it
+// accordingly: for a tractor that stands at the other end of this pass
+function nearestTo(pts, q) { var m = 1e18; pts.forEach(function (p) { m = Math.min(m, dist(p, q)); }); return m; }
+function turnedPlan(boundary, o, from) {
+  var q = {}; for (var k in o) q[k] = o[k]; q.from = from;
+  var r = planFieldOnce(boundary, q); return r.error || !r.plan4 || r.plan4.length < 20 ? null : r;
+}
+function planFrom(boundary, o, from, done) {   // -> the points of step 4
+  var q = {}; for (var k in o) q[k] = o[k]; q.from = from;
+  if (done && !done.parts) { var t = turnedPlan(boundary, done.o, from); return t ? { plan4: t.plan4 } : { error: "no plan" }; }
+  delete q.from; var r = planField(boundary, q);
+  if (!r.error && r.parts) { q.from = from; r = planField(boundary, q).turned; } else if (!r.error && r.plan4) r = turnedPlan(boundary, r.o, from);
+  return !r || r.error || !r.plan4 ? { error: r && r.error || "no plan" } : { plan4: r.plan4 };
 }
 function planPart(boundary, o) {
   var r = planLimited(boundary, o);
@@ -3030,9 +3050,12 @@ function planFieldOnce(boundary, o) {
   res.orderName = best.name + (o.startMid ? ", početak iz sredine" : ""); res.order = best.seq; res.firstB = best.firstB;
 
   // ---------- build the path ----------
-  var seq = best.seq, steps = [], enterAtB = best.firstB;
+  var seq = best.seq, steps = [], enterAtB = best.firstB, turnAt = -1;
+  if (o.from) { var dF = 1e18; seq.forEach(function (i, k) { var d = nearestTo(passes[i].pts, o.from); if (d < dF) { dF = d; turnAt = k; } }); }
   for (var si = 0; si < seq.length; si++) {
-    var P = passes[seq[si]]; steps.push({ pass: P, pts: null, rev: enterAtB });
+    var P = passes[seq[si]];
+    if (si === turnAt) { var nF = 0; P.pts.forEach(function (p, k) { if (dist(p, o.from) < dist(P.pts[nF], o.from)) nF = k; }); enterAtB = Math.cos(headOf(P.pts[Math.max(0, nF - 2)], P.pts[Math.min(P.pts.length - 1, nF + 2)]) - o.from.h) < 0; }
+    steps.push({ pass: P, pts: null, rev: enterAtB });
     if (si + 1 < seq.length) enterAtB = nearEnd(P, !enterAtB, passes[seq[si + 1]]);
   }
   // wedge: ground at the seam reached by two passes is worked by the one driven later; the earlier one ends as soon as
@@ -3121,7 +3144,7 @@ function planFieldOnce(boundary, o) {
           var sh = shuttleFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (sh) t = sh;
         }
         // still over the fence (or a shuttle of step 3 that was found this way): several short moves inside the field
-        if (t && !t.shuttle && (kinds && kinds[si] === "shuttle" || overFence(turnPoints(t)) > TIGHT_OVER || kinds && axleOver(turnPoints(t)) > (o.behind < 2.5 ? 2 : 0.8))) {   // wide field, step 4: the axle counts, a lifted machine may swing over (machine close behind: turns stay as they were)
+        if (t && !t.shuttle && (kinds && kinds[si] === "shuttle" || overFence(turnPoints(t)) > TIGHT_OVER || kinds && axleOver(turnPoints(t)) > (o.from ? 0.3 : o.behind < 2.5 ? 2 : 0.8))) {   // wide field, step 4: the axle counts, a lifted machine may swing over (machine close behind: turns stay as they were)
           var tg = tightFor(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt); if (tg) t = tg;
         }
         // step 4 drives the very turn of the plan (step 3) where the tractor axle stays inside the fence; the turn worked out
@@ -3702,7 +3725,7 @@ function storedPlan(boundary, o) {
   for (var k in r) if (typeof r[k] !== "function") x[k] = r[k];
   return x;
 }
-if (typeof module !== "undefined") module.exports = { storedPlan: storedPlan, headlandRingOf: headlandRingOf, uncoveredOf: uncoveredOf, planField: planField, planStats: planStats, driveOnWorked: driveOnWorked };
+if (typeof module !== "undefined") module.exports = { storedPlan: storedPlan, planFrom: planFrom, headlandRingOf: headlandRingOf, uncoveredOf: uncoveredOf, planField: planField, planStats: planStats, driveOnWorked: driveOnWorked };
 </script>
 
 <script id="ui">
@@ -4229,6 +4252,7 @@ if (typeof document !== "undefined") (function () {
     $("btnLoad").hidden = true; $("hostName").hidden = false; $("btnHost").hidden = false;
     host.addEventListener("message", function (ev) {
       var m = ev.data; if (m && m.type === "fields") return planAhead(m);
+      if (m && m.type === "turn") return planTurned(m);
       if (!m || m.type !== "field") return;
       // a value of the program is taken over when it changed there: what was typed here stays otherwise
       var last = {}, set = {}, any = false; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
@@ -4241,11 +4265,33 @@ if (typeof document !== "undefined") (function () {
     });
     // The page without a window: plans the fields it is sent one after the other and stores the plans. It works in a worker,
     // so the program can close the page at any moment. Nothing of the settings is changed here
-    var planAhead = function (m) {
+    var hostValues = function (m) {
       var last = {}, set = {}; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
       for (var k in m.values) if (last[k] !== m.values[k]) set[k] = m.values[k];
       cfgSet(set);
-      var url = URL.createObjectURL(new Blob([$("planner").textContent, "\nonmessage = function (e) { var r; try { r = storedPlan(e.data.b, e.data.o); } catch (x) { r = { error: String(x) }; } postMessage(r); };"], { type: "text/javascript" }));
+    };
+    var workerUrl = function () {
+      return URL.createObjectURL(new Blob([$("planner").textContent, "\nonmessage = function (e) { var r; try { r = e.data.from ? planFrom(e.data.b, e.data.o, e.data.from, e.data.done) : storedPlan(e.data.b, e.data.o); } catch (x) { r = { error: String(x) }; } postMessage(r); };"], { type: "text/javascript" }));
+    };
+    // the plan of the field, with one of its passes (and what comes after it) driven the other way round, as a recorded path
+    var planTurned = function (m) {
+      var fail = function (e) { host.postMessage({ type: "turned", error: String(e) }); };
+      hostValues(m);
+      var b = parseText(m.boundary); if (b.length < 3) return fail("boundary");
+      boundary = b; seamLoad(); var o = options();
+      storedGet(planKey(b, o)).then(function (x) {
+        var w = new Worker(workerUrl());
+        w.onerror = function (e) { fail(e.message); };
+        w.onmessage = function (e) {
+          w.terminate(); if (e.data.error) return fail(e.data.error);
+          res = e.data; host.postMessage({ type: "turned", recPath: recText() });
+        };
+        w.postMessage({ b: b, o: o, from: m.from, done: x && x.res && !x.res.parts ? { o: x.res.o } : null });
+      }).catch(fail);
+    };
+    var planAhead = function (m) {
+      hostValues(m);
+      var url = workerUrl();
       var tell = function (f, state, ms) { host.postMessage({ type: "planned", id: f.id, state: state, ms: Math.round(ms || 0) }); };
       var plan = function (f) {
         var b = parseText(f.boundary); if (b.length < 3) return tell(f, "error: boundary");
