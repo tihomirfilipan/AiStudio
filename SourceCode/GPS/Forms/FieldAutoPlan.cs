@@ -243,6 +243,7 @@ namespace AgOpenGPS
             };
             int i = fileToolStripMenuItem.DropDownItems.IndexOf(menustripLanguage);
             fileToolStripMenuItem.DropDownItems.Insert(i + 1, item);
+            AddBackgroundPlanMenu(i + 2);
         }
 
         /// <summary>

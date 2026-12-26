@@ -52,6 +52,7 @@ namespace AgOpenGPS
             panelBottom.Controls.SetChildIndex(btnAutoRouter, panelBottom.Controls.GetChildIndex(btnAutoPlan) + 1);
 
             AddFieldButtons();
+            AddBackgroundPlans();
         }
 
         private void OpenAutoRouter()
@@ -79,33 +80,53 @@ namespace AgOpenGPS
                 return;
             }
 
-            var fence = new StringBuilder();
-            foreach (vec3 p in bnd.bndList[0].fenceLine)
-                fence.Append(p.easting.ToString("F3", CultureInfo.InvariantCulture)).Append(',')
-                    .Append(p.northing.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
-
             var field = new
             {
                 type = "field",
                 name = currentFieldDirectory,
-                boundary = fence.ToString(),
+                boundary = FenceText(bnd.bndList[0].fenceLine),
                 note = Math.Abs(tool.offset) > 0.01 ? "bočni pomak priključka se ne uzima u obzir" : "",
-                values = new
-                {
-                    W = Math.Round(tool.width - tool.overlap, 2),
-                    R = Math.Round(yt.youTurnRadius, 1),
-                    behind = Math.Round(MachineBehindAxle(), 2),
-                    hitch = tool.isToolTrailing ? "trailed" : "mounted"
-                }
+                values = AutoRouterValues()
             };
 
+            StopBackgroundPlans();
+            isAutoRouterOpen = true;
             using (var form = new Forms.Field.FormAutoRouter(field))
             {
-                if (form.ShowDialog(this) != DialogResult.OK) return;
+                DialogResult answer;
+                try { answer = form.ShowDialog(this); }
+                finally
+                {
+                    isAutoRouterOpen = false;
+                    RestartBackgroundPlans();   // the options may be others now
+                }
+                if (answer != DialogResult.OK) return;
                 // the field may have been closed meanwhile
                 if (!isJobStarted) return;
                 ApplyAutoRouterPlan(form.RecPathText, form.TracksText, form.HeadlandText);
             }
+        }
+
+        /// <summary>The boundary as the AutoRouter page reads it: lines "easting,northing".</summary>
+        private static string FenceText(IEnumerable<vec3> line)
+        {
+            var fence = new StringBuilder();
+            foreach (vec3 p in line)
+                fence.Append(p.easting.ToString("F3", CultureInfo.InvariantCulture)).Append(',')
+                    .Append(p.northing.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
+            return fence.ToString();
+        }
+
+        /// <summary>The implement for the AutoRouter page.</summary>
+        private object AutoRouterValues()
+        {
+            return new
+            {
+                W = Math.Round(tool.width - tool.overlap, 2),
+                R = Math.Round(yt.youTurnRadius, 1),
+                behind = Math.Round(MachineBehindAxle(), 2),
+                hitch = tool.isToolTrailing ? "trailed" : "mounted"
+            };
         }
 
         // lines "easting,northing"; empty when anything in it cannot be read

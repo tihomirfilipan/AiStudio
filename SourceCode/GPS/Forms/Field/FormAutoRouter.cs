@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace AgOpenGPS.Forms.Field
@@ -37,17 +38,34 @@ namespace AgOpenGPS.Forms.Field
             Load += (s, e) => StartPage();
         }
 
+        private static string PageFolder => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AutoRouter");
+
+        /// <summary>The settings and the stored plans of the page are kept in its folder, the same for the window and the background.</summary>
+        internal static Task<CoreWebView2Environment> CreateEnvironment()
+        {
+            string page = Path.Combine(PageFolder, "AutoRouter.html");
+            if (!File.Exists(page)) throw new FileNotFoundException(page);
+            string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgOpenGPS", "AutoRouter");
+            return CoreWebView2Environment.CreateAsync(null, data);
+        }
+
+        internal static void OpenPage(CoreWebView2 core)
+        {
+            core.SetVirtualHostNameToFolderMapping(PageHost, PageFolder, CoreWebView2HostResourceAccessKind.DenyCors);
+            // the time of the file: after an update the old page is not taken from the cache
+            core.Navigate("https://" + PageHost + "/AutoRouter.html?v=" + File.GetLastWriteTimeUtc(Path.Combine(PageFolder, "AutoRouter.html")).Ticks);
+        }
+
+        internal static bool IsFromPage(CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            return Uri.TryCreate(e.Source, UriKind.Absolute, out Uri from) && from.Host == PageHost;
+        }
+
         private async void StartPage()
         {
             try
             {
-                string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AutoRouter");
-                string page = Path.Combine(folder, "AutoRouter.html");
-                if (!File.Exists(page)) throw new FileNotFoundException(page);
-
-                // the settings of the page are kept here
-                string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgOpenGPS", "AutoRouter");
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, data);
+                CoreWebView2Environment env = await CreateEnvironment();
                 if (IsDisposed) return;
                 await web.EnsureCoreWebView2Async(env);
                 if (IsDisposed) return;
@@ -56,10 +74,8 @@ namespace AgOpenGPS.Forms.Field
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = false;
                 core.Settings.IsStatusBarEnabled = false;
-                core.SetVirtualHostNameToFolderMapping(PageHost, folder, CoreWebView2HostResourceAccessKind.DenyCors);
                 core.WebMessageReceived += PageMessage;
-                // the time of the file: after an update the old page is not taken from the cache
-                core.Navigate("https://" + PageHost + "/AutoRouter.html?v=" + File.GetLastWriteTimeUtc(page).Ticks);
+                OpenPage(core);
             }
             catch (Exception ex)
             {
@@ -78,7 +94,7 @@ namespace AgOpenGPS.Forms.Field
         {
             try
             {
-                if (!Uri.TryCreate(e.Source, UriKind.Absolute, out Uri from) || from.Host != PageHost) return;
+                if (!IsFromPage(e)) return;
                 JObject m = JObject.Parse(e.WebMessageAsJson);
                 string type = (string)m["type"];
                 if (type == "ready")

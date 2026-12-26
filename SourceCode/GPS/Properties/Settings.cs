@@ -72,6 +72,7 @@ namespace AgOpenGPS.Properties
         public bool setAutoPlan_optimiseTurns = false;
         public double setAutoPlan_turnStraight = 4.0;
         public bool setDisplay_planCard = false;
+        public bool setAutoRouter_background = true;
 
         // Buttons hidden by the user in the track flyout panel (control names, comma separated)
         public string setTrackPanel_hidden = "";

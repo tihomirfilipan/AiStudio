@@ -1746,10 +1746,20 @@ namespace AgOpenGPS
                 simulatorOnToolStripMenuItem.Enabled = false;
                 return;
             }
-            if (isJobStarted)
+            if (isJobStarted && simulatorOnToolStripMenuItem.Checked)
             {
+                // the click has already set the mark
+                simulatorOnToolStripMenuItem.Checked = false;
                 TimedMessageBox(2000, gStr.gsFieldIsOpen, gStr.gsCloseFieldFirst);
                 return;
+            }
+            if (isJobStarted)
+            {
+                // switched off with an open field: nothing may go on steering or working from the simulated position
+                if (recPath.isDrivingRecordedPath) btnPathGoStop.PerformClick();
+                if (isBtnAutoSteerOn) btnAutoSteer.PerformClick();
+                if (autoBtnState != btnStates.Off) btnSectionMasterAuto.PerformClick();
+                if (manualBtnState != btnStates.Off) btnSectionMasterManual.PerformClick();
             }
             if (simulatorOnToolStripMenuItem.Checked)
             {
