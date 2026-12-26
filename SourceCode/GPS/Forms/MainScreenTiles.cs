@@ -6,6 +6,7 @@ using System.Drawing.Text;
 using System.Windows.Forms;
 using AgLibrary.Controls;
 using AgOpenGPS.Controls;
+using AgOpenGPS.Properties;
 
 namespace AgOpenGPS
 {
@@ -52,9 +53,25 @@ namespace AgOpenGPS
         private Button btnLeftMenu;
         private TopInfoBar topInfoBar;
         private bool isLeftMenuOpen, simShown;
+        private bool startSizeSet;
         private Timer mapLayoutTimer;
         private readonly Dictionary<ButtonBase, Func<bool>> tileStates = new Dictionary<ButtonBase, Func<bool>>();
         private readonly Dictionary<ButtonBase, bool> tileShown = new Dictionary<ButtonBase, bool>();
+
+        /// <summary>The program always starts as a 1024 x 768 window, whole on the screen where it was last.</summary>
+        private void StartInTabletSize()
+        {
+            // the settings are also loaded again later, the window then stays as it is
+            if (startSizeSet) return;
+            startSizeSet = true;
+            Point last = Settings.Default.setWindow_Location;
+            Rectangle area = Screen.FromPoint(last).Bounds;
+            WindowState = FormWindowState.Normal;
+            Size = new Size(1024, 768);
+            Location = new Point(
+                Math.Max(area.Left, Math.Min(last.X, area.Right - Width)),
+                Math.Max(area.Top, Math.Min(last.Y, area.Bottom - Height)));
+        }
 
         private void ApplyMainScreenTiles()
         {
@@ -101,7 +118,7 @@ namespace AgOpenGPS
             panelSim.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
             // these are larger than their pictures now
             foreach (Control c in panelSim.Controls)
-                if (c is Button) c.BackgroundImageLayout = ImageLayout.Center;
+                if (c is Button) c.BackgroundImageLayout = ImageLayout.Zoom;
             foreach (Button b in new[] { btnMinimizeMainForm, btnMaximizeMainForm, btnShutdown }) b.BackgroundImageLayout = ImageLayout.Center;
             btnSimSetSpeedToZero.Dock = DockStyle.Fill;
             if (btnSimTime != null)

@@ -74,9 +74,9 @@ static class UiCheck
             Settings.Default.setDisplay_isTermsAccepted = true;
             Settings.Default.setDisplay_isAutoStartAgIO = false;
             Settings.Default.setMenu_isSimulatorOn = true;
-            Settings.Default.setWindow_Maximized = false;
-            Settings.Default.setWindow_Location = new Point(0, 0);
-            Settings.Default.setWindow_Size = new Size(1024, 768);
+            Settings.Default.setWindow_Maximized = true;
+            Settings.Default.setWindow_Location = new Point(1500, 100);
+            Settings.Default.setWindow_Size = new Size(1500, 900);
             System.Threading.Thread.CurrentThread.CurrentUICulture = new System.Globalization.CultureInfo("hr");
             Application.EnableVisualStyles();
             f = new FormGPS();
@@ -96,7 +96,7 @@ static class UiCheck
     {
         switch (step)
         {
-            case 0: f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
+            case 0: Log("shot start " + f.Bounds + " " + f.WindowState); f.WindowState = FormWindowState.Normal; f.Bounds = new Rectangle(0, 0, 1024, 768); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); break;
             case 1: Shot("1_nofield"); Drag("title", new Point(500, 25), new Point(700, 125)); break;
             case 2: Drag("speed", new Point(f.Left + 130, f.Top + 25), new Point(130, 25)); break;
             case 3: f.WindowState = FormWindowState.Maximized; Drag("maximized", new Point(960, 25), new Point(960, 225)); break;

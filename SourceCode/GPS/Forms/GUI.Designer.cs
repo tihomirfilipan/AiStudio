@@ -729,7 +729,11 @@ namespace AgOpenGPS
             if (!isKioskMode)
             {
                 //main window first
-                if (Settings.Default.setWindow_Maximized)
+                if (IsMapLayout)
+                {
+                    StartInTabletSize();
+                }
+                else if (Settings.Default.setWindow_Maximized)
                 {
                     // First set location and size in Normal state (required by Windows)
                     WindowState = FormWindowState.Normal;
