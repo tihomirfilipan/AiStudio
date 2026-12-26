@@ -1,3 +1,4 @@
+• Kad traktor stoji u nekoj traci (dugi pritisak na broj, ili „najbliža točka“ i Play), plan se ponovno izračuna od te trake: ona postaje traka 1, zatim idu sve neobrađene, a obrađene preskače. Nema više plave crte preko polja.
 • Pomak karte (strelice): X sad stvarno ostavi pomak. U 0.1.200 ga je brisao kao i crvena tipka.
 • Poruke iskaču odmah do stisnute tipke i uvijek su unutar prozora programa. Pitanja (OK / odustani) su u sredini prozora programa.
 • Tipka za smjer putanje (A/B): piše da je smjer okrenut, a na karti pokaže odakle sad kreće i kamo vozi.

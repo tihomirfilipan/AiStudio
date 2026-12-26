@@ -839,9 +839,7 @@ namespace AgOpenGPS
         /// <summary>Is all the work of the path from this point on done already (green on the map)?</summary>
         public bool IsRestOfPathWorked(int index)
         {
-            var patches = new List<List<vec3>>();
-            foreach (CPatches section in triStrip) patches.AddRange(section.patchList);
-            return WorkedPath.IsRestWorked(recPath.recList, index, patches);
+            return WorkedPath.IsRestWorked(recPath.recList, index, WorkedPatches());
         }
 
         public void TellAllWorked()
@@ -862,7 +860,8 @@ namespace AgOpenGPS
             var list = recPath.recList;
             int from = Math.Max(0, recPathLabels[i].StartIndex), to = Math.Min(list.Count - 1, recPathLabels[i].EndIndex);
             if (to <= from) return;
-            if (IsAtOtherEnd(from, to) && TurnPlan(number, from, to)) return;
+            bool isTurned = IsAtOtherEnd(from, to);
+            if ((isTurned || IsWorkLeftBefore(i)) && TurnPlan(number, from, to, isTurned)) return;
             DriveToPass(number, from, to);
         }
 

@@ -24,7 +24,18 @@ namespace AgOpenGPS
             if (list.Count < 5 || recPath.isRecordOn) return false;
             int at = 0;
             if (recPath.resumeState == 1) at = recPath.currentPositonIndex + 5 > list.Count ? 0 : Math.Max(0, recPath.currentPositonIndex);
-            else if (recPath.resumeState == 2) at = recPath.NearestStart(out _);
+            else if (recPath.resumeState == 2)
+            {
+                if (FindPassUnderTractor(out int i, out int k, out _))
+                {
+                    // from where the tractor stands, the way it faces
+                    point = list[k];
+                    heading = pivotAxlePos.heading;
+                    pass = recPathLabels[i].Text;
+                    return true;
+                }
+                at = recPath.NearestStart(out _);
+            }
             else if (bnd.bndList.Count == 1 && !backgroundPlansFailed && IsFirstPassTurned(out RunLabel first))
             {
                 // the plan is turned round when it starts: from the end where the tractor is

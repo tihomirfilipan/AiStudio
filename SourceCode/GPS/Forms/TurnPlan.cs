@@ -38,25 +38,80 @@ namespace AgOpenGPS
         private bool TurnPlanAtStart()
         {
             if (turnWorker != null) return true;
-            if (isPassChosen || recPath.resumeState != 0 || !IsFirstPassTurned(out RunLabel first)) return false;
+            if (isPassChosen) return false;
+            if (recPath.resumeState == 2)
+            {
+                // "nearest point" with the tractor standing on a pass: the plan goes on from this pass
+                if (!FindPassUnderTractor(out int i, out _, out bool isAgainst)) return false;
+                RunLabel here = recPathLabels[i];
+                return (isAgainst || IsWorkLeftBefore(i)) && !IsRestOfPathWorked(0) && TurnPlan(here.Text, here.StartIndex, here.EndIndex, isAgainst);
+            }
+            if (recPath.resumeState != 0 || !IsFirstPassTurned(out RunLabel first)) return false;
             if (IsRestOfPathWorked(0)) return false;
-            return TurnPlan(first.Text, first.StartIndex, first.EndIndex);
+            return TurnPlan(first.Text, first.StartIndex, first.EndIndex, true);
+        }
+
+        // only a plan, no recorded drive: a plan has whole speeds
+        private bool IsPathPlanned() => recPath.recList.TrueForAll(p => Math.Abs(p.speed - Math.Round(p.speed)) < 1e-6);
+
+        private bool IsPassWorked(RunLabel l, List<List<vec3>> patches) =>
+            WorkedPath.IsRestWorked(recPath.recList.GetRange(l.StartIndex, l.EndIndex - l.StartIndex + 1), 0, patches);
+
+        private List<List<vec3>> WorkedPatches()
+        {
+            var patches = new List<List<vec3>>();
+            foreach (CPatches section in triStrip) patches.AddRange(section.patchList);
+            return patches;
+        }
+
+        /// <summary>Is there a pass before this one (index in recPathLabels) in the plan that is not worked yet?</summary>
+        private bool IsWorkLeftBefore(int index)
+        {
+            if (!IsPathPlanned()) return false;
+            List<List<vec3>> patches = WorkedPatches();
+            for (int i = 0; i < index; i++)
+                if (!recPathLabels[i].IsHeadland && recPathLabels[i].EndIndex > recPathLabels[i].StartIndex && !IsPassWorked(recPathLabels[i], patches)) return true;
+            return false;
+        }
+
+        /// <summary>The pass of the plan the tractor stands on, straight along it.</summary>
+        private bool FindPassUnderTractor(out int index, out int point, out bool isAgainst)
+        {
+            index = point = -1;
+            isAgainst = false;
+            if (!UpdateRecPathLabels() || !IsPathPlanned()) return false;
+            double best = Math.Max(1, tool.width * 0.5);
+            for (int i = 0; i < recPathLabels.Count; i++)
+            {
+                RunLabel l = recPathLabels[i];
+                for (int k = l.StartIndex; k <= l.EndIndex && !l.IsHeadland; k++)
+                {
+                    CRecPathPt p = recPath.recList[k];
+                    double d = DistanceToTractor(p), along = Math.Cos(p.heading - pivotAxlePos.heading);
+                    if (d >= best || Math.Abs(along) < 0.85) continue;
+                    best = d;
+                    index = i;
+                    point = k;
+                    isAgainst = along < 0;
+                }
+            }
+            return index >= 0;
         }
 
         private bool IsFirstPassTurned(out RunLabel first)
         {
             first = default;
-            // only a plan, no recorded drive: a plan has whole speeds
-            if (!UpdateRecPathLabels() || !recPath.recList.TrueForAll(p => Math.Abs(p.speed - Math.Round(p.speed)) < 1e-6)) return false;
+            if (!UpdateRecPathLabels() || !IsPathPlanned()) return false;
             first = recPathLabels.Find(l => !l.IsHeadland);
             return first.EndIndex > first.StartIndex && IsAtOtherEnd(first.StartIndex, first.EndIndex);
         }
 
         /// <summary>
-        /// Asks for the plan with this pass driven the other way round and drives it. When there is none (another boundary or
+        /// Asks for the plan that starts with this pass (isTurned: driven the other way round), with the passes that are not worked
+        /// yet after it and the worked ones last, and drives it. When there is none (another boundary or
         /// other options since then) the pass is driven as it is. False when it is not possible to ask.
         /// </summary>
-        private bool TurnPlan(string number, int from, int to)
+        private bool TurnPlan(string number, int from, int to, bool isTurned)
         {
             if (bnd.bndList.Count != 1 || backgroundPlansFailed) return false;
             if (recPath.isDrivingRecordedPath) recPath.StopDrivingRecordedPath();
@@ -64,7 +119,10 @@ namespace AgOpenGPS
 
             List<CRecPathPt> old = recPath.recList.GetRange(0, recPath.recList.Count);
             CRecPathPt middle = old[(from + to) / 2];
-            double heading = middle.heading + Math.PI;
+            double heading = middle.heading + (isTurned ? Math.PI : 0);
+            List<List<vec3>> patches = WorkedPatches();
+            var done = recPathLabels.FindAll(l => !l.IsHeadland && l.EndIndex > l.StartIndex && l.StartIndex != from && IsPassWorked(l, patches))
+                .ConvertAll(l => new { e = old[(l.StartIndex + l.EndIndex) / 2].easting, n = old[(l.StartIndex + l.EndIndex) / 2].northing });
             string field = currentFieldDirectory;
             Func<bool> isSame = () => isJobStarted && currentFieldDirectory == field && !recPath.isDrivingRecordedPath && !recPath.isRecordOn
                 && recPath.recList.Count == old.Count && recPath.recList[0] == old[0];
@@ -81,7 +139,7 @@ namespace AgOpenGPS
                 type = "turn",
                 values = AutoRouterValues(),
                 boundary = FenceText(bnd.bndList[0].fenceLine),
-                from = new { e = middle.easting, n = middle.northing, h = heading }
+                from = new { e = middle.easting, n = middle.northing, h = heading, done }
             }));
             worker.Turned += (text, error) =>
             {
@@ -108,7 +166,7 @@ namespace AgOpenGPS
                 failed("too long");
             };
             turnTimeout.Start();
-            TimedMessageBox(2500, T("The plan is turned round", "Okrećem plan"), T("The start is at this end of the field.", "Početak je na ovom kraju polja."));
+            TimedMessageBox(2500, T("The plan is made again", "Ponovno računam plan"), T("It starts with pass ", "Kreće od trake ") + number + T(", worked passes are left out.", ", obrađene trake preskače."));
             worker.Start();
             return true;
         }

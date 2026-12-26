@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v192</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v193</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -3078,7 +3078,54 @@ function planFieldOnce(boundary, o) {
 
   // ---------- build the path ----------
   var seq = best.seq, steps = [], enterAtB = best.firstB, turnAt = -1;
-  if (o.from) { var dF = 1e18; seq.forEach(function (i, k) { var d = nearestTo(passes[i].pts, o.from); if (d < dF) { dF = d; turnAt = k; } }); }
+  var lineTo = function (pts, q) { var m = 1e18; for (var k = 1; k < pts.length; k++) { var a = pts[k - 1], x = pts[k].e - a.e, y = pts[k].n - a.n, l = x * x + y * y || 1e-9, t = Math.max(0, Math.min(1, ((q.e - a.e) * x + (q.n - a.n) * y) / l)); m = Math.min(m, Math.hypot(q.e - a.e - t * x, q.n - a.n - t * y)); } return m; };
+  if (o.from) { var dF = 1e18; seq.forEach(function (i, k) { var d = lineTo(passes[i].pts, o.from); if (d < dF) { dF = d; turnAt = k; } }); }
+  // a tractor in the middle of the field, some passes worked already: the plan starts with its pass, then come all the passes
+  // that are not worked yet, the worked ones last (the drive ends before them)
+  var driven = seq;
+  if (o.from && o.from.done && !o.isPart) (function () {
+    var isDone = function (i) { return o.from.done.some(function (q) { return lineTo(passes[i].pts, q) < 0.3 * W; }); };
+    var first = seq[turnAt], after = seq.slice(turnAt + 1), rest = after.concat(seq.slice(0, turnAt)), open = rest.filter(function (i) { return !isDone(i); }), fin = rest.filter(isDone);
+    var loops = {}, isLoop = function (i, aB, j) {
+      var key = i + "_" + (aB ? 1 : 0) + "_" + j; if (key in loops) return loops[key];
+      var A = passes[i], B = passes[j], bB = nearEnd(A, aB, B), t = solveTurn(A, aB, B, bB, R, false), l = !t || t.rot > ROT_OK;
+      if (!l && Rm > R) { t = solveTurn(A, aB, B, bB, Rm, false); l = !t || t.rot > ROT_OK; }
+      return loops[key] = l;
+    };
+    var cost = function (i, aB, j) { return turnCost(i, aB, j) + (isLoop(i, aB, j) ? 1000 : 0); };
+    // the order with the cheapest turns, without loops where that is possible; from pass i0 on, which is left at aB0
+    var order = function (list, i0, aB0) {
+      var n = list.length; if (n < 2) return list;
+      var total = function (sq, lim) { var c = 0, i = i0, aB = aB0; for (var k = 0; k < sq.length && c < lim; k++) { c += cost(i, aB, sq[k]); aB = !nearEnd(passes[i], aB, passes[sq[k]]); i = sq[k]; } return c; };
+      var cur = list, best = total(list, 1e18), g = [], left = list.slice(), i = i0, aB = aB0;
+      while (left.length) { var m = 1e18, z = 0; left.forEach(function (j, k) { var c = cost(i, aB, j); if (c < m) { m = c; z = k; } }); var j = left.splice(z, 1)[0]; aB = !nearEnd(passes[i], aB, passes[j]); g.push(j); i = j; }
+      var cg = total(g, best); if (cg < best - 0.5) { best = cg; cur = g; }
+      if (n <= 8) {
+        var used = {}, sq = [], go = function (i, aB, c) {
+          if (c >= best - 0.5) return; if (sq.length === n) { best = c; cur = sq.slice(); return; }
+          list.forEach(function (j) { if (used[j]) return; used[j] = 1; sq.push(j); go(j, !nearEnd(passes[i], aB, passes[j]), c + cost(i, aB, j)); used[j] = 0; sq.pop(); });
+        };
+        go(i0, aB0, 0); return cur;
+      }
+      for (var rounds = 0, better = true; better && rounds < 12; rounds++) {
+        better = false;
+        var tryIt = function (q) { var c = total(q, best - 0.5); if (c < best - 0.5) { best = c; cur = q; better = true; } };
+        for (var a = 0; a < n; a++) for (var b = 0; b < n; b++) {
+          if (b > a) tryIt(cur.slice(0, a).concat(cur.slice(a, b + 1).reverse(), cur.slice(b + 1)));
+          for (var bl = 1; bl <= 3; bl++) if (a !== b && a + bl <= n && b + bl <= n) { var q = cur.slice(), blk = q.splice(a, bl); Array.prototype.splice.apply(q, [b, 0].concat(blk)); tryIt(q); }
+        }
+      }
+      return cur;
+    };
+    var P0 = passes[first], n0 = 0; P0.pts.forEach(function (p, k) { if (dist(p, o.from) < dist(P0.pts[n0], o.from)) n0 = k; });
+    var aB = Math.cos(headOf(P0.pts[Math.max(0, n0 - 2)], P0.pts[Math.min(P0.pts.length - 1, n0 + 2)]) - o.from.h) > 0, last = first;   // the end it is left at
+    // nothing left over from before and nothing worked in between: the plan goes on as it was
+    if (open.length !== after.length || open.some(function (i, k) { return i !== after[k]; })) open = order(open, first, aB);
+    open.forEach(function (i) { aB = !nearEnd(passes[last], aB, passes[i]); last = i; });
+    fin = order(fin, last, aB);
+    driven = fin.concat([first], open);
+    seq = [first].concat(open, fin); turnAt = 0; res.order = seq; res.orderName += ", od traktora";
+  })();
   for (var si = 0; si < seq.length; si++) {
     var P = passes[seq[si]];
     if (si === turnAt) { var nF = 0; P.pts.forEach(function (p, k) { if (dist(p, o.from) < dist(P.pts[nF], o.from)) nF = k; }); enterAtB = Math.cos(headOf(P.pts[Math.max(0, nF - 2)], P.pts[Math.min(P.pts.length - 1, nF + 2)]) - o.from.h) < 0; }
@@ -3124,7 +3171,7 @@ function planFieldOnce(boundary, o) {
       if (en.x) r[en.i][1] = Math.min(b0, Math.max(lim + 0.2, a0 + minLen)); else r[en.i][0] = Math.max(a0, Math.min(lim - 0.2, b0 - minLen));
     };
     var best = rng;
-    seq.forEach(function (i) { ends.forEach(function (en) { if (en.i === i) trim(best, en); }); });   // in the order they are driven
+    driven.forEach(function (i) { ends.forEach(function (en) { if (en.i === i) trim(best, en); }); });   // in the order they are driven
     res.seamCut = 0;
     passes.forEach(function (p, i) {
       var a = best[i][0], b = best[i][1], ar = arcs[i], m = ar.length, pts = []; if (a <= 0 && b >= ar[m - 1]) return;
