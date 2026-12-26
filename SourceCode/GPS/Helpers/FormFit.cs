@@ -38,6 +38,7 @@ namespace AgOpenGPS.Helpers
         {
             Application.Idle += (s, e) => Look(main);
             Application.AddMessageFilter(new Watcher(main));
+            FormCloak.Watch(main, () => Look(main));
         }
 
         private static void Look(Form main)

@@ -34,13 +34,15 @@ namespace AgOpenGPS.Helpers
 
         private static readonly HashSet<Form> done = new HashSet<Form>();
 
+        public static bool IsWithout(Form form) => without.Contains(form.Name) || without.Contains(form.GetType().Name);
+
         /// <returns>True when the window was not seen before.</returns>
         public static bool Add(Form form)
         {
             if (!done.Add(form)) return false;
             form.Disposed += (s, e) => done.Remove(form);
             bool isBare = form.FormBorderStyle == FormBorderStyle.None;
-            if ((form.ControlBox && !isBare) || without.Contains(form.Name) || without.Contains(form.GetType().Name)) return true;
+            if ((form.ControlBox && !isBare) || IsWithout(form)) return true;
 
             Size client = form.ClientSize;
             form.MinimumSize = Size.Empty;

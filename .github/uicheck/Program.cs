@@ -108,7 +108,15 @@ static class UiCheck
             {
                 Type t = typeof(FormGPS).Assembly.GetTypes().FirstOrDefault(x => x.Name == name); if (t == null) { Log("shot state no " + name); continue; }
                 f.BeginInvoke(new Action(() => { using (var w = (Form)Activator.CreateInstance(t, new object[] { f })) w.ShowDialog(f); }));
-                Wait(2500);
+                var seen = new List<string>(); var watch = System.Diagnostics.Stopwatch.StartNew(); string last = "";
+                using (var b = new Bitmap(1024, 720)) using (var small = new Bitmap(8, 6)) using (var g = Graphics.FromImage(b)) using (var gs = Graphics.FromImage(small))
+                    while (watch.ElapsedMilliseconds < 2500)
+                    {
+                        g.CopyFromScreen(Point.Empty, Point.Empty, b.Size); gs.DrawImage(b, 0, 0, 8, 6);
+                        string look = small.GetPixel(4, 3).GetBrightness().ToString("F1") + "/" + small.GetPixel(2, 2).GetBrightness().ToString("F1") + "/" + small.GetPixel(6, 1).GetBrightness().ToString("F1");
+                        if (look != last) { seen.Add(watch.ElapsedMilliseconds + " ms " + look); last = look; }
+                    }
+                Log("shot state looks of " + name + ": " + string.Join(" -> ", seen));
                 Ui(() => { Form w = Application.OpenForms.Cast<Form>().Last(x => x.Name == name || x.GetType() == t); Rectangle area = Screen.FromControl(w).WorkingArea;
                     Log("shot state " + (area.Contains(w.Bounds) && w.ControlBox ? "OK   " : "WRONG ") + name + " " + w.Bounds + " in " + area + " X " + w.ControlBox + " title " + w.Text + " idle while busy " + (idles - before)); return null; });
                 See("w" + shot++);
