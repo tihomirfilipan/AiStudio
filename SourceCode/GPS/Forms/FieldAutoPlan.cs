@@ -549,143 +549,128 @@ namespace AgOpenGPS
         private List<RunLabel> recPathLabels;
         private int recPathLabelKey;
 
-        /// <summary>
-        /// Draws pass numbers (1, 2, 3... in driving order) in the middle of every working run
-        /// of the recorded path, and U1, U2... on headland laps.
-        /// </summary>
         private double[] recPathCumLength;
 
-        private const double PassNumberSize = 2.0;
-
-        // Point of a pass (run from..to of the path) in front of the tractor and on the screen, nearest to the place the
-        // given distance straight ahead of it. For passes side by side these points form one line across the screen.
-        private bool RowPoint(int from, int to, double ahead, double margin, out double e, out double n)
+        // thin digits as lines, in units of 10 x 16 (y downwards)
+        private static readonly double[][][] ThinDigits =
         {
-            e = n = 0;
-            var list = recPath.recList;
-            double de = Math.Sin(pivotAxlePos.heading), dn = Math.Cos(pivotAxlePos.heading);
+            new[] { new double[] { 5,0, 2,1.5, 1,5, 1,11, 2,14.5, 5,16, 8,14.5, 9,11, 9,5, 8,1.5, 5,0 } },
+            new[] { new double[] { 2,3.5, 6,0, 6,16 } },
+            new[] { new double[] { 1,4, 2,1.2, 5,0, 8,1.2, 9,4, 8,7, 1,16, 9,16 } },
+            new[] { new double[] { 1,2.5, 3,0.4, 6,0, 8.5,1.5, 8.5,5.5, 6.5,7.5, 4,7.5, 6.5,7.5, 9,9.5, 9,13, 7,15.5, 4,16, 1,14 } },
+            new[] { new double[] { 7,16, 7,0, 1,11, 9.5,11 } },
+            new[] { new double[] { 8.5,0, 2,0, 1.5,7, 5,6, 8,7.5, 9,11, 8,14.5, 5,16, 1,14.5 } },
+            new[] { new double[] { 8,0.5, 5,1, 2,5, 1,10, 2,14.5, 5,16, 8,14.5, 9,11, 8,8, 5,7, 2,8, 1,10.5 } },
+            new[] { new double[] { 1,0, 9,0, 4,16 } },
+            new[] { new double[] { 5,0, 2,1.2, 1.7,4, 3,6.5, 5,7.5, 7,6.5, 8.3,4, 8,1.2, 5,0 },
+                    new double[] { 5,7.5, 2,9, 1,12, 2,15, 5,16, 8,15, 9,12, 8,9, 5,7.5 } },
+            new[] { new double[] { 9,5.5, 8,8.5, 5,9.3, 2,8, 1,5, 2,1.5, 5,0, 8,1.5, 9,5.5, 8.5,11, 5.5,15.5, 2,16 } }
+        };
+
+        // height of a pass number on the screen in pixels, the same at any zoom
+        private const double PassNumberHeight = 17;
+
+        // Point of a pass on the screen (px: x, y per path point, NaN = not in view) where it crosses the wanted height, or
+        // the nearest one to it. x is measured from the middle of the map, y from its upper edge.
+        private static bool PassPointAtHeight(double[] px, double wanted, Func<double, double, bool> allowed, out double x, out double y)
+        {
+            x = y = 0;
             double best = double.MaxValue;
-            int bestK = -1;
-            for (int k = Math.Max(0, from); k <= Math.Min(list.Count - 1, to); k++)
+            for (int k = 0; k + 1 < px.Length; k += 2)
             {
-                double x = list[k].easting - pivotAxlePos.easting, y = list[k].northing - pivotAxlePos.northing;
-                double fwd = x * de + y * dn, side = x * dn - y * de;
-                double d = (fwd - ahead) * (fwd - ahead) + side * side;
-                if (fwd > 3.0 && d < best && IsOnScreen(list[k].easting, list[k].northing, margin)) { best = d; bestK = k; }
+                if (double.IsNaN(px[k])) continue;
+                double cx = px[k], cy = px[k + 1];
+                if (k + 3 < px.Length && !double.IsNaN(px[k + 2]) && (cy - wanted) * (px[k + 3] - wanted) < 0)
+                {
+                    cx += (px[k + 2] - cx) * (wanted - cy) / (px[k + 3] - cy);
+                    cy = wanted;
+                }
+                double d = Math.Abs(cy - wanted);
+                if (d < best && allowed(cx, cy)) { best = d; x = cx; y = cy; }
             }
-            if (bestK < 0) return false;
-            e = list[bestK].easting;
-            n = list[bestK].northing;
-            return true;
+            return best < double.MaxValue;
         }
 
-        // Is a point of the ground on the screen, at least 'margin' metres from its edges (twice that from the upper one,
-        // where the light bar is)?
-        private bool IsOnScreen(double e, double n, double margin)
-        {
-            // the planes of the view: right, left, bottom, top
-            for (int k = 0; k < 4; k++)
-            {
-                int p = k == 0 ? 0 : k == 1 ? 4 : k == 2 ? 16 : 20;
-                double length = Math.Sqrt(frustum[p] * frustum[p] + frustum[p + 1] * frustum[p + 1] + frustum[p + 2] * frustum[p + 2]);
-                if (length < 1e-12) return true;      // no view yet
-                double inside = (frustum[p] * e + frustum[p + 1] * n + frustum[p + 3]) / length;
-                if (inside < (p == 20 ? 2 * margin : margin)) return false;
-            }
-            return true;
-        }
-
-        // The point of a pass that is on the screen, nearest to the wanted place of its number
-        private bool NearestPointOnScreen(int from, int to, double margin, ref double e, ref double n)
-        {
-            var list = recPath.recList;
-            double best = double.MaxValue;
-            int bestK = -1;
-            for (int k = Math.Max(0, from); k <= Math.Min(list.Count - 1, to); k++)
-            {
-                double de = list[k].easting - e, dn = list[k].northing - n, d = de * de + dn * dn;
-                if (d < best && IsOnScreen(list[k].easting, list[k].northing, margin)) { best = d; bestK = k; }
-            }
-            if (bestK < 0) return false;
-            e = list[bestK].easting;
-            n = list[bestK].northing;
-            return true;
-        }
-
+        /// <summary>
+        /// Numbers of the passes (1, 2, 3... in driving order) in thin small digits, one for every pass in view, in a row in
+        /// front of the tractor. Where the passes are close together the numbers step down, so they do not cover each other.
+        /// </summary>
         private void DrawRecPathPassNumbers()
         {
-            if (!UpdateRecPathLabels()) return;
+            if (!fbMatricesValid || !UpdateRecPathLabels()) return;
+            var list = recPath.recList;
 
-            // World size of the text, same formula as Font.DrawText3D, used to keep labels apart
-            double dist = -camera.camSetDistance;
-            double textSize = camera.PitchInDegrees < -45 ? Math.Pow(dist, 0.8) / 800.0 : Math.Pow(dist, 0.85) / 1000.0;
-            double minSep = AgOpenGPS.Core.DrawLib.Font.GlyphHeight * textSize * PassNumberSize * 1.15;
-            double minSepSq = minSep * minSep;
-
-            // Current and next run are always shown, the rest only where there is room
             int idx = recPath.isFollowingRecPath ? recPath.currentPositonIndex : 0;
-            int current = recPathLabels.FindIndex(l => l.EndIndex >= idx);
-            // only the passes ahead of the vehicle: the current one and the next few, one after another
-            var order = new List<int>(8);
-            for (int i = Math.Max(0, current); i < recPathLabels.Count && order.Count < 6; i++)
-                if (!recPathLabels[i].IsHeadland) order.Add(i);
-            // 30 m ahead of the vehicle (farther when zoomed out, clear of the tractor), nearer when the view is zoomed in and that place is off the screen
-            double margin = minSep * 0.6, rowAhead = Math.Max(30.0, minSep * 1.5);
-            while (rowAhead > 4.0 && !IsOnScreen(pivotAxlePos.easting + Math.Sin(pivotAxlePos.heading) * rowAhead,
-                pivotAxlePos.northing + Math.Cos(pivotAxlePos.heading) * rowAhead, margin))
-                rowAhead *= 0.93;
+            int current = recPathLabels.FindIndex(l => !l.IsHeadland && l.EndIndex >= idx);
+            // the current pass and the ones after it come first, then the passes already done
+            var order = new List<int>(recPathLabels.Count);
+            for (int i = current < 0 ? recPathLabels.Count : current; i < recPathLabels.Count; i++) if (!recPathLabels[i].IsHeadland) order.Add(i);
+            for (int i = (current < 0 ? recPathLabels.Count : current) - 1; i >= 0; i--) if (!recPathLabels[i].IsHeadland) order.Add(i);
 
-            var shown = new List<RunLabel>(recPathLabels.Count);
+            // free part of the map: below the plan card, beside the touch buttons
+            const double top = 132;
+            double halfW = HudWidth / 2.0, bottom = HudHeight - 30;
+            bool mini = IsMapLayout && IsMiniMapShown;
+            Func<double, double, bool> allowed = (x, y) =>
+                Math.Abs(x) < halfW - 18 && y >= top - 1 && y < bottom
+                && !(mini && x < -halfW - HudSide + MiniMapWidth + 16 && y < PanIconY + MapTouchIcon + 16)
+                && !(x > halfW - 90 && y > 170 && y < 262)            // zoom button
+                && !(x < -halfW + 90 && y > HudHeight - 90);           // button that hides the bars
+
+            GL.Disable(EnableCap.Texture2D);
+            GL.Enable(EnableCap.Blend);
+            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            double unit = PassNumberHeight / 16.0, step = PassNumberHeight + 8;
+            var taken = new List<RectangleF>(order.Count);
             foreach (int i in order)
             {
                 RunLabel label = recPathLabels[i];
-                // the numbers form one line across the screen ahead of the tractor, at any zoom
-                if (RowPoint(label.StartIndex, label.EndIndex, rowAhead, margin, out double rowE, out double rowN))
+                int from = Math.Max(0, label.StartIndex), to = Math.Min(list.Count - 1, label.EndIndex);
+                if (to < from) continue;
+                var px = new double[(to - from + 1) * 2];
+                for (int k = from; k <= to; k++)
                 {
-                    label.E = rowE;
-                    label.N = rowN;
+                    bool seen = ProjectToScreen(list[k].easting, list[k].northing, out double sx, out double sy);
+                    px[(k - from) * 2] = seen ? sx - HudSide - halfW : double.NaN;
+                    px[(k - from) * 2 + 1] = sy;
                 }
-                else
+
+                double w = label.Text.Length * 12 * unit + 6, h = PassNumberHeight + 6;
+                for (int row = 0; row < 8; row++)
                 {
-                    int st = Math.Min(label.StartIndex + 2, recPath.recList.Count - 1);
-                    label.E = recPath.recList[st].easting;
-                    label.N = recPath.recList[st].northing;
-                }
-                // nothing of the pass in front of the tractor: the number moves along the pass to the part that can be seen
-                if (!IsOnScreen(label.E, label.N, margin))
-                {
-                    double seenE = label.E, seenN = label.N;
-                    if (NearestPointOnScreen(label.StartIndex, label.EndIndex, margin, ref seenE, ref seenN))
+                    if (!PassPointAtHeight(px, top + h / 2 + row * step, allowed, out double x, out double y)) break;
+                    var box = new RectangleF((float)(x - w / 2), (float)(y - h / 2), (float)w, (float)h);
+                    if (taken.Exists(o => o.IntersectsWith(box))) continue;
+                    taken.Add(box);
+
+                    GL.Color4(0.06, 0.08, 0.12, 0.72);
+                    GL.Begin(PrimitiveType.Quads);
+                    GL.Vertex2(box.Left, box.Top);
+                    GL.Vertex2(box.Right, box.Top);
+                    GL.Vertex2(box.Right, box.Bottom);
+                    GL.Vertex2(box.Left, box.Bottom);
+                    GL.End();
+
+                    if (i == current) GL.Color3(1.0f, 0.84f, 0.31f);
+                    else if (current >= 0 && i > current) GL.Color3(1.0f, 1.0f, 1.0f);
+                    else GL.Color3(0.62f, 0.66f, 0.70f);
+                    GL.LineWidth(1.6f);
+                    double left = x - w / 2 + 3 + unit;
+                    foreach (char c in label.Text)
                     {
-                        label.E = seenE;
-                        label.N = seenN;
+                        if (c >= '0' && c <= '9')
+                            foreach (double[] line in ThinDigits[c - '0'])
+                            {
+                                GL.Begin(PrimitiveType.LineStrip);
+                                for (int k = 0; k + 1 < line.Length; k += 2) GL.Vertex2(left + line[k] * unit, y - PassNumberHeight / 2 + line[k + 1] * unit);
+                                GL.End();
+                            }
+                        left += 12 * unit;
                     }
+                    break;
                 }
-                bool free = true;
-                foreach (RunLabel o in shown)
-                {
-                    double dx = o.E - label.E, dy = o.N - label.N;
-                    if (dx * dx + dy * dy < minSepSq) { free = false; break; }
-                }
-                if (!free && shown.Count >= 2) continue;
-                shown.Add(label);
-
-                GL.PointSize(26.0f);
-                GL.Begin(PrimitiveType.Points);
-                if (label.IsHeadland) GL.Color3(0.45f, 0.47f, 0.50f);
-                else if (i == current) GL.Color3(0.98f, 0.92f, 0.46f);
-                else if (i == current + 1) GL.Color3(0.95f, 0.95f, 0.95f);
-                else GL.Color3(0.45f, 0.47f, 0.50f);
-                GL.Vertex3(label.E, label.N, 0);
-                GL.End();
-
-                if (label.IsHeadland) GL.Color3(0.82f, 0.84f, 0.86f);
-                else if (i == current) GL.Color3(1.0f, 0.84f, 0.31f);
-                else if (i == current + 1) GL.Color3(1.0f, 1.0f, 1.0f);
-                else GL.Color3(0.60f, 0.62f, 0.65f);
-                font.DrawText3D(label.E, label.N, label.Text, camHeading, PassNumberSize, true);
             }
-            GL.PointSize(1.0f);
+            GL.LineWidth(1.0f);
         }
 
         /// <summary>
@@ -838,9 +823,10 @@ namespace AgOpenGPS
         private bool miniMapDragging;
         private Point miniMapDragOffset;
 
-        // Mini map position in map pixels (left/top), kept inside the map
-        private int MiniMapX => Math.Max(0, Math.Min(HudWidth - MiniMapWidth, Properties.Settings.Default.setDisplay_miniMapX));
-        private int MiniMapY => Math.Max(0, Math.Min(HudHeight - MiniMapHeight, Properties.Settings.Default.setDisplay_miniMapY));
+        // Mini map position in map pixels (left/top), kept inside the map; with the modern layout it lies in the upper left
+        // corner of the map, behind the buttons
+        private int MiniMapX => IsMapLayout ? -HudSide : Math.Max(0, Math.Min(HudWidth - MiniMapWidth, Properties.Settings.Default.setDisplay_miniMapX));
+        private int MiniMapY => IsMapLayout ? 0 : Math.Max(0, Math.Min(HudHeight - MiniMapHeight, Properties.Settings.Default.setDisplay_miniMapY));
         private int MiniMapLeftOffset => MiniMapX;
         private int MiniMapTop => MiniMapY;
 
@@ -885,15 +871,7 @@ namespace AgOpenGPS
 
             int x = MiniMapX, y = MiniMapY;
 
-            // background (in the normal 2D overlay coordinates)
             double left = -HudWidth / 2.0 + x;
-            GL.Color4(0.12, 0.14, 0.17, 0.88);
-            GL.Begin(PrimitiveType.Quads);
-            GL.Vertex2(left, y);
-            GL.Vertex2(left + MiniMapWidth, y);
-            GL.Vertex2(left + MiniMapWidth, y + MiniMapHeight);
-            GL.Vertex2(left, y + MiniMapHeight);
-            GL.End();
 
             // own viewport and projection: field fitted, vehicle heading up
             GL.Viewport(HudSide + x, HudBottom + HudHeight - y - MiniMapHeight, MiniMapWidth, MiniMapHeight);
@@ -905,6 +883,19 @@ namespace AgOpenGPS
             GL.MatrixMode(MatrixMode.Modelview);
             GL.PushMatrix();
             GL.LoadIdentity();
+
+            // background
+            GL.Disable(EnableCap.Texture2D);
+            GL.Enable(EnableCap.Blend);
+            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            GL.Color4(0.12, 0.14, 0.17, IsMapLayout ? 0.72 : 0.88);
+            GL.Begin(PrimitiveType.Quads);
+            GL.Vertex2(-radius * aspect, -radius);
+            GL.Vertex2(radius * aspect, -radius);
+            GL.Vertex2(radius * aspect, radius);
+            GL.Vertex2(-radius * aspect, radius);
+            GL.End();
+
             // rotating with the vehicle (vehicle heading up) or north up
             if (Properties.Settings.Default.setDisplay_miniMapRotate)
                 GL.Rotate(glm.toDegrees(pivotAxlePos.heading), 0, 0, 1);
@@ -1034,6 +1025,7 @@ namespace AgOpenGPS
                     ToggleMiniMapRotate();
                     return;
                 }
+                if (IsMapLayout) return;   // it has its fixed place there
                 int hx = e.X - HudSide;
                 if (hx >= MiniMapX && hx <= MiniMapX + MiniMapWidth && e.Y >= MiniMapY && e.Y <= MiniMapY + MiniMapHeight)
                 {

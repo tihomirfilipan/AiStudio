@@ -40,7 +40,8 @@ namespace AgOpenGPS
         private int MapBarHeight => isJobStarted && !isPanelBottomHidden ? MapTileHeight + 10 : 4;
 
         // touch areas of the pan and hide icons on the left side of the map
-        private bool IsPanIcon(int x, int y) => IsMapLayout ? x > 0 && x < 84 && y > 40 && y < 114 : x > 30 && x < 60 && y > 50 && y < 80;
+        private int PanIconY => IsMapLayout && IsMiniMapShown ? MiniMapHeight + 10 : 50;   // below the mini map
+        private bool IsPanIcon(int x, int y) => IsMapLayout ? x > 0 && x < 84 && y > PanIconY - 10 && y < PanIconY + MapTouchIcon + 10 : x > 30 && x < 60 && y > 50 && y < 80;
         private bool IsHideBarIcon(int x, int y) => IsMapLayout
             ? x > 0 && x < 84 && y > HudHeight - 78 && y < HudHeight
             : x > 30 && x < 60 && y > oglMain.Height - 60 && y < oglMain.Height - 30;
@@ -235,7 +236,7 @@ namespace AgOpenGPS
             };
         }
 
-        /// <summary>The recorded path buttons as tiles in one column at the left edge.</summary>
+        /// <summary>The recorded path buttons as tiles in one column in the lower left corner.</summary>
         private void BuildPathPanel()
         {
             panelDrag.Draggable(false);
@@ -254,7 +255,7 @@ namespace AgOpenGPS
 
         private void PlacePathPanel()
         {
-            // beside the left menu when that is open, between the two touch icons of the map
+            // in the lower left corner of the screen; beside the left menu when that is open, above the touch icon there
             int x = 2, top = TopBarHeight + 72, bottom = Height - 6;
             if (isLeftMenuOpen)
             {
@@ -263,7 +264,7 @@ namespace AgOpenGPS
                 bottom = TopBarHeight + HudHeight - 78;
             }
             int h = Math.Max(44, Math.Min(78, (bottom - top) / 5));
-            panelDrag.Bounds = new Rectangle(x, top, 78, h * 5);
+            panelDrag.Bounds = new Rectangle(x, bottom - h * 5, 78, h * 5);
             if (panelDrag.Visible) panelDrag.BringToFront();
         }
 

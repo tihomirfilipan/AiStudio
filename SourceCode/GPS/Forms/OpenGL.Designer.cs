@@ -408,7 +408,6 @@ namespace AgOpenGPS
                     if (ABLine.isMakingABLine) ABLine.DrawABLineNew();
 
                     recPath.DrawRecordedLine();
-                    DrawRecPathPassNumbers();
                     recPath.DrawDubins();
 
                     #endregion
@@ -488,6 +487,8 @@ namespace AgOpenGPS
                     GL.PushMatrix();
                     GL.LoadIdentity();
 
+                    DrawPlanMiniMap();   // first, so it lies behind everything else
+
                     //LightBar if AB Line is set and turned on or contour
                     if (isLightBarNotSteerBar)
                     {
@@ -502,7 +503,7 @@ namespace AgOpenGPS
 
                     DrawActiveTrackName();
 
-                    DrawPlanMiniMap();
+                    DrawRecPathPassNumbers();
                     DrawAutoPlanCard();
                     DrawReverseHint();
 
@@ -2470,7 +2471,7 @@ namespace AgOpenGPS
                 center = HudWidth / -2 + (IsMapLayout ? 14 : 30);
                 if (!isPanFormVisible)
                 {
-                    XyCoord panCoord = new XyCoord(center, 50);
+                    XyCoord panCoord = new XyCoord(center, PanIconY);
                     ScreenTextures.Pan.Draw(panCoord, panCoord + sizeDelta);
                 }
 
