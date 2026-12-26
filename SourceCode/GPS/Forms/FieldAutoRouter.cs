@@ -112,8 +112,9 @@ namespace AgOpenGPS
         {
             var fence = new StringBuilder();
             foreach (vec3 p in line)
-                fence.Append(p.easting.ToString("F3", CultureInfo.InvariantCulture)).Append(',')
-                    .Append(p.northing.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
+                // rounded as in Boundary.txt: a plan made from the file fits the open field too
+                fence.Append(FileIoUtils.FormatDouble(p.easting, 3)).Append(',')
+                    .Append(FileIoUtils.FormatDouble(p.northing, 3)).Append('\n');
             return fence.ToString();
         }
 

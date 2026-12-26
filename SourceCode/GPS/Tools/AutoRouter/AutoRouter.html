@@ -4113,20 +4113,19 @@ if (typeof document !== "undefined") (function () {
             w.onmessage = function (e) { end(e.data); }; w.onerror = function (e) { end({ error: e.message }); }; w.postMessage({ b: b, o: o });
           }).then(function (r) {
             var ms = performance.now() - t0; if (r.error) return tell(f, "error: " + r.error, ms);
-            return idb("readwrite", function (st) { return st.put({ res: r, ms: ms }, key); }).then(function () {
-              var l = []; try { l = JSON.parse(localStorage.getItem("autorouterPlans") || "[]"); } catch (e) {}
-              l.push(key); localStorage.setItem("autorouterPlans", JSON.stringify(l.slice(-KEEP)));
-              tell(f, "new", ms);
-            });
+            return idb("readwrite", function (st) {
+              var q = st.get("planList"); q.onsuccess = function () { st.put((q.result || []).concat([key]).slice(-KEEP), "planList"); };
+              return st.put({ res: r, ms: ms }, key);
+            }).then(function () { tell(f, "new", ms); });
           });
         }).catch(function (e) { tell(f, "error: " + e); });
       };
       // plans of an earlier version and the oldest ones go first
       idb("readwrite", function (st) {
-        var q = st.getAllKeys(); q.onsuccess = function () {
-          var l = []; try { l = JSON.parse(localStorage.getItem("autorouterPlans") || "[]"); } catch (e) {}
-          q.result.forEach(function (k) { if (String(k).indexOf("plan ") === 0 && (k.indexOf(VER) !== 0 || l.indexOf(k) < 0)) st.delete(k); });
-        }; return q;
+        var q = st.get("planList"), a = st.getAllKeys(); a.onsuccess = function () {
+          var l = q.result || [];
+          a.result.forEach(function (k) { if (String(k).indexOf("plan ") === 0 && (k.indexOf(VER) !== 0 || l.indexOf(k) < 0)) st.delete(k); });
+        }; return a;
       }).catch(function () {}).then(function () {
         return m.fields.reduce(function (p, f) { return p.then(function () { return plan(f); }); }, Promise.resolve());
       }).then(function () { host.postMessage({ type: "done" }); });

@@ -102,7 +102,7 @@ static class UiCheck
             Ui(() => { Call("RestartBackgroundPlans"); return null; }); Log("shot sim before " + Sim());
             for (int i = 0; i < 75; i++) { Wait(1000); Ui(() => Bg("")); if (i % 10 == 9) Log("shot state " + Ui(() => Bs())); if (((HashSet<string>)Get("backgroundPlanned")).Count > 1) break; }
             Wait(1500); Log("shot planned " + Ui(() => Bg("")) + " " + Bs());
-            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(8000); See("r_window"); Wait(15000); See("r_window2"); Log("shot " + Bs());
+            f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(8000); See("r_window"); Wait(15000); Ui(() => { SendKeys.SendWait(""); return null; }); See("r_window2"); Log("shot " + Bs());
             Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1000);
             // closed at once: no error message
             f.BeginInvoke(new Action(() => Click("btnAutoRouter"))); Wait(700); Ui(() => { Application.OpenForms.Cast<Form>().Last(x => x.Modal).DialogResult = DialogResult.Cancel; return null; }); Wait(1500); Log("shot quick close, modal " + Ui(() => Application.OpenForms.Cast<Form>().Count(x => x.Modal)));
@@ -197,3 +197,4 @@ static class UiCheck
 // v2
 // v3
 // v4
+// v5
