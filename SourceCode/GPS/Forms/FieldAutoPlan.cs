@@ -830,6 +830,22 @@ namespace AgOpenGPS
             return found;
         }
 
+        private bool isPassChosen;      // a pass chosen by its number is driven also when it is worked already
+
+        /// <summary>Is all the work of the path from this point on done already (green on the map)?</summary>
+        public bool IsRestOfPathWorked(int index)
+        {
+            var patches = new List<List<vec3>>();
+            foreach (CPatches section in triStrip) patches.AddRange(section.patchList);
+            return WorkedPath.IsRestWorked(recPath.recList, index, patches);
+        }
+
+        public void TellAllWorked()
+        {
+            TimedMessageBox(4000, T("All passes are worked", "Sve trake su obrađene"),
+                T("The drive is finished.", "Vožnja je završena."));
+        }
+
         /// <summary>
         /// Guides the tractor to a pass of the plan and goes on with the plan from there: onto the pass a little ahead when the
         /// tractor is beside it and faces its driving direction, otherwise to the start of the pass.
@@ -868,9 +884,9 @@ namespace AgOpenGPS
             // also from a guidance line: path mode is switched on, the line and its steering are switched off (that presses the
             // autosteer button, which must not start the path by itself)
             panelDrag.Visible = true;
-            autoPathStarting = true;
+            autoPathStarting = isPassChosen = true;
             try { recPath.SetStartPoint(start, () => btnPathGoStop_Click(this, EventArgs.Empty)); }
-            finally { autoPathStarting = false; }
+            finally { autoPathStarting = isPassChosen = false; }
             if (recPath.isDrivingRecordedPath) TimedMessageBox(1500, T("Pass ", "Traka ") + number, T("The tractor is guided to this pass.", "Traktor se navodi na tu traku."));
         }
 

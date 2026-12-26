@@ -98,6 +98,9 @@ namespace AgOpenGPS
         private bool lastPathReverse;
         private bool pathHasPlannedReverse;
         private bool isPlannedPath;
+        private bool isWorkDriven;          // on a pass, or just behind its end
+
+        public bool IsPlannedPath => isPlannedPath;
         private double segmentPosition;     // how far the vehicle is along the segment A - B (0..1)
         private int cuspHoldTicks;
         private double lastSimStep = double.NaN;
@@ -121,6 +124,7 @@ namespace AgOpenGPS
             // a plan has whole speeds (10, 8, 6, -4), a path recorded by driving has measured ones
             isPlannedPath = recList.TrueForAll(q => Math.Abs(q.speed - Math.Round(q.speed)) < 1e-6);
             cuspHoldTicks = 0;
+            isWorkDriven = false;
             //create the dubins path based on start and goal to start of recorded path
             A = B = C = 0;
 
@@ -341,14 +345,23 @@ namespace AgOpenGPS
                     }
                     else wanted = autoBtn ? WorkFlagAhead(C, leadOff) : WorkFlagAhead(C, leadOn);
                     if (autoBtn != wanted) mf.btnSectionMasterAuto.PerformClick();
+
+                    // at the end of a pass: the drive ends here when everything after it is worked already
+                    if (recList[C].autoBtnState) isWorkDriven = true;
+                    else if (isWorkDriven && !wanted)
+                    {
+                        isWorkDriven = false;
+                        if (isPlannedPath && mf.IsRestOfPathWorked(C))
+                        {
+                            FinishPath();
+                            mf.TellAllWorked();
+                            return;
+                        }
+                    }
                 }
                 else
                 {
-                    StopDrivingRecordedPath();
-                    // the plan is done: path mode is left (the panel closes, the autopilot button is
-                    // off) and guidance goes on with the nearer headland track
-                    mf.panelDrag.Visible = false;
-                    mf.SwitchToNearestHeadlandTrack();
+                    FinishPath();
                     return;
 
                     //create the dubins path based on start and goal to start trip home
@@ -387,6 +400,15 @@ namespace AgOpenGPS
                 //StanleyDubinsPath(shuttleListCount);
                 PurePursuitDubins(shuttleListCount);
             }
+        }
+
+        // the plan is done: path mode is left (the panel closes, the autopilot button is
+        // off) and guidance goes on with the nearer headland track
+        private void FinishPath()
+        {
+            StopDrivingRecordedPath();
+            mf.panelDrag.Visible = false;
+            mf.SwitchToNearestHeadlandTrack();
         }
 
         public void StopDrivingRecordedPath()

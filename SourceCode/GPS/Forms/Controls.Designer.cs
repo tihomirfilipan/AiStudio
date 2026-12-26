@@ -1045,6 +1045,12 @@ namespace AgOpenGPS
                 btnResumePath.Enabled = true;
                 return;
             }
+            else if (!isPassChosen && recPath.IsPlannedPath && IsRestOfPathWorked(recPath.PlanIndex))
+            {
+                //nothing left to do on the plan
+                recPath.StopDrivingRecordedPath();
+                TellAllWorked();
+            }
             else
             {
                 btnPathGoStop.Image = Properties.Resources.boundaryStop;
