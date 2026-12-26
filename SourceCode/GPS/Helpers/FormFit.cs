@@ -36,22 +36,49 @@ namespace AgOpenGPS.Helpers
         /// <summary>Looks after every window that is opened from now on, except the main one.</summary>
         public static void Watch(Form main)
         {
-            Application.Idle += (s, e) =>
+            Application.Idle += (s, e) => Look(main);
+            Application.AddMessageFilter(new Watcher(main));
+        }
+
+        private static void Look(Form main)
+        {
+            if (isBusy || main.IsDisposed) return;
+            isBusy = true;
+            try
             {
-                if (isBusy || main.IsDisposed) return;
-                isBusy = true;
-                try
+                foreach (Form form in Application.OpenForms.Cast<Form>().ToList())
                 {
-                    foreach (Form form in Application.OpenForms.Cast<Form>().ToList())
-                    {
-                        if (form == main || !form.Visible || form.WindowState != FormWindowState.Normal) continue;
-                        bool isNew = FormExit.Add(form);
-                        Rectangle area = Screen.FromControl(form).WorkingArea;
-                        if (form.Width > area.Width || form.Height > area.Height || (isNew && !area.Contains(form.Bounds))) Fit(form, area);
-                    }
+                    if (form == main || !form.Visible || form.WindowState != FormWindowState.Normal) continue;
+                    bool isNew = FormExit.Add(form);
+                    Rectangle area = Screen.FromControl(form).WorkingArea;
+                    if (form.Width > area.Width || form.Height > area.Height || (isNew && !area.Contains(form.Bounds))) Fit(form, area);
                 }
-                finally { isBusy = false; }
-            };
+            }
+            finally { isBusy = false; }
+        }
+
+        /// <summary>A slow tablet that draws the map all the time is never idle: the windows are looked at between its messages too.</summary>
+        private class Watcher : IMessageFilter
+        {
+            private readonly Form main;
+            private int last;
+            private bool isWaiting;
+
+            public Watcher(Form main) { this.main = main; }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (isWaiting || isBusy || unchecked(Environment.TickCount - last) < 100 || !main.IsHandleCreated || main.IsDisposed) return false;
+                last = Environment.TickCount;
+                if (Application.OpenForms.Count < 2) return false;
+                isWaiting = true;
+                main.BeginInvoke(new Action(() =>
+                {
+                    isWaiting = false;
+                    Look(main);
+                }));
+                return false;
+            }
         }
 
         /// <summary>Sets the size of the content also when it is larger than the screen; Form.Size and Form.ClientSize cut it.</summary>

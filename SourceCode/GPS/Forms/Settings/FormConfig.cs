@@ -102,6 +102,7 @@ namespace AgOpenGPS
 
         private void FormConfig_Load(object sender, EventArgs e)
         {
+            Text = FormGPS.T("Configuration", "Konfiguracija");
             //since we reset, save current state
             mf.SaveFormGPSWindowSettings();
 
