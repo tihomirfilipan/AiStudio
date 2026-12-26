@@ -164,6 +164,7 @@ namespace AgOpenGPS.Forms.Pickers
             this.AutoScaleDimensions = new System.Drawing.SizeF(10F, 23F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(972, 578);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.labelPathOff);
             this.Controls.Add(this.btnTurnOffRecPath);

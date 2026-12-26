@@ -348,6 +348,7 @@
             this.AutoScroll = true;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(1130, 780);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.gMapControl);
             this.Controls.Add(this.tableLayoutPanel1);

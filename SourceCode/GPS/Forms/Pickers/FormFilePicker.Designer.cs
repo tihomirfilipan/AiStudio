@@ -168,6 +168,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(991, 578);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.labelCancel);
             this.Controls.Add(this.labelDeleteField);

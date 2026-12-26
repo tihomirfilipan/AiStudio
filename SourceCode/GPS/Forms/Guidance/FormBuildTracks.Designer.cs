@@ -1854,6 +1854,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(1924, 757);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.panelPivot);
             this.Controls.Add(this.panelLatLonLatLon);

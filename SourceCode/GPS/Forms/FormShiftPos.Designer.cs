@@ -295,6 +295,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(658, 674);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.label7);
             this.Controls.Add(this.chkOffsetsOn);

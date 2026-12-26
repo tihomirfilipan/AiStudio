@@ -40,7 +40,7 @@ namespace AgOpenGPS
         private int MapBarHeight => isJobStarted && !isPanelBottomHidden ? MapTileHeight + 10 : 4;
 
         // touch areas of the pan and hide icons on the left side of the map
-        private int PanIconY => IsMapLayout && IsMiniMapShown ? MiniMapHeight + 10 : 50;   // below the mini map
+        private int PanIconY => IsMapLayout && IsMiniMapShown ? Math.Max(50, Math.Min(MiniMapHeight + 10, HudHeight - 78 - MapTouchIcon - 16)) : 50;   // below the mini map, above the hide icon
         private bool IsPanIcon(int x, int y) => IsMapLayout ? x > 0 && x < 84 && y > PanIconY - 10 && y < PanIconY + MapTouchIcon + 10 : x > 30 && x < 60 && y > 50 && y < 80;
         private bool IsHideBarIcon(int x, int y) => IsMapLayout
             ? x > 0 && x < 84 && y > HudHeight - 78 && y < HudHeight

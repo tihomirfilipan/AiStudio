@@ -424,6 +424,7 @@ namespace AgOpenGPS.Forms.Profiles
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(1008, 545);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.ControlBox = false;
             this.Controls.Add(this.lblVehHitch);
             this.Controls.Add(this.lblCurrentVehicle);
@@ -455,7 +456,6 @@ namespace AgOpenGPS.Forms.Profiles
             this.Controls.Add(this.buttonCancel);
             this.Controls.Add(this.buttonLoad);
             this.Font = new System.Drawing.Font("Tahoma", 14.25F);
-            this.MaximumSize = new System.Drawing.Size(1024, 768);
             this.Name = "FormLoadVehicleTool";
             this.ShowInTaskbar = false;
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;

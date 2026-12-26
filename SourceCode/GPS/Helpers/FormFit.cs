@@ -14,6 +14,9 @@ namespace AgOpenGPS.Helpers
     {
         private const float Smallest = 0.5f;
 
+        // Without an own largest size Windows cuts a window to the size of the screen before it can be made smaller as a whole.
+        public static readonly Size Unlimited = new Size(4000, 3000);
+
         private static readonly Dictionary<Form, float> fitted = new Dictionary<Form, float>();
         private static bool isBusy;
 
@@ -41,7 +44,7 @@ namespace AgOpenGPS.Helpers
         public static void Fit(Form form, Rectangle area)
         {
             form.MinimumSize = Size.Empty;
-            form.MaximumSize = Size.Empty;
+            form.MaximumSize = Unlimited;
             Size border = form.Size - form.ClientSize;
             float k = Math.Min((float)(area.Width - border.Width) / form.ClientSize.Width, (float)(area.Height - border.Height) / form.ClientSize.Height);
             if (k < 1 && !HasBrowser(form))
@@ -95,6 +98,8 @@ namespace AgOpenGPS.Helpers
                 Rectangle p = places[i];
                 c.Bounds = new Rectangle((int)(p.X * k), (int)(p.Y * k), (int)Math.Ceiling(p.Width * k), (int)Math.Ceiling(p.Height * k));
             }
+            foreach (TabControl tabs in all.OfType<TabControl>())
+                if (tabs.SizeMode == TabSizeMode.Fixed) tabs.ItemSize = new Size(Math.Max(1, (int)(tabs.ItemSize.Width * k)), Math.Max(1, (int)(tabs.ItemSize.Height * k)));
             foreach (DataGridView grid in all.OfType<DataGridView>()) ShrinkTable(grid, k);
         }
 

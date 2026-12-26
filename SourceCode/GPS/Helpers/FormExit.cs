@@ -38,7 +38,7 @@ namespace AgOpenGPS.Helpers
 
             Size client = form.ClientSize;
             form.MinimumSize = Size.Empty;
-            form.MaximumSize = Size.Empty;
+            form.MaximumSize = FormFit.Unlimited;
             int top = form.PointToScreen(Point.Empty).Y;
             form.MinimizeBox = false;
             form.MaximizeBox = false;

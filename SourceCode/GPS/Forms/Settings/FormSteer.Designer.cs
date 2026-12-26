@@ -3063,6 +3063,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(898, 628);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.Controls.Add(this.btnClose);
             this.Controls.Add(this.labelWizard);
             this.Controls.Add(this.btnSteerWizard);
@@ -3077,7 +3078,6 @@
             this.Controls.Add(this.tabControl1);
             this.Font = new System.Drawing.Font("Tahoma", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.MaximizeBox = false;
-            this.MaximumSize = new System.Drawing.Size(918, 673);
             this.MinimizeBox = false;
             this.MinimumSize = new System.Drawing.Size(387, 478);
             this.Name = "FormSteer";

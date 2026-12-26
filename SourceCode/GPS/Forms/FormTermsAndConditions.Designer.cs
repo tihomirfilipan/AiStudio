@@ -207,6 +207,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.Lavender;
             this.ClientSize = new System.Drawing.Size(1000, 640);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.Controls.Add(this.pictureBoxWarning);
             this.Controls.Add(this.labelTermsAndConditions);
             this.Controls.Add(this.labelVersion);

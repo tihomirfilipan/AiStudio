@@ -260,6 +260,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.ActiveCaptionText;
             this.ClientSize = new System.Drawing.Size(809, 424);
+            this.MaximumSize = new System.Drawing.Size(4000, 3000);
             this.Controls.Add(this.btnPoleOrMoving);
             this.Controls.Add(this.btnScroll);
             this.Controls.Add(this.lblEastOnGraph);

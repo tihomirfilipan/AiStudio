@@ -21,6 +21,7 @@ namespace AgOpenGPS
             buttonHints = new ButtonHints(FindButtonHint);
             Application.AddMessageFilter(buttonHints);
             FormFit.Watch(this);
+            FormFit.WatchMenu(fileToolStripMenuItem);
             foreach (ToolStrip bar in new ToolStrip[] { statusStrip1, statusStrip2, statusStripLeft })
                 foreach (ToolStripDropDownItem menu in bar.Items.OfType<ToolStripDropDownItem>()) FormFit.WatchMenu(menu);
             FormClosed += (s, e) => { Application.RemoveMessageFilter(buttonHints); buttonHints.Dispose(); };
