@@ -93,6 +93,12 @@ namespace AgOpenGPS.Forms
                 return form.ShowDialog();
             }
         }
+
+        protected override void OnLoad(System.EventArgs e)
+        {
+            base.OnLoad(e);
+            Helpers.MessagePlace.Center(this);
+        }
     }
 }
 

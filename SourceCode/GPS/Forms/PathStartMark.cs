@@ -39,11 +39,13 @@ namespace AgOpenGPS
             return true;
         }
 
-        private void ShowPathStart()
+        private void ShowPathStart(string change = null)
         {
             string title = recPath.resumeState == 0 ? T("Start: beginning of the path", "Kreće od početka putanje")
                 : recPath.resumeState == 1 ? T("Start: where it was stopped", "Kreće od zadnjeg zaustavljanja")
                 : T("Start: nearest point", "Kreće od najbliže točke");
+            string from = change == null ? "" : title + "\n";
+            title = change ?? title;
             isStartMarkOn = FindPathStart(out CRecPathPt p, out _, out string pass);
             if (!isStartMarkOn)
             {
@@ -53,7 +55,7 @@ namespace AgOpenGPS
             startMarkSince = Environment.TickCount;
             string text = pass == "" ? "" : T("Pass ", "Traka ") + pass + ", ";
             if (recPath.resumeState == 1 && recPath.currentPositonIndex == 0) text = T("Not stopped yet, from the beginning, ", "Još nije zaustavljano, od početka, ");
-            TimedMessageBox(4000, title, text + DistanceToTractor(p).ToString("F0") + T(" m from the tractor", " m od traktora"));
+            TimedMessageBox(4000, title, from + text + DistanceToTractor(p).ToString("F0") + T(" m from the tractor", " m od traktora"));
         }
 
         private void DrawPathStart()

@@ -1,5 +1,6 @@
 • Pomak karte (strelice): X sad stvarno ostavi pomak. U 0.1.200 ga je brisao kao i crvena tipka.
-• Poruke iskaču gore u sredini prozora programa, i kad je program na drugom ekranu.
+• Poruke iskaču odmah do stisnute tipke i uvijek su unutar prozora programa. Pitanja (OK / odustani) su u sredini prozora programa.
+• Tipka za smjer putanje (A/B): piše da je smjer okrenut, a na karti pokaže odakle sad kreće i kamo vozi.
 
 Verzija 0.1.200
 • Pomak karte (strelice): program ga pamti i nakon gašenja. X zatvara prozorčić i pomak ostaje, crvena tipka u sredini poništava pomak.

@@ -1138,6 +1138,9 @@ namespace AgOpenGPS
             {
                 recPath.recList.Add(_recList[i]);
             }
+            // the place where it was stopped stays the same
+            if (recPath.currentPositonIndex > 0) recPath.currentPositonIndex = Math.Max(0, cnt - 1 - recPath.currentPositonIndex);
+            ShowPathStart(T("Direction turned round", "Smjer je okrenut"));
         }
         private void btnPickPath_Click(object sender, EventArgs e)
         {

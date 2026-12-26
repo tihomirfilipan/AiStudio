@@ -57,5 +57,11 @@ namespace AgOpenGPS
         {
             return state == SavingStepState.Pending ? Color.Gray : Color.Black;
         }
+
+        protected override void OnLoad(System.EventArgs e)
+        {
+            base.OnLoad(e);
+            Helpers.MessagePlace.Center(this);
+        }
     }
 }

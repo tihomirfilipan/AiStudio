@@ -10,5 +10,11 @@ namespace AgOpenGPS
 
             lblMessage2.Text = messageStr;
         }
+
+        protected override void OnLoad(System.EventArgs e)
+        {
+            base.OnLoad(e);
+            Helpers.MessagePlace.Center(this);
+        }
     }
 }
