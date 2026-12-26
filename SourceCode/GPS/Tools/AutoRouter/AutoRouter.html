@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v184</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v185</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1036,6 +1036,10 @@ function planFieldOnce(boundary, o) {
       for (var k = 1; k <= n; k++) { var x = (st + k) % n; if (segE[x]) { if (!cur) cur = []; cur.push(fence[x]); if (!best || cur.length > best.length) best = cur; } else cur = null; }
       if (st < 0 || !best) return;
       var m = best.length >> 1, d = dirOf(best[Math.max(0, m - 3)], best[Math.min(best.length - 1, m + 3)]), M = { e: best[m].e - d.n * inw * (headWidth + 1), n: best[m].n + d.e * inw * (headWidth + 1) };
+      // a slanted headland: into the field along the passes, not square to the headland (that would lead sideways, to one edge)
+      var near1 = 0; E1.forEach(function (p, i) { if (dist(p, best[m]) < dist(E1[near1], best[m])) near1 = i; });
+      var dp = dirOf(E1[Math.max(0, near1 - 5)], E1[Math.min(E1.length - 1, near1 + 5)]), into = -dp.e * d.n * inw + dp.n * d.e * inw;
+      if (Math.abs(into) > 0.3) M = { e: best[m].e + dp.e * (headWidth + 1) / into, n: best[m].n + dp.n * (headWidth + 1) / into };
       var a = minTo(E1, M), across = Math.floor((a + toSide2(M)) / W + 0.25);
       shift0 = Math.ceil(across / 2) - Math.round(a / W);
       if (Math.abs(a - toSide2(M)) < W) shift0 = 0;   // the bisector of the two edges is the middle already (to half a pass)
