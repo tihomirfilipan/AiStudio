@@ -570,9 +570,10 @@ namespace AgOpenGPS
         // height of a pass number on the screen in pixels (smaller only where the passes are very close together)
         private const double PassNumberHeight = 17;
 
-        // row of the pass numbers of the last frame: its place (index of the step) and whether it is a column; -1 = none yet
-        private int passRowIndex = -1;
-        private bool passRowIsColumn;
+        // rows of the pass numbers of the last frame (the main one and the one for the passes it does not meet): place (index
+        // of the step) and whether it is a column; -1 = none yet
+        private readonly int[] passRowIndex = { -1, -1 };
+        private readonly bool[] passRowIsColumn = new bool[2];
 
         // Where a pass crosses the line at "wanted" (a row: y = wanted, or a column: x = wanted), as the other coordinate:
         // the crossing nearest to "near" that lies in the free part of the map. NaN = none.
@@ -634,67 +635,22 @@ namespace AgOpenGPS
                 }
                 if (inView) { passes.Add(i); points.Add(px); }
             }
-            if (passes.Count == 0) { passRowIndex = -1; return; }
+            if (passes.Count == 0) { passRowIndex[0] = passRowIndex[1] = -1; return; }
 
             double tractorX = 0, tractorY = bottom;
             if (ProjectToScreen(pivotAxlePos.easting, pivotAxlePos.northing, out double tx, out double ty)) { tractorX = tx - HudSide - halfW; tractorY = ty; }
 
-            // the row that meets the most passes; in front of the tractor and far ahead when equal, and the row of the last
-            // frame stays unless another one is clearly better
-            double bestValue = double.MinValue;
-            int bestIndex = 0;
-            bool isColumn = false;
-            for (int c = 0; c < 2; c++)
-            {
-                bool column = c == 1;
-                double start = column ? -halfW + 24 : top + 12, end = column ? halfW - 24 : bottom - 12;
-                for (int r = 0; start + r * rowStep <= end; r++)
-                {
-                    double at = start + r * rowStep;
-                    int count = 0;
-                    foreach (double[] px in points) if (!double.IsNaN(PassCrossing(px, at, column, column ? tractorY : tractorX, allowed))) count++;
-                    double value = count * 10 - (column ? 25 + Math.Abs(at - tractorX) * 0.004 : (at > tractorY - 60 ? 15 : 0) + r * 0.06);
-                    if (r == passRowIndex && column == passRowIsColumn) value += 12;
-                    if (value > bestValue) { bestValue = value; bestIndex = r; isColumn = column; }
-                }
-            }
-            passRowIndex = bestIndex;
-            passRowIsColumn = isColumn;
-            double rowAt = (isColumn ? -halfW + 24 : top + 12) + bestIndex * rowStep, near = isColumn ? tractorY : tractorX;
-
-            // places in the row, from left to right (top to bottom)
-            var places = new List<KeyValuePair<double, int>>();
-            for (int q = 0; q < passes.Count; q++)
-            {
-                double other = PassCrossing(points[q], rowAt, isColumn, near, allowed);
-                if (!double.IsNaN(other)) places.Add(new KeyValuePair<double, int>(other, q));
-            }
-            places.Sort((a, b) => a.Key.CompareTo(b.Key));
-
-            // digits as large as the distance of the passes allows
-            double full = PassNumberHeight / 16.0, unit = full;
-            if (places.Count > 1)
-            {
-                var gaps = new List<double>();
-                for (int q = 1; q < places.Count; q++)
-                {
-                    double chars = (recPathLabels[passes[places[q].Value]].Text.Length + recPathLabels[passes[places[q - 1].Value]].Text.Length) / 2.0;
-                    gaps.Add((places[q].Key - places[q - 1].Key - 1) / (isColumn ? 22 : chars * 12 + 5));
-                }
-                gaps.Sort();
-                unit = Math.Max(full * 0.62, Math.Min(full, Math.Floor(gaps[gaps.Count / 6] * 20) / 20));
-            }
-
             GL.Disable(EnableCap.Texture2D);
             GL.Enable(EnableCap.Blend);
             GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-            double h = 21 * unit;
+            double full = PassNumberHeight / 16.0, unit = full, rowAt = top;
+            bool isColumn = false;
             var taken = new List<RectangleF>(passes.Count);
             var done = new bool[passes.Count];
             Func<int, double, double, bool> draw = (q, x, y) =>
             {
                 int i = passes[q];
-                double w = (recPathLabels[i].Text.Length * 12 + 4) * unit;
+                double w = (recPathLabels[i].Text.Length * 12 + 4) * unit, h = 21 * unit;
                 var box = new RectangleF((float)(x - w / 2), (float)(y - h / 2), (float)w, (float)h);
                 if (taken.Exists(o => o.IntersectsWith(box))) return false;
                 taken.Add(box);
@@ -702,19 +658,73 @@ namespace AgOpenGPS
                 return done[q] = true;
             };
 
-            foreach (KeyValuePair<double, int> place in places)
+            // first the main row, then one more straight row for the passes that the main one does not meet
+            for (int round = 0; round < 2; round++)
             {
-                int q = place.Value;
-                // the row itself, else the next one right behind it
-                for (int line = 0; line < 4 && !done[q]; line++)
+                // the row that meets the most passes; in front of the tractor and far ahead when equal, never over the
+                // tractor, and the row of the last frame stays unless another one is clearly better
+                double bestValue = double.MinValue;
+                int bestIndex = -1;
+                for (int c = 0; c < 2; c++)
                 {
-                    double at = rowAt + line * (isColumn ? 28 * unit : h + 2);
-                    double other = line == 0 ? place.Key : PassCrossing(points[q], at, isColumn, place.Key, allowed);
-                    if (!double.IsNaN(other)) draw(q, isColumn ? at : other, isColumn ? other : at);
+                    bool column = c == 1;
+                    double start = column ? -halfW + 24 : top + 12, end = column ? halfW - 24 : bottom - 12;
+                    for (int r = 0; start + r * rowStep <= end; r++)
+                    {
+                        double at = start + r * rowStep;
+                        if (!column && Math.Abs(at - tractorY + 10) < 50) continue;
+                        int count = 0;
+                        for (int q = 0; q < points.Count; q++)
+                            if (!done[q] && !double.IsNaN(PassCrossing(points[q], at, column, column ? tractorY : tractorX, allowed))) count++;
+                        if (count == 0) continue;
+                        double value = count * 10 - (column ? 25 + Math.Abs(at - tractorX) * 0.004 : (at > tractorY && round == 0 ? 35 : 0) + r * 0.06);
+                        if (r == passRowIndex[round] && column == passRowIsColumn[round]) value += 12;
+                        if (value > bestValue) { bestValue = value; bestIndex = r; isColumn = column; }
+                    }
+                }
+                passRowIndex[round] = bestIndex;
+                passRowIsColumn[round] = isColumn;
+                if (bestIndex < 0) break;
+                double at0 = (isColumn ? -halfW + 24 : top + 12) + bestIndex * rowStep;
+                rowAt = at0;
+
+                // places in the row, from left to right (top to bottom)
+                var places = new List<KeyValuePair<double, int>>();
+                for (int q = 0; q < passes.Count; q++)
+                {
+                    if (done[q]) continue;
+                    double other = PassCrossing(points[q], at0, isColumn, isColumn ? tractorY : tractorX, allowed);
+                    if (!double.IsNaN(other)) places.Add(new KeyValuePair<double, int>(other, q));
+                }
+                places.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+                // digits as large as the distance of the passes allows
+                if (round == 0 && places.Count > 1)
+                {
+                    var gaps = new List<double>();
+                    for (int q = 1; q < places.Count; q++)
+                    {
+                        double chars = (recPathLabels[passes[places[q].Value]].Text.Length + recPathLabels[passes[places[q - 1].Value]].Text.Length) / 2.0;
+                        gaps.Add((places[q].Key - places[q - 1].Key - 1) / (isColumn ? 22 : chars * 12 + 5));
+                    }
+                    gaps.Sort();
+                    unit = Math.Max(full * 0.62, Math.Min(full, Math.Floor(gaps[gaps.Count / 6] * 20) / 20));
+                }
+
+                foreach (KeyValuePair<double, int> place in places)
+                {
+                    int q = place.Value;
+                    // the row itself, else the next one right behind it
+                    for (int line = 0; line < 4 && !done[q]; line++)
+                    {
+                        double at = at0 + line * (isColumn ? 28 * unit : 21 * unit + 2);
+                        double other = line == 0 ? place.Key : PassCrossing(points[q], at, isColumn, place.Key, allowed);
+                        if (!double.IsNaN(other)) draw(q, isColumn ? at : other, isColumn ? other : at);
+                    }
                 }
             }
 
-            // passes in view that do not reach the row: at their point nearest to it
+            // what is still left: at the point nearest to the last row
             for (int q = 0; q < passes.Count; q++)
             {
                 if (done[q]) continue;
