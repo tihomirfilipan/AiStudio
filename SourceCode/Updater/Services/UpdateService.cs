@@ -18,6 +18,8 @@ namespace AgOpenGPS.Updater.Services
         private const string AgIOProcessName = "AgIO";
         private const int MaxWaitSeconds = 10;
 
+        public const string UpToDateMessage = "You're using the latest version. No update needed.";
+
         /// <summary>
         /// Checks for updates and returns the release info if an update is available.
         /// </summary>
@@ -39,7 +41,7 @@ namespace AgOpenGPS.Updater.Services
                         );
                     }
 
-                    return (false, null, "You're using the latest version. No update needed.");
+                    return (false, null, UpToDateMessage);
                 }
             }
             catch (Exception ex)
@@ -331,7 +333,7 @@ namespace AgOpenGPS.Updater.Services
                     var rootDirs = Directory.GetDirectories(tempExtractPath);
                     string sourcePath = tempExtractPath;
 
-                    if (rootDirs.Length == 1)
+                    if (rootDirs.Length == 1 && Directory.GetFiles(tempExtractPath).Length == 0)
                     {
                         // Use the subfolder as source
                         sourcePath = rootDirs[0];
@@ -373,8 +375,15 @@ namespace AgOpenGPS.Updater.Services
                             if (relativePath.Equals(skipFile, StringComparison.OrdinalIgnoreCase))
                             {
                                 shouldSkipFile = true;
-                                lockedFiles++;
-                                skippedLockedFiles.Add(skipFile);
+                                if (ReplaceFileInUse(file, Path.Combine(installPath, relativePath)))
+                                {
+                                    copiedFiles++;
+                                }
+                                else
+                                {
+                                    lockedFiles++;
+                                    skippedLockedFiles.Add(skipFile);
+                                }
                                 break;
                             }
                         }
@@ -478,6 +487,54 @@ namespace AgOpenGPS.Updater.Services
                     return (false, $"Installation failed: {ex.Message}");
                 }
             });
+        }
+
+        private const string OldFileExtension = ".old";
+
+        /// <summary>
+        /// Replaces a file of the running updater: Windows lets a file in use be renamed, but not overwritten.
+        /// The renamed file is removed at the next start of the updater.
+        /// </summary>
+        private static bool ReplaceFileInUse(string newFile, string destFile)
+        {
+            string oldFile = destFile + OldFileExtension;
+            bool renamed = false;
+            try
+            {
+                if (File.Exists(oldFile)) File.Delete(oldFile);
+                if (File.Exists(destFile))
+                {
+                    File.Move(destFile, oldFile);
+                    renamed = true;
+                }
+                File.Copy(newFile, destFile, true);
+                return true;
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    if (renamed)
+                    {
+                        if (File.Exists(destFile)) File.Delete(destFile);
+                        File.Move(oldFile, destFile);
+                    }
+                }
+                catch { }
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Removes the renamed files of the previous updater.
+        /// </summary>
+        public static void RemoveOldUpdaterFiles(string installPath)
+        {
+            foreach (string name in new[] { "AgOpenGPS.Updater.exe", "AgOpenGPS.Updater.exe.config", "Newtonsoft.Json.dll", "AgOpenGPS.Updater.pdb" })
+            {
+                try { File.Delete(Path.Combine(installPath, name + OldFileExtension)); }
+                catch { }
+            }
         }
 
         /// <summary>

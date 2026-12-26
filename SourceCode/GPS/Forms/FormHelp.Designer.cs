@@ -29,6 +29,7 @@
         private void InitializeComponent()
         {
             this.buttonClose = new System.Windows.Forms.Button();
+            this.labelVersion = new System.Windows.Forms.Label();
             this.buttonGitHub = new System.Windows.Forms.Button();
             this.buttonDiscourse = new System.Windows.Forms.Button();
             this.buttonYouTube = new System.Windows.Forms.Button();
@@ -143,6 +144,13 @@
             // 
             // FormHelp
             // 
+            this.labelVersion.Font = new System.Drawing.Font("Tahoma", 20F, System.Drawing.FontStyle.Bold);
+            this.labelVersion.Location = new System.Drawing.Point(20, 400);
+            this.labelVersion.Name = "labelVersion";
+            this.labelVersion.Size = new System.Drawing.Size(560, 50);
+            this.labelVersion.TabIndex = 566;
+            this.labelVersion.Text = "Version";
+            this.labelVersion.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.Control;
@@ -155,6 +163,7 @@
             this.Controls.Add(this.buttonDiscourse);
             this.Controls.Add(this.buttonYouTube);
             this.Controls.Add(this.buttonClose);
+            this.Controls.Add(this.labelVersion);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.MinimizeBox = false;
             this.Name = "FormHelp";
@@ -171,6 +180,7 @@
 
         #endregion
         private System.Windows.Forms.Button buttonClose;
+        private System.Windows.Forms.Label labelVersion;
         private System.Windows.Forms.Button buttonGitHub;
         private System.Windows.Forms.Button buttonDiscourse;
         private System.Windows.Forms.Button buttonYouTube;

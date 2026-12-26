@@ -12,7 +12,7 @@
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
     <RootNamespace>AgOpenGPS.Updater</RootNamespace>
     <AssemblyName>AgOpenGPS.Updater</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version Condition="'$(GitVersion_SemVer)' == ''">1.0.0</Version>
     <Authors>AgOpenGPS</Authors>
     <Company>AgOpenGPS</Company>
     <Product>AgOpenGPS Updater</Product>

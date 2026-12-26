@@ -48,7 +48,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v188</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v189</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -3504,9 +3504,30 @@ function uncoveredOf(res) {   // work-zone cells the implement never swept (step
 // the inner edge of the headland as one closed line (the work area up to the fence), for the headland of AgOpenGPS:
 // the outline found on a 1 m grid, every point then worked out to about a centimetre. The pieces of a divided field are
 // joined by a double line between their nearest points, as AgOpenGPS has only one headland line
+// is a point of the field outside of the headland strips of the plan (the red strips on the map: the headland lines, one implement wide)?
+function beyondStrips(res) {
+  var W = res.o.W, f = res.fence, segs = [], ends = [];
+  (res.headLines || []).forEach(function (l) {
+    var own = [], closed = l.length > 3 && dist(l[0], l[l.length - 1]) < 0.6 * W, i;
+    for (i = 0; i + 1 < l.length; i++) if (dist(l[i], l[i + 1]) > 1e-6) own.push([l[i], l[i + 1], {}]);
+    if (closed && dist(l[l.length - 1], l[0]) > 1e-6) own.push([l[l.length - 1], l[0], {}]);
+    own.forEach(function (g, k) { g[2].nb = own[k + 1] || (closed ? own[0] : null); g[2].pb = own[k - 1] || (closed ? own[own.length - 1] : null); segs.push(g); });
+    // a strip that ends at the fence covers up to the fence on its whole width
+    if (!closed && own.length) [[own[0][1], own[0][0]], [own[own.length - 1][0], own[own.length - 1][1]]].forEach(function (g) {
+      var u = dirOf(g[0], g[1]); if (!pointInPoly(f, { e: g[1].e + u.e * 0.5, n: g[1].n + u.n * 0.5 })) ends.push({ c: g[1], u: u });
+    });
+  });
+  if (!segs.length) return null;
+  var grid = new SegGrid(segs, Math.max(3, W)), inF = polyTester(f);
+  return function (p) {
+    return inF(p) && !grid.near(p, W / 2 + 0.02, true) && !ends.some(function (x) {
+      var de = p.e - x.c.e, dn = p.n - x.c.n, a = de * x.u.e + dn * x.u.n; return a > -0.05 && a < W && Math.abs(de * x.u.n - dn * x.u.e) < W / 2 + 0.02;
+    });
+  };
+}
 function headlandRingOf(res) {
   if (res.headRing) return res.headRing;
-  var f = res.fence, inW = res.workIn; if (!inW || !f) return [];
+  var f = res.fence, inW = f && beyondStrips(res) || res.workIn; if (!inW || !f) return [];
   var a = 1e18, b = -1e18, c = 1e18, d = -1e18; f.forEach(function (p) { a = Math.min(a, p.e); b = Math.max(b, p.e); c = Math.min(c, p.n); d = Math.max(d, p.n); });
   var g = Math.max(1, Math.max(b - a, d - c) / 1500); a -= 1.37 * g; c -= 1.37 * g;
   var nx = Math.ceil((b - a) / g) + 2, ny = Math.ceil((d - c) / g) + 2, v = new Uint8Array(nx * ny), x, y;
@@ -3532,7 +3553,7 @@ function headlandRingOf(res) {
     if (ks.length < 8) continue;
     var ring = ks.map(pt), ar = signedArea(ring); if (ar > 100) rings.push({ a: ar, p: ring });
   }
-  rings = rings.sort(function (p, q) { return q.a - p.a; }).filter(function (r) { return r.a > 0.02 * rings[0].a; }).map(function (r) { return ringCorners(r.p, g); });
+  rings = rings.sort(function (p, q) { return q.a - p.a; }).filter(function (r) { return r.a > 0.02 * rings[0].a; }).map(function (r) { return ringCorners(r.p, g, f, res.headWidth || 9); });
   if (!rings.length) return [];
   var out = rings.shift();
   while (rings.length) {
@@ -3544,7 +3565,68 @@ function headlandRingOf(res) {
   return out;
 }
 // an outline from the grid: straight parts keep only their ends, corners are sharp again, at most 5 m between the points
-function ringCorners(best, g) {
+// Smooths the corner points of the headland line: steps and teeth where the headland meets the side of the field become one
+// corner (the two long lines run on to where they meet), and a thin strip beside the fence is put back on the fence.
+// A step that the boundary has itself (the lines on its two sides are parallel) stays.
+function ringTeeth(S, f, hw) {
+  var fc = f.concat([f[0]]);
+  var foot = function (p) {   // nearest point of the fence: d, place along it (index + part)
+    var b = { d: 1e18 };
+    for (var i = 0; i + 1 < fc.length; i++) {
+      var a = fc[i], q = fc[i + 1], de = q.e - a.e, dn = q.n - a.n, l2 = de * de + dn * dn || 1, t = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / l2));
+      var d = Math.hypot(p.e - a.e - de * t, p.n - a.n - dn * t); if (d < b.d) b = { d: d, at: i + t, p: { e: a.e + de * t, n: a.n + dn * t } };
+    }
+    return b;
+  };
+  var ok = function (a, b) {   // the piece a - b lies in the field (or on the fence)
+    var m = Math.max(1, Math.ceil(dist(a, b)));
+    for (var i = 0; i <= m; i++) { var p = { e: a.e + (b.e - a.e) * i / m, n: a.n + (b.n - a.n) * i / m }; if (!pointInPoly(f, p) && foot(p).d > 1) return false; }
+    return true;
+  };
+  var turn = function (a, b, c) { var ue = b.e - a.e, un = b.n - a.n, ve = c.e - b.e, vn = c.n - b.n; return Math.atan2(ue * vn - un * ve, ue * ve + un * vn); };
+  for (var round = 0; round < 40; round++) {
+    var n = S.length, best = null; if (n < 6) break;
+    for (var i = 0; i < n; i++) for (var k = 1; k <= 5 && k < n - 3; k++) {
+      var P = []; for (var z = -1; z <= k + 1; z++) P.push(S[(i + z + n) % n]);   // P[1] ... P[k + 1]: the short piece
+      var A0 = P[0], A = P[1], B = P[k + 1], B0 = P[k + 2], len = 0, plus = 0, minus = 0;
+      for (z = 1; z <= k; z++) { var l = dist(P[z], P[z + 1]); len += l; }
+      if (len > 3) break;
+      for (z = 1; z <= k + 1; z++) { var t = turn(P[z - 1], P[z], P[z + 1]); if (t > 0.3) plus++; else if (t < -0.3) minus++; }
+      if (!plus || !minus || dist(A0, A) < 2 || dist(B, B0) < 2) continue;
+      var u = dirOf(A0, A), v = dirOf(B0, B), cr = u.e * v.n - u.n * v.e; if (Math.abs(cr) < 0.08) continue;
+      var ta = ((B.e - A.e) * v.n - (B.n - A.n) * v.e) / cr, C = { e: A.e + u.e * ta, n: A.n + u.n * ta }, tb = (C.e - B.e) * v.e + (C.n - B.n) * v.n;
+      if (ta < -0.7 * dist(A0, A) || tb < -0.7 * dist(B0, B) || Math.abs(ta) > 1.8 * hw || Math.abs(tb) > 1.8 * hw) continue;
+      // longer pieces only where the headland meets the fence, and only a line along the fence is cut back
+      var fC = foot(C); if (len > 3 && (fC.d > 1.5 || ta < -1 && foot(A).d > 1 || tb < -1 && foot(B).d > 1)) continue;
+      if (fC.d < 1.5 && !pointInPoly(f, C)) C = fC.p;
+      var ring = P.slice(1, k + 2).concat([C]), ar = Math.abs(signedArea(ring)); if (ar > 0.8 * hw * hw) continue;
+      if (best && ar + len >= best.v || !ok(A0, C) || !ok(C, B0)) continue;
+      best = { v: ar + len, i: i, k: k, C: C };
+    }
+    if (!best) break;
+    var out = [best.C]; for (z = best.k + 1; z < n; z++) out.push(S[(best.i + z) % n]);
+    S = out;
+  }
+  // points close to the fence between two points on it: along the fence instead
+  var F = S.map(foot), res = [], N = S.length, st = -1;
+  for (i = 0; i < N; i++) if (F[i].d > 1.8) { st = i; break; }
+  if (st < 0) return S;
+  for (var x = 0; x < N; x++) {
+    i = (st + x) % N; res.push(S[i]); if (F[i].d > 0.25) continue;
+    var e = 1; while (x + e < N && F[(i + e) % N].d > 0.25 && F[(i + e) % N].d <= 1.8) e++;
+    if (e < 2 || x + e >= N || F[(i + e) % N].d > 0.25) continue;
+    var a1 = F[i].at, b1 = F[(i + e) % N].at, m1 = f.length, way = [], run = 0;
+    for (z = 0; z < e; z++) run += dist(S[(i + z) % N], S[(i + z + 1) % N]);
+    var fw = ((b1 - a1) % m1 + m1) % m1, q1;
+    if (fw <= m1 / 2) for (q1 = Math.floor(a1) + 1; q1 < a1 + fw; q1++) way.push(f[q1 % m1]);
+    else for (q1 = Math.ceil(a1) - 1; q1 > a1 - (m1 - fw); q1--) way.push(f[(q1 + m1) % m1]);
+    var all = [S[i]].concat(way, [S[(i + e) % N]]); if (openLength(all) > run + 1) continue;
+    way = way.filter(function (p, j) { return Math.abs(turn(all[j], p, all[j + 2])) > 0.03; });
+    res = res.concat(way); x += e - 1;
+  }
+  return res;
+}
+function ringCorners(best, g, f, hw) {
   var x, keep = new Uint8Array(best.length + 1), P = best.concat([best[0]]), far = 0, fd = 0;
   P.forEach(function (p, i) { var q = dist(p, P[0]); if (q > fd) { fd = q; far = i; } });
   var stack = [[0, far], [far, P.length - 1]]; keep[0] = keep[far] = 1;
@@ -3566,6 +3648,7 @@ function ringCorners(best, g) {
     }
     if (!done) out.push(p1);
   }
+  if (f) out = ringTeeth(out, f, hw);
   // at most 5 m between the points
   return out.reduce(function (r, p, i) { var q = out[(i + 1) % out.length], m2 = Math.max(1, Math.ceil(dist(p, q) / 5)); for (var z = 0; z < m2; z++) r.push({ e: p.e + (q.e - p.e) * z / m2, n: p.n + (q.n - p.n) * z / m2 }); return r; }, []);
 }

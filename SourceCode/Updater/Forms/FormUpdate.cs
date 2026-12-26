@@ -25,6 +25,7 @@ namespace AgOpenGPS.Updater.Forms
         private bool _versionFromCommandLine;
         private CancellationTokenSource _cancellationTokenSource;
         private bool _isInstalling;
+        private bool _isUpToDate;   // the last check on the web found nothing newer
 
         private enum _updateSource { Web, Local }
 
@@ -64,13 +65,12 @@ namespace AgOpenGPS.Updater.Forms
                 }
                 else if (arg.Equals("--auto-check", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Auto-check for updates on load
-                    BeginInvoke(new Action(async () => await CheckForUpdatesAsync()));
+                    // The web is always checked on load, see FormUpdate_Load
                 }
             }
         }
 
-        private void FormUpdate_Load(object sender, EventArgs e)
+        private async void FormUpdate_Load(object sender, EventArgs e)
         {
             // Check if updater was started by AgOpenGPS (version passed via command line)
             if (!_versionFromCommandLine)
@@ -89,8 +89,15 @@ namespace AgOpenGPS.Updater.Forms
             // Display current version
             lblCurrentVersion.Text = $"Current Version: {_currentVersion}";
 
-            // Auto-detect local update
+            UpdateService.RemoveOldUpdaterFiles(_installPath);
+
+            // Auto-detect local update; a file that is not newer than the program is not offered by itself
             bool foundLocal = CheckForLocalUpdate();
+            if (foundLocal && SemanticVersion.TryParse(_localUpdateVersion, out var localVersion)
+                && SemanticVersion.TryParse(_currentVersion, out var ownVersion) && !localVersion.IsNewerThan(ownVersion))
+            {
+                foundLocal = false;
+            }
 
             // If local update found, switch to local and enable install
             if (foundLocal && _localUpdatePath != null)
@@ -113,6 +120,9 @@ namespace AgOpenGPS.Updater.Forms
             }
 
             UpdateSourceUI();
+
+            // look for a new release at once
+            if (currentSource == _updateSource.Web) await CheckForUpdatesAsync();
         }
 
         private bool CheckForLocalUpdate()
@@ -266,7 +276,7 @@ namespace AgOpenGPS.Updater.Forms
             }
             else
             {
-                lblLatestVersion.Text = "Latest Version: Up to date";
+                lblLatestVersion.Text = _isUpToDate ? $"Latest Version: {_currentVersion} (Up to date)" : "Latest Version: not checked yet";
                 lblLatestVersion.ForeColor = System.Drawing.Color.FromArgb(60, 60, 80);
             }
         }
@@ -330,6 +340,7 @@ namespace AgOpenGPS.Updater.Forms
                         _currentVersion, includePrerelease);
 
                     _availableUpdate = releaseInfo;
+                    _isUpToDate = !hasUpdate && message == UpdateService.UpToDateMessage;
 
                     if (hasUpdate && releaseInfo != null)
                     {

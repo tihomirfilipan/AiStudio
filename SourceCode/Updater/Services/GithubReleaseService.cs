@@ -15,8 +15,8 @@ namespace AgOpenGPS.Updater.Services
     /// </summary>
     public class GithubReleaseService : IDisposable
     {
-        private const string DefaultOwner = "AgOpenGPS-Official";
-        private const string DefaultRepository = "AgOpenGPS";
+        private const string DefaultOwner = "tihomirfilipan";
+        private const string DefaultRepository = "AiStudio";
         private const string GithubApiUrl = "https://api.github.com";
 
         private readonly HttpClient _httpClient;

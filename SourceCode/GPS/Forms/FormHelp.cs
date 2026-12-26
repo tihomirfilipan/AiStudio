@@ -8,12 +8,14 @@ namespace AgOpenGPS
 {
     public partial class FormHelp : Form
     {
-        private const string GitHubUrl = "https://github.com/AgOpenGPS-Official/AgOpenGPS";
         private const string DiscourseUrl = "https://discourse.agopengps.com";
         private const string YouTubeUrl = "https://www.youtube.com/@AgOpenGPS";
 
-        public FormHelp()
+        private readonly FormGPS mf;
+
+        public FormHelp(FormGPS callingForm)
         {
+            mf = callingForm;
             InitializeComponent();
         }
 
@@ -25,6 +27,7 @@ namespace AgOpenGPS
             buttonDiscourse.Text = gStr.gsDiscourseForum;
             buttonYouTube.Text = gStr.gsYouTubeTutorials;
             buttonClose.Text = gStr.gsClose;
+            labelVersion.Text = FormGPS.T("Version ", "Verzija ") + Program.SemVer;
 
             if (!ScreenHelper.IsOnScreen(Bounds))
             {
@@ -35,7 +38,8 @@ namespace AgOpenGPS
 
         private void buttonGitHub_Click(object sender, EventArgs e)
         {
-            Process.Start(GitHubUrl);
+            Close();
+            mf.StartUpdater();
         }
 
         private void buttonDiscourse_Click(object sender, EventArgs e)

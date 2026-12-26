@@ -1634,6 +1634,12 @@ namespace AgOpenGPS
 
         private void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            StartUpdater();
+        }
+
+        /// <summary>Starts the updater, which looks for a new release and installs it.</summary>
+        internal void StartUpdater()
+        {
             // Prevent updater when field is open
             if (isJobStarted)
             {
@@ -1732,7 +1738,7 @@ namespace AgOpenGPS
 
         private void helpMenuItem_Click(object sender, EventArgs e)
         {
-            using (var form = new FormHelp())
+            using (var form = new FormHelp(this))
             {
                 form.ShowDialog(this);
             }
