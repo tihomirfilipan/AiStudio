@@ -110,7 +110,7 @@ static class UiCheck
             Action<string, int> arrow = (m, n) => { for (int i = 0; i < n; i++) { Ui(() => Call(m, null, null)); Wait(60); } };
             Ui(() => { f.tool.isToolTrailing = false; f.tool.isToolTBT = false; f.tool.isToolRearFixed = true; f.tool.hitchLength = -3; return null; });
             put(90, 0, 0, 0, true); Wait(1500);
-            Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; ((Control)Get("panelDrag")).Visible = true;
+            Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; ((Control)Get("panelDrag")).Visible = true; f.recPath.resumeState = 0;
                 double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing, h = f.pivotAxlePos.heading;
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 1", isVisible = true, heading = h, ptA = new vec2(e, n), ptB = new vec2(e + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
                 f.trk.gArr.Add(new CTrk { mode = TrackMode.AB, name = "Uvratina 2", isVisible = true, heading = h, ptA = new vec2(e + 9, n), ptB = new vec2(e + 9 + Math.Sin(h) * 100, n + Math.Cos(h) * 100) });
@@ -132,7 +132,7 @@ static class UiCheck
             PostMessage(pan.Handle, 0x112, (IntPtr)0xF060, IntPtr.Zero); Wait(1200);
             Ui(() => { Log("shot state " + (px != 0 && f.camera.PanX == px && pan.IsDisposed && Math.Abs(AgOpenGPS.Properties.Settings.Default.setDisplay_camPanX - px) < 0.01 ? "OK   " : "WRONG ") + "X keeps the offset " + px + " now " + f.camera.PanX + " closed " + pan.IsDisposed); return null; });
             Wait(4000);
-            Ui(() => { f.MinimumSize = Size.Empty; f.Size = new Size(820, 640); f.Location = new Point(190, 60); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); ((Control)Get("panelDrag")).Visible = true; return null; }); Wait(1200);
+            Ui(() => { f.MinimumSize = Size.Empty; f.Size = new Size(820, 640); f.Location = new Point(2, 0); Call("FormGPS_ResizeEnd", f, EventArgs.Empty); ((Control)Get("panelDrag")).Visible = true; f.recPath.resumeState = 0; return null; }); Wait(1200);
             int shot = 4;
             foreach (string b in new[] { "btnResumePath", "btnSwapABRecordedPath", "btnSwapABRecordedPath", "btnResumePath", "btnResumePath" })
             {
@@ -144,6 +144,14 @@ static class UiCheck
             }
             Ui(() => { f.TimedMessageBox(1000, "Test", "bez tipke"); Form m = Application.OpenForms["FormTimedMessage"]; Log("shot state " + (f.Bounds.Contains(m.Bounds) ? "OK   " : "WRONG ") + "no button " + m.Bounds); return null; }); Wait(1500);
             Ui(() => { var t = new System.Windows.Forms.Timer { Interval = 900 }; t.Tick += (o, a) => { t.Stop(); Form q = Application.OpenForms.Cast<Form>().First(x => x.Name == "FormDialog"); Log("shot state " + (f.Bounds.Contains(q.Bounds) ? "OK   " : "WRONG ") + "question " + q.Bounds + " in " + f.Bounds); q.Close(); }; t.Start(); f.BeginInvoke(new Action(() => AgOpenGPS.Forms.FormDialog.ShowQuestion("Pitanje", "Test"))); return null; }); Wait(2500);
+            Func<string> planText = () => { Call("UpdateRecPathLabels"); var l = ((System.Collections.IList)Get("recPathLabels")).Cast<AgOpenGPS.AutoPlan.RunLabel>().Where(x => !x.IsHeadland).ToList(); return l.Count + " passes, 1 at " + l[0].E.ToString("F0") + "," + l[0].N.ToString("F0") + " points " + f.recPath.recList.Count + " driving " + f.recPath.isDrivingRecordedPath + " index " + f.recPath.PlanIndex; };
+            Ui(() => { f.Size = new Size(1024, 720); f.Location = Point.Empty; Log("shot state before " + planText() + " tractor " + f.pivotAxlePos.easting.ToString("F0") + "," + f.pivotAxlePos.northing.ToString("F0")); return null; }); Wait(300);
+            // the tractor stands on a pass: the plan starts with this pass
+            string held = null;
+            Ui(() => { var a = new object[] { 0, 0, false }; bool on = (bool)Call("FindPassUnderTractor", a); held = on ? ((System.Collections.IList)Get("recPathLabels")).Cast<AgOpenGPS.AutoPlan.RunLabel>().ElementAt((int)a[0]).Text : "2"; Log("shot state on a pass " + on + " " + held + " against " + a[2] + " left before " + Call("IsWorkLeftBefore", 5)); return null; });
+            Ui(() => { f.recPath.resumeState = 2; return null; }); press("btnPathGoStop"); Wait(500); See("w1");
+            for (int t = 0; t < 40; t++) { Wait(500); bool busy = true; Ui(() => { busy = Get("turnWorker") != null; return null; }); if (!busy) break; }
+            Wait(1500); Ui(() => { Log("shot state after " + planText()); return null; }); See("w2");
             Environment.Exit(0);
         }
         catch (Exception x) { Log("STEP hints " + x); }
