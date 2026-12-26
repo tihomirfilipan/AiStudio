@@ -1,4 +1,5 @@
 • Kad su sve preostale trake već obrađene, vožnja po planu se sama završi na kraju trake. Ako je sve obrađeno prije starta, ne kreće.
+• Kad vožnja završi, putanja se sama isključi i nestane s karte. Ostaje spremljena: tipka A je ponovno uključi.
 
 Verzija 0.1.194
 • Linija vođenja i spremljena putanja: klik na sivu tipku prebacuje na nju, a druga se sama ugasi. Putanja se nastavlja gdje je stala, a vraća se linija koja je bila zadnja.

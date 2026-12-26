@@ -43,7 +43,7 @@ namespace AgOpenGPS
                 }
                 if (length < 1) continue;
                 any = true;
-                if (open > 4 + 0.05 * length || open > 0.5 * length) return false;
+                if (open > 4 + 0.05 * length || open > 0.3 * length) return false;
             }
             return any;
         }

@@ -1048,7 +1048,7 @@ namespace AgOpenGPS
             else if (!isPassChosen && recPath.IsPlannedPath && IsRestOfPathWorked(recPath.PlanIndex))
             {
                 //nothing left to do on the plan
-                recPath.StopDrivingRecordedPath();
+                recPath.FinishPath();
                 TellAllWorked();
             }
             else

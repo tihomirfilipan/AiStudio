@@ -403,10 +403,15 @@ namespace AgOpenGPS
         }
 
         // the plan is done: path mode is left (the panel closes, the autopilot button is
-        // off) and guidance goes on with the nearer headland track
-        private void FinishPath()
+        // off) and guidance goes on with the nearer headland track. The path disappears from the map;
+        // it stays saved in the field and the autopilot button loads it again
+        public void FinishPath()
         {
             StopDrivingRecordedPath();
+            recList.Clear();
+            currentPositonIndex = 0;
+            resumeState = 0;
+            mf.btnResumePath.Image = Properties.Resources.pathResumeStart;
             mf.panelDrag.Visible = false;
             mf.SwitchToNearestHeadlandTrack();
         }
