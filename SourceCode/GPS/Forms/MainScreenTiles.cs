@@ -276,11 +276,11 @@ namespace AgOpenGPS
                 top = TopBarHeight + 116;
                 bottom = TopBarHeight + HudHeight - 78;
             }
-            int h = Math.Max(40, Math.Min(78, (bottom - top - 6) / 7));
+            int h = isLeftMenuOpen ? Math.Max(44, Math.Min(78, (bottom - top) / 5)) : Math.Max(40, Math.Min(78, (bottom - top - 6) / 7));
             panelDrag.Bounds = new Rectangle(x, bottom - h * 5, 78, h * 5);
             if (panelDrag.Visible) panelDrag.BringToFront();
 
-            // always at the same place, also while the path buttons are not shown
+            // always at the same place, also while the path buttons are not shown; not while the left menu is open, which has both
             if (fieldButtonCard == null) return;
             int y = 0;
             foreach (Button b in new[] { btnFieldClose, btnDeleteApplied })
@@ -291,7 +291,7 @@ namespace AgOpenGPS
                 y += h;
             }
             fieldButtonCard.Bounds = new Rectangle(x, bottom - h * 5 - 6 - y, 78, Math.Max(1, y));
-            fieldButtonCard.Visible = isJobStarted && !isPanelBottomHidden && y > 0;
+            fieldButtonCard.Visible = isJobStarted && !isPanelBottomHidden && !isLeftMenuOpen && y > 0;
             if (fieldButtonCard.Visible) fieldButtonCard.BringToFront();
         }
 

@@ -3,6 +3,7 @@ using AgOpenGPS.Core.Translations;
 using AgOpenGPS.Forms;
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -17,8 +18,31 @@ namespace AgOpenGPS
         {
             btnDeleteApplied = FieldButton("btnDeleteApplied", Properties.Resources.TrashApplied);
             btnDeleteApplied.Click += toolStripAreYouSure_Click;    // asks before it deletes
-            btnFieldClose = FieldButton("btnFieldClose", Properties.Resources.FileClose);
+            btnFieldClose = FieldButton("btnFieldClose", CrossedOut(btnJobMenu.Image ?? btnJobMenu.BackgroundImage ?? Properties.Resources.FileClose));
             btnFieldClose.Click += (s, e) => CloseFieldFromButton();
+        }
+
+        // The picture with a red cross over it
+        private static Image CrossedOut(Image picture)
+        {
+            const int size = 48;
+            var b = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(b))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                double k = Math.Min((double)size / picture.Width, (double)size / picture.Height);
+                int w = (int)(picture.Width * k), h = (int)(picture.Height * k);
+                g.DrawImage(picture, (size - w) / 2, (size - h) / 2, w, h);
+                foreach (Pen pen in new[] { new Pen(Color.FromArgb(150, 12, 16, 24), 8F), new Pen(Color.FromArgb(238, 50, 42), 5F) })
+                    using (pen)
+                    {
+                        pen.StartCap = pen.EndCap = LineCap.Round;
+                        g.DrawLine(pen, 6, 6, size - 7, size - 7);
+                        g.DrawLine(pen, size - 7, 6, 6, size - 7);
+                    }
+            }
+            return b;
         }
 
         private Button FieldButton(string name, Image image)
