@@ -86,6 +86,7 @@ namespace AgOpenGPS
 
             StyleChildren(this, primary);
             ResumeLayout(true);
+            btnDeleteAB.Top = ClientSize.Height - btnDeleteAB.Height - 8;
         }
 
         private void UpdateClock()

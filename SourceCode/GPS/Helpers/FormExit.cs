@@ -16,8 +16,14 @@ namespace AgOpenGPS.Helpers
         private static readonly string[] exitNames =
         {
             "btnCancelMain", "btnCancel", "buttonCancel", "btnSerialCancel", "buttonRecordCancel", "btnPanCancel", "btnReturn",
-            "btnCancelChoose", "btnCancelKML", "btnExit", "btnClose", "buttonClose", "btnJobClose", "btnStop",
+            "btnCancelChoose", "btnCancelKML", "btnExit", "btnClose", "buttonClose", "btnStop",
             "btnOK", "btnOk", "bntOK", "bthOK", "btnSerialOK", "buttonOK"
+        };
+
+        // windows where one of these names does more than leave: it closes the field, or takes the tram lines away
+        private static readonly Dictionary<string, string> exitOf = new Dictionary<string, string>
+        {
+            { "FormJob", "btnDeleteAB" }, { "FormTram", "btnExit" }, { "FormTramLine", "btnSave" }
         };
 
         // no windows to work in: hints, messages that go away by themselves, values shown on the map
@@ -59,6 +65,7 @@ namespace AgOpenGPS.Helpers
         public static Button ExitButton(Form form)
         {
             List<Button> buttons = Buttons(form).Where(b => b.Visible && b.Enabled).ToList();
+            if (exitOf.TryGetValue(form.GetType().Name, out string own)) return buttons.Find(x => x.Name == own);
             foreach (string name in exitNames)
             {
                 Button b = buttons.Find(x => x.Name == name);

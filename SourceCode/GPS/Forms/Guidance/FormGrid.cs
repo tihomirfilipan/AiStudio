@@ -29,7 +29,7 @@ namespace AgOpenGPS
 
         private void FormABDraw_Load(object sender, EventArgs e)
         {
-            Size = Properties.Settings.Default.setWindow_gridSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_gridSize);
 
             Location = Properties.Settings.Default.setWindow_gridLocation;
             FormABDraw_ResizeEnd(this, e);
@@ -48,7 +48,7 @@ namespace AgOpenGPS
 
             mf.twoSecondCounter = 100;
 
-            Properties.Settings.Default.setWindow_gridSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_gridSize = Size;
             Properties.Settings.Default.setWindow_gridLocation = Location;
             Properties.Settings.Default.Save();
         }

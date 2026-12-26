@@ -141,7 +141,7 @@ namespace AgOpenGPS
             cboxIsZoom.Checked = false;
             zoomToggle = false;
 
-            Size = Properties.Settings.Default.setWindow_abDrawSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_abDrawSize);
 
             Screen myScreen = Screen.FromControl(this);
             Rectangle area = myScreen.WorkingArea;
@@ -249,7 +249,7 @@ namespace AgOpenGPS
 
             mf.twoSecondCounter = 100;
 
-            Properties.Settings.Default.setWindow_abDrawSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_abDrawSize = Size;
             Properties.Settings.Default.Save();
         }
 

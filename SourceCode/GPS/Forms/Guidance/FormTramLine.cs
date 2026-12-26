@@ -61,7 +61,7 @@ namespace AgOpenGPS
             FixLabelsCurve();
 
             //Window Properties
-            Size = Properties.Settings.Default.setWindow_tramLineSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_tramLineSize);
 
             Screen myScreen = Screen.FromControl(this);
             Rectangle area = myScreen.WorkingArea;
@@ -122,7 +122,7 @@ namespace AgOpenGPS
             mf.PanelUpdateRightAndBottom();
             mf.FixTramModeButton();
 
-            Properties.Settings.Default.setWindow_tramLineSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_tramLineSize = Size;
             Properties.Settings.Default.setTram_alpha = mf.tram.alpha;
             Properties.ToolSettings.Default.Save();
             Properties.Settings.Default.Save();

@@ -59,7 +59,7 @@ namespace AgOpenGPS
             if (cboxIsSectionControlled.Checked) cboxIsSectionControlled.Image = Properties.Resources.HeadlandSectionOn;
             else cboxIsSectionControlled.Image = Properties.Resources.HeadlandSectionOff;
 
-            Size = Properties.Settings.Default.setWindow_HeadAcheSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_HeadAcheSize);
 
             Screen myScreen = Screen.FromControl(this);
             Rectangle area = myScreen.WorkingArea;
@@ -90,7 +90,7 @@ namespace AgOpenGPS
             }
             else mf.hdl.idx = -1;
 
-            Properties.Settings.Default.setWindow_HeadAcheSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_HeadAcheSize = Size;
             Properties.Settings.Default.Save();
         }
 

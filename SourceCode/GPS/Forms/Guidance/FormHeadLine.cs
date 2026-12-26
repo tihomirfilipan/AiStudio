@@ -85,7 +85,7 @@ namespace AgOpenGPS
 
             checkBoxZoomIn.Checked = false;
 
-            Size = Properties.Settings.Default.setWindow_HeadlineSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_HeadlineSize);
 
             Screen myScreen = Screen.FromControl(this);
             Rectangle area = myScreen.WorkingArea;
@@ -146,7 +146,7 @@ namespace AgOpenGPS
             }
             else mf.hdl.idx = -1;
 
-            Properties.Settings.Default.setWindow_HeadlineSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_HeadlineSize = Size;
             Properties.Settings.Default.Save();
 
         }

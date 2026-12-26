@@ -82,7 +82,7 @@ namespace AgOpenGPS
 
             cboxIsZoom.Checked = false;
 
-            Size = Properties.Settings.Default.setWindow_MapBndSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_MapBndSize);
 
             Screen myScreen = Screen.FromControl(this);
             Rectangle area = myScreen.WorkingArea;
@@ -115,7 +115,7 @@ namespace AgOpenGPS
 
         private void FormBndTool_FormClosing(object sender, FormClosingEventArgs e)
         {
-            Properties.Settings.Default.setWindow_MapBndSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_MapBndSize = Size;
             Properties.Settings.Default.Save();
         }
 

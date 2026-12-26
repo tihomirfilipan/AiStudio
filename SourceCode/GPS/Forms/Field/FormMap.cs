@@ -59,7 +59,7 @@ namespace AgOpenGPS
 
         private void FormMap_Load(object sender, EventArgs e)
         {
-            Size = Properties.Settings.Default.setWindow_BingMapSize;
+            AgOpenGPS.Helpers.FormFit.RestoreSize(this, Properties.Settings.Default.setWindow_BingMapSize);
 
             gMapControl.Zoom = Properties.Settings.Default.setWindow_BingZoom;
             gMapControl.Position = new PointLatLng(
@@ -87,7 +87,7 @@ namespace AgOpenGPS
                 e.Cancel = true;
                 return;
             }
-            Properties.Settings.Default.setWindow_BingMapSize = Size;
+            if (!AgOpenGPS.Helpers.FormFit.IsFitted(this)) Properties.Settings.Default.setWindow_BingMapSize = Size;
             Properties.Settings.Default.setWindow_BingZoom = (int)gMapControl.Zoom;
             Properties.Settings.Default.Save();
         }

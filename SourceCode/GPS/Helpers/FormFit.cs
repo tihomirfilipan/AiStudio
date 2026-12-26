@@ -69,6 +69,16 @@ namespace AgOpenGPS.Helpers
         /// <summary>The same for the size of the whole window.</summary>
         public static void SetSize(Form form, Size size) => SetClient(form, size - Border(form));
 
+        /// <summary>The size a window had the last time; not on a screen that is too small for the window, there it is made smaller whole.</summary>
+        public static void RestoreSize(Form form, Size last)
+        {
+            Rectangle area = Screen.FromControl(form).WorkingArea;
+            if (form.Width <= area.Width && form.Height <= area.Height) SetSize(form, last);
+        }
+
+        /// <summary>Made smaller for this screen: its size is not worth remembering.</summary>
+        public static bool IsFitted(Form form) => fitted.ContainsKey(form);
+
         private static Size Border(Form form)
         {
             GetWindowRect(form.Handle, out Rect outside);
