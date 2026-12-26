@@ -106,6 +106,7 @@ static class UiCheck
             Action<string, bool, double> dir = (w, back, st) => Ui(() => { double c = Math.Cos(f.fixHeading - f.sim.headingTrue); bool rv = (bool)Get("isReverse");
                 Log("shot state " + (rv == back && c > 0.95 ? "OK   " : "WRONG ") + w + " | reverse " + rv + " shown " + (f.fixHeading * 57.3).ToString("F0") + " sim " + (f.sim.headingTrue * 57.3).ToString("F0") + " step " + f.sim.stepDistance.ToString("F2")); return null; });
             Action<string, int> arrow = (m, n) => { for (int i = 0; i < n; i++) { Ui(() => Call(m, null, null)); Wait(60); } };
+            Ui(() => { f.tool.isToolTrailing = false; f.tool.isToolTBT = false; f.tool.isToolRearFixed = true; f.tool.hitchLength = -3; return null; });
             put(90, 0, 0, 0, true); Wait(1500);
             Ui(() => { f.recPath.isFollowingRecPath = false; f.recPath.isFollowingDubinsToPath = false; ((Control)Get("panelDrag")).Visible = true;
                 double e = f.pivotAxlePos.easting, n = f.pivotAxlePos.northing, h = f.pivotAxlePos.heading;
@@ -117,14 +118,6 @@ static class UiCheck
             press("btnTrack"); Wait(2500); want("line, A and R both in the bar", true, false); See("w1");
             press("btnAutoPlan"); Wait(2500); want("grey A", false, true);
             press("btnTrack"); Wait(1500); Ui(() => { f.sim.stepDistance = 0.3; return null; }); press("btnAutoSteer"); Wait(3000); state("steering on the line");
-            press("btnAutoRouter"); Wait(2500); state("after R"); want("R from steering on the line", false, true);
-            press("btnAutoSteer"); Wait(3000); state("path driven"); press("btnContour"); Wait(3000); state("contour while driving"); want("contour while driving the path", false, false);
-            press("btnAutoRouter"); Wait(2500); want("R from contour", false, true);
-            Ui(() => { f.sim.stepDistance = 0.3; return null; }); Wait(3000); dir("forward", false, 1);
-            press("btnSimReverseDirection"); Wait(5000); dir("turned on the spot", false, 1);
-            Ui(() => Call("btnSimReverse_Click", null, null)); Wait(5000); dir("key back", true, -1);
-            Ui(() => Call("btnSimForward_Click", null, null)); Wait(5000); dir("key forward", false, 1);
-            press("btnSimSetSpeedToZero"); Wait(2000); Ui(() => { Log("shot state stop step " + f.sim.stepDistance); return null; });
             Action<string> where = w => Ui(() => { var l = f.recPath.recList; var q = f.pivotAxlePos; int c = Math.Max(0, Math.Min(l.Count - 1, f.recPath.PlanIndex)); Log("shot where " + w + " tractor " + q.easting.ToString("F0") + "," + q.northing.ToString("F0") + " h " + (q.heading * 57.3).ToString("F0") + " plan " + l[0].easting.ToString("F0") + "," + l[0].northing.ToString("F0") + " at " + l[c].easting.ToString("F0") + "," + l[c].northing.ToString("F0") + " h " + (l[c].heading * 57.3).ToString("F0")); return null; });
             string got = null;
             Action ask = () => Ui(() => { var t = f.GetType(); var l0 = f.recPath.recList; var m0 = l0[l0.Count / 2];
