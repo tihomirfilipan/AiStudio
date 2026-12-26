@@ -3282,6 +3282,16 @@ namespace AgOpenGPS.Properties {
         /// <summary>
         ///   Looks up a localized resource of type System.Drawing.Bitmap.
         /// </summary>
+        internal static System.Drawing.Bitmap WorkErase {
+            get {
+                object obj = ResourceManager.GetObject("WorkErase", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
         internal static System.Drawing.Bitmap TrashContourRef {
             get {
                 object obj = ResourceManager.GetObject("TrashContourRef", resourceCulture);

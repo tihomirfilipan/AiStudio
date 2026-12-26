@@ -16,7 +16,7 @@ namespace AgOpenGPS
 
         private void AddFieldButtons()
         {
-            btnDeleteApplied = FieldButton("btnDeleteApplied", Properties.Resources.TrashApplied);
+            btnDeleteApplied = FieldButton("btnDeleteApplied", Properties.Resources.WorkErase);
             btnDeleteApplied.Click += toolStripAreYouSure_Click;    // asks before it deletes
             btnFieldClose = FieldButton("btnFieldClose", CrossedOut(btnJobMenu.Image ?? btnJobMenu.BackgroundImage ?? Properties.Resources.FileClose));
             btnFieldClose.Click += (s, e) => CloseFieldFromButton();
@@ -25,7 +25,7 @@ namespace AgOpenGPS
         // The picture with a red cross over it
         private static Image CrossedOut(Image picture)
         {
-            const int size = 48;
+            const int size = 56;
             var b = new Bitmap(size, size);
             using (Graphics g = Graphics.FromImage(b))
             {
@@ -34,7 +34,7 @@ namespace AgOpenGPS
                 double k = Math.Min((double)size / picture.Width, (double)size / picture.Height);
                 int w = (int)(picture.Width * k), h = (int)(picture.Height * k);
                 g.DrawImage(picture, (size - w) / 2, (size - h) / 2, w, h);
-                foreach (Pen pen in new[] { new Pen(Color.FromArgb(150, 12, 16, 24), 8F), new Pen(Color.FromArgb(238, 50, 42), 5F) })
+                foreach (Pen pen in new[] { new Pen(Color.FromArgb(12, 16, 24), 7.5F), new Pen(Color.FromArgb(238, 50, 42), 4.5F) })
                     using (pen)
                     {
                         pen.StartCap = pen.EndCap = LineCap.Round;
@@ -55,7 +55,7 @@ namespace AgOpenGPS
                 FlatStyle = FlatStyle.Flat,
                 Margin = new Padding(0),
                 Size = btnTrack.Size,
-                Image = new Bitmap(image, 48, 48),
+                Image = new Bitmap(image, 56, 56),
                 ImageAlign = ContentAlignment.MiddleCenter,
                 UseVisualStyleBackColor = false
             };
