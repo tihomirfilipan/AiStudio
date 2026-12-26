@@ -1,3 +1,4 @@
+• Mali ekran (tablet): glavni prozor stane iznad trake Windowsa pa se vide i donje tipke, a dugački izbornici imaju manja slova da stanu cijeli. Tipke putanje više nisu nabijene ni odrezane kad je lijevi izbornik otvoren.
 • Svi prozori s tipkama imaju X gore desno. X radi isto što i tipka za izlaz u tom prozoru.
 • Mali ekran (tablet): prozor koji je veći od ekrana, npr. Konfiguracija, sam se smanji zajedno s tipkama, pa se vide i Spremi i Izlaz.
 • Prilaz traci: traktor više ne napravi puni krug kad stoji malo sa strane ispred početka, ako ima mjesta za blagu krivulju.

@@ -97,6 +97,7 @@ namespace AgOpenGPS
             int i = dgv.Rows.Add(name, current?.ToString() ?? "", def?.ToString() ?? "");
             string ds = def?.ToString() ?? "";
             string cs = current?.ToString() ?? "";
+            dgv.Rows[i].DefaultCellStyle.ForeColor = Color.Black;
             dgv.Rows[i].DefaultCellStyle.BackColor = ds != cs ? ColorChanged : ColorNormal;
         }
 

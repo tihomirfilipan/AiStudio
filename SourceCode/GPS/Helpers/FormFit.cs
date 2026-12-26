@@ -29,9 +29,9 @@ namespace AgOpenGPS.Helpers
                     foreach (Form form in Application.OpenForms.Cast<Form>().ToList())
                     {
                         if (form == main || !form.Visible || form.WindowState != FormWindowState.Normal) continue;
-                        FormExit.Add(form);
+                        bool isNew = FormExit.Add(form);
                         Rectangle area = Screen.FromControl(form).WorkingArea;
-                        if (form.Width > area.Width || form.Height > area.Height) Fit(form, area);
+                        if (form.Width > area.Width || form.Height > area.Height || (isNew && !area.Contains(form.Bounds))) Fit(form, area);
                     }
                 }
                 finally { isBusy = false; }
@@ -41,6 +41,7 @@ namespace AgOpenGPS.Helpers
         public static void Fit(Form form, Rectangle area)
         {
             form.MinimumSize = Size.Empty;
+            form.MaximumSize = Size.Empty;
             Size border = form.Size - form.ClientSize;
             float k = Math.Min((float)(area.Width - border.Width) / form.ClientSize.Width, (float)(area.Height - border.Height) / form.ClientSize.Height);
             if (k < 1 && !HasBrowser(form))
@@ -74,6 +75,7 @@ namespace AgOpenGPS.Helpers
         {
             List<Control> all = All(form).ToList();
             List<Font> fonts = all.Select(c => c.Font).ToList();
+            List<Rectangle> places = all.Select(c => c.Bounds).ToList();
             form.SuspendLayout();
             foreach (ContainerControl c in all.OfType<ContainerControl>()) c.AutoScaleMode = AutoScaleMode.None;
             for (int i = 0; i < all.Count; i++)
@@ -85,6 +87,56 @@ namespace AgOpenGPS.Helpers
             }
             form.Scale(new SizeF(k, k));
             form.ResumeLayout(true);
+            // pages and panels moved their content while they were made smaller: everything back to its place
+            for (int i = 1; i < all.Count; i++)
+            {
+                Control c = all[i], parent = c.Parent;
+                if (c.Dock != DockStyle.None || parent == null || parent is TabControl || parent is TableLayoutPanel || parent is FlowLayoutPanel || parent is SplitContainer) continue;
+                Rectangle p = places[i];
+                c.Bounds = new Rectangle((int)(p.X * k), (int)(p.Y * k), (int)Math.Ceiling(p.Width * k), (int)Math.Ceiling(p.Height * k));
+            }
+            foreach (DataGridView grid in all.OfType<DataGridView>()) ShrinkTable(grid, k);
+        }
+
+        private static void ShrinkTable(DataGridView grid, float k)
+        {
+            Font head = grid.ColumnHeadersDefaultCellStyle.Font;
+            if (head != null) grid.ColumnHeadersDefaultCellStyle.Font = new Font(head.FontFamily, head.Size * k, head.Style);
+            foreach (DataGridViewColumn column in grid.Columns)
+                if (column.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.None) column.Width = Math.Max(column.MinimumWidth, (int)(column.Width * k));
+            grid.RowTemplate.Height = Math.Max(12, (int)(grid.RowTemplate.Height * k));
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if (row.IsNewRow) continue;
+                row.Height = Math.Max(12, (int)(row.Height * k));
+                if (row.HasDefaultCellStyle && row.DefaultCellStyle.Font is Font f) row.DefaultCellStyle.Font = new Font(f.FontFamily, f.Size * k, f.Style);
+            }
+        }
+
+        private static readonly Dictionary<ToolStripItem, Font> menuFonts = new Dictionary<ToolStripItem, Font>();
+
+        /// <summary>A menu with more lines than fit on the screen gets smaller letters when it opens.</summary>
+        public static void WatchMenu(ToolStripDropDownItem menu)
+        {
+            menu.DropDownOpening += (s, e) => FitMenu(menu, Screen.FromPoint(Cursor.Position).WorkingArea.Height - 8);
+            foreach (ToolStripDropDownItem child in menu.DropDownItems.OfType<ToolStripDropDownItem>())
+                if (child.HasDropDownItems) WatchMenu(child);
+        }
+
+        public static void FitMenu(ToolStripDropDownItem menu, int height)
+        {
+            List<ToolStripItem> items = menu.DropDownItems.Cast<ToolStripItem>().ToList();
+            foreach (ToolStripItem item in items)
+                if (!menuFonts.ContainsKey(item)) menuFonts[item] = item.Font;
+            for (float k = 1; k > 0.39f; k -= 0.05f)
+            {
+                foreach (ToolStripItem item in items)
+                {
+                    Font f = menuFonts[item];
+                    if (Math.Abs(item.Font.Size - f.Size * k) > 0.01f) item.Font = new Font(f.FontFamily, f.Size * k, f.Style, f.Unit, f.GdiCharSet);
+                }
+                if (items.Where(x => x.Available).Sum(x => x.GetPreferredSize(Size.Empty).Height + x.Margin.Vertical) + menu.DropDown.Padding.Vertical <= height) return;
+            }
         }
 
         private static Image Smaller(Image image, float k) =>

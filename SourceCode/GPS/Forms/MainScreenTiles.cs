@@ -66,12 +66,26 @@ namespace AgOpenGPS
             if (startSizeSet) return;
             startSizeSet = true;
             Point last = Settings.Default.setWindow_Location;
-            Rectangle area = Screen.FromPoint(last).Bounds;
+            FitMainToScreen(Screen.FromPoint(last));
+            Rectangle area = Screen.FromPoint(last).WorkingArea;
             WindowState = FormWindowState.Normal;
-            Size = new Size(1024, 768);
+            Size = new Size(Math.Min(1024, area.Width), Math.Min(768, area.Height));
             Location = new Point(
                 Math.Max(area.Left, Math.Min(last.X, area.Right - Width)),
                 Math.Max(area.Top, Math.Min(last.Y, area.Bottom - Height)));
+            LocationChanged += (s, e) => { if (WindowState == FormWindowState.Normal) FitMainToScreen(Screen.FromControl(this)); };
+            // a small screen is used whole
+            if (area.Width < 1024 || area.Height < 700) WindowState = FormWindowState.Maximized;
+        }
+
+        /// <summary>The window may be as small as the screen, and at full size it leaves the task bar free (not in kiosk mode).</summary>
+        private void FitMainToScreen(Screen screen)
+        {
+            Rectangle area = screen.WorkingArea, all = screen.Bounds;
+            var least = new Size(Math.Min(1024, area.Width), Math.Min(768, area.Height));
+            if (MinimumSize != least) MinimumSize = least;
+            Rectangle full = isKioskMode ? Rectangle.Empty : new Rectangle(area.X - all.X, area.Y - all.Y, area.Width, area.Height);
+            if (MaximizedBounds != full) MaximizedBounds = full;
         }
 
         private void ApplyMainScreenTiles()
@@ -269,13 +283,13 @@ namespace AgOpenGPS
 
         private void PlacePathPanel()
         {
-            // in the lower left corner of the screen; beside the left menu when that is open, above the touch icon there
+            // in the lower left corner of the screen; when the left menu is open, beside it and the touch icons of the map
             int x = 2, top = TopBarHeight + 72, bottom = Height - 6;
             if (isLeftMenuOpen)
             {
-                x = 84;
-                top = TopBarHeight + 116;
-                bottom = TopBarHeight + HudHeight - 78;
+                x = 156;
+                top = TopBarHeight + 6;
+                bottom = TopBarHeight + HudHeight - 4;
             }
             int h = isLeftMenuOpen ? Math.Max(44, Math.Min(78, (bottom - top) / 5)) : Math.Max(40, Math.Min(78, (bottom - top - 6) / 7));
             panelDrag.Bounds = new Rectangle(x, bottom - h * 5, 78, h * 5);
@@ -533,6 +547,7 @@ namespace AgOpenGPS
             b.SizeChanged += (s, e) => RoundCorners(b, TileRadius(b));
             b.Paint += (s, e) =>
             {
+                if (b.Image != null && (b.Image.Height > b.Height - 2 || b.Image.Width > b.Width - 2)) PaintSmallTile(e.Graphics, b);
                 bool on = b.Enabled && tileShown.TryGetValue(b, out bool v) && v;
                 float pen = on ? 3f : 1.5f;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -540,6 +555,27 @@ namespace AgOpenGPS
                 using (var p = new Pen(on ? MapTileOn : MapTileBorder, pen)) e.Graphics.DrawPath(p, path);
             };
             RoundCorners(b, TileRadius(b));
+        }
+
+        /// <summary>A tile smaller than its picture shows the whole picture, made smaller.</summary>
+        private static void PaintSmallTile(Graphics g, ButtonBase b)
+        {
+            using (var back = new SolidBrush(b.BackColor)) g.FillRectangle(back, b.ClientRectangle);
+            float k = Math.Min((b.Width - 8f) / b.Image.Width, (b.Height - 8f) / b.Image.Height);
+            int w = Math.Max(1, (int)(b.Image.Width * k)), h = Math.Max(1, (int)(b.Image.Height * k));
+            var place = new Rectangle((b.Width - w) / 2, (b.Height - h) / 2, w, h);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            using (var look = new System.Drawing.Imaging.ImageAttributes())
+            {
+                if (!b.Enabled) look.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = 0.35f });
+                g.DrawImage(b.Image, place, 0, 0, b.Image.Width, b.Image.Height, GraphicsUnit.Pixel, look);
+            }
+            if (string.IsNullOrEmpty(b.Text)) return;
+            string align = b.TextAlign.ToString();
+            TextFormatFlags flags = TextFormatFlags.WordBreak;
+            flags |= align.StartsWith("Bottom", StringComparison.Ordinal) ? TextFormatFlags.Bottom : align.StartsWith("Middle", StringComparison.Ordinal) ? TextFormatFlags.VerticalCenter : TextFormatFlags.Top;
+            flags |= align.EndsWith("Center", StringComparison.Ordinal) ? TextFormatFlags.HorizontalCenter : align.EndsWith("Right", StringComparison.Ordinal) ? TextFormatFlags.Right : TextFormatFlags.Left;
+            TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.Enabled ? b.ForeColor : SystemColors.GrayText, flags);
         }
 
         /// <summary>Speed, heading and GPS state in the top bar. A tap opens the GPS data window.</summary>

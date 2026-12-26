@@ -28,14 +28,17 @@ namespace AgOpenGPS.Helpers
 
         private static readonly HashSet<Form> done = new HashSet<Form>();
 
-        public static void Add(Form form)
+        /// <returns>True when the window was not seen before.</returns>
+        public static bool Add(Form form)
         {
-            if (!done.Add(form)) return;
+            if (!done.Add(form)) return false;
             form.Disposed += (s, e) => done.Remove(form);
             bool isBare = form.FormBorderStyle == FormBorderStyle.None;
-            if ((form.ControlBox && !isBare) || without.Contains(form.Name) || without.Contains(form.GetType().Name)) return;
+            if ((form.ControlBox && !isBare) || without.Contains(form.Name) || without.Contains(form.GetType().Name)) return true;
 
             Size client = form.ClientSize;
+            form.MinimumSize = Size.Empty;
+            form.MaximumSize = Size.Empty;
             int top = form.PointToScreen(Point.Empty).Y;
             form.MinimizeBox = false;
             form.MaximizeBox = false;
@@ -49,6 +52,7 @@ namespace AgOpenGPS.Helpers
             // the content stays where it was, the title bar comes above it
             form.Top = Math.Max(Screen.FromControl(form).WorkingArea.Top, form.Top - (form.PointToScreen(Point.Empty).Y - top));
             new TitleBar(form);
+            return true;
         }
 
         /// <summary>The visible button for leaving, null when there is none.</summary>
@@ -89,6 +93,7 @@ namespace AgOpenGPS.Helpers
                 if (b == last || (form.Modal && form.DialogResult != DialogResult.None)) return;
                 last = b;
                 b.PerformClick();
+                if (!form.Modal && !form.IsDisposed && b.DialogResult != DialogResult.None) form.Close();
             }
         }
 

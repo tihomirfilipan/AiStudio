@@ -1708,6 +1708,8 @@ namespace AgOpenGPS
         private void kioskModeToolStrip_Click(object sender, EventArgs e)
         {
             isKioskMode = !isKioskMode;
+            this.WindowState = FormWindowState.Normal;
+            FitMainToScreen(Screen.FromControl(this));
 
             if (isKioskMode)
             {
