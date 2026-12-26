@@ -123,6 +123,16 @@ static class UiCheck
                 Point at = (Point)Ui(() => { var d = modal(); if (d == null) return new Point(5, 5); if (how == "X") return new Point(d.Right - 20, d.Top + 15); var b = d.Controls.Find(how, true)[0]; return b.PointToScreen(new Point(b.Width / 2, b.Height / 2)); });
                 Move(at); Wait(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Wait(80); mouse_event(4, 0, 0, 0, IntPtr.Zero); Wait(1500);
                 Ui(() => { bool gone = f.fd.workedAreaTotal == 0; Log("shot state " + (gone == (how == "buttonOK") && modal() == null ? "OK   " : "WRONG ") + how + " deleted " + gone + " still open " + (modal() != null) + " worked " + f.fd.workedAreaTotal); if (modal() != null) modal().DialogResult = DialogResult.Cancel; return null; }); Wait(2500); };
+            Action<string, Action<Form>> step1 = (name, act) => {
+                f.BeginInvoke(new Action(() => { using (var d = new Form { ControlBox = false, ClientSize = new Size(300, 200), FormBorderStyle = name.StartsWith("bare") ? FormBorderStyle.None : FormBorderStyle.Sizable, Name = "ButtonHintWindow", Text = "x" }) {
+                    string h = ""; bool did = false; Action<string> st = w => h += " | " + w + " " + string.Join("<", new System.Diagnostics.StackTrace().GetFrames().Skip(2).Take(14).Select(x => x.GetMethod().Name));
+                    d.FormClosing += (s, e) => st("closing"); d.VisibleChanged += (s, e) => { if (!d.Visible) st("hidden"); }; d.HandleDestroyed += (s, e) => st("destroyed");
+                    EventHandler idle = (s, e) => { if (did || !d.Visible) return; did = true; h = ""; act(d); }; Application.Idle += idle; var r = d.ShowDialog(); Application.Idle -= idle;
+                    Log("shot state modal " + name + " " + r + h); } }));
+                Wait(700); Ui(() => { var d = modal(); Log("shot state modal " + name + (d == null ? " CLOSED BY ITSELF" : " stays")); if (d != null) d.DialogResult = DialogResult.OK; return null; }); Wait(400); };
+            step1("nothing", d => { }); step1("box", d => d.ControlBox = true); step1("minmax", d => { d.MinimizeBox = false; d.MaximizeBox = false; }); step1("icon", d => d.ShowIcon = false);
+            step1("bare border", d => d.FormBorderStyle = FormBorderStyle.FixedDialog); step1("bare text", d => d.Text = ""); step1("maxsize", d => d.MaximumSize = new Size(4000, 3000));
+            step1("client", d => AgOpenGPS.Helpers.FormFit.SetClient(d, new Size(310, 210))); step1("add", d => { d.Name = "q"; AgOpenGPS.Helpers.FormExit.Add(d); d.Name = "ButtonHintWindow"; });
             ask("buttonOK", "w1", true); ask("buttonCancel", "w2", true); ask("X", "w3", true); ask("buttonOK", "w4", true);
             Environment.Exit(0);
         }
