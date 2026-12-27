@@ -55,7 +55,7 @@ const BackgroundPlans = (() => {
   setInterval(() => {
     if (!hasTime()) { idle = 0; stop(); return; }
     const has = !!(scene && scene.hasField);
-    if (had !== has) { had = has; next = 0; openDone = false; }
+    if (had !== has) { had = has; stop(); next = 0; idle = 0; openDone = false; } // the open field goes first
     if (++idle < (has && !openDone ? OPENED_S : IDLE_S) || page || looking || Date.now() < next) return;
     look();
   }, 1000);

@@ -1,3 +1,6 @@
+• AutoRouter: kad otvoriš polje dok se u pozadini računaju druga, prvo se računa otvoreno.
+
+Verzija 0.1.7
 • Kad plan završi, uključi se najbliža uvratina. Kad dođeš na drugu uvratinu, a autopilot je isključen, prebaci se na nju.
 • Strelica dolje skriva samo donje tipke. Simulator ostaje.
 • Simulator ima 1x, 10x i 50x. Slabiji uređaj na 50x vozi sporije, ali ne preskače.
