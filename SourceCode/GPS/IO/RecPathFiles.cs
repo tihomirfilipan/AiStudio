@@ -9,10 +9,13 @@ namespace AgOpenGPS.IO
 {
     public static class RecPathFiles
     {
-        public static List<CRecPathPt> Load(string fieldDirectory)
+        /// <summary>The plan of RecPath.txt with the same passes in the same order, begun at the other end of the first one.</summary>
+        public const string OtherStart = "RecPathOtherStart.txt";
+
+        public static List<CRecPathPt> Load(string fieldDirectory, string fileName = "RecPath.txt")
         {
             var list = new List<CRecPathPt>();
-            var path = Path.Combine(fieldDirectory, "RecPath.txt");
+            var path = Path.Combine(fieldDirectory, fileName);
             if (!File.Exists(path)) return list;
 
             using (var reader = new StreamReader(path))

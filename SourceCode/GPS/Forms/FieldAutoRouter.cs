@@ -105,6 +105,7 @@ namespace AgOpenGPS
             };
 
             StopBackgroundPlans();
+            StopOtherStart();
             isAutoRouterOpen = true;
             using (var form = new Forms.Field.FormAutoRouter(field))
             {
@@ -225,6 +226,7 @@ namespace AgOpenGPS
             recPath.recList.Clear();
             recPath.recList.AddRange(path);
             FileSaveRecPath("RecPath.txt");
+            DeleteOtherStart();
             // a copy under its own name stays in the path picker
             FileSaveRecPath("AutoRouter " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".rec");
 

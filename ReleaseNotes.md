@@ -1,3 +1,7 @@
+• Početak plana: program unaprijed izračuna i spremi dva plana, s početkom na jednoj i na drugoj uvratini. Play uzme bliži i kreće od trake 1, bez ponovnog računanja.
+• AutoRouter uvijek uzima širinu priključka iz programa (v197).
+
+Verzija 0.1.206
 • AutoRouter v196, široki strojevi (rasipač, prskalica, od 9 m): „auto“ uzima samo onoliko uvratine koliko traktor treba za okret, na 11 i 15 m obično jednu. Više samo gdje bi traktor inače izašao preko međe.
 • Kratka polja s 11 i 15 m (npr. RACELJNJAK): prolazi kroz sredinu više se ne izostavljaju.
 • Uski krak polja s 15 m broji se kao neobrađen, pa se polje podijeli i krak prođe dvaput po pola širine.

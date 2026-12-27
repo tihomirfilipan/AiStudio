@@ -54,6 +54,40 @@ namespace AgOpenGPS
             return ShareOn(a, b, tolerance) > 0.95 && ShareOn(b, a, tolerance) > 0.95;
         }
 
+        /// <summary>
+        /// The first pass of a plan (no headland lap): its first and last point. A few metres without work in it do not end it.
+        /// </summary>
+        public static bool FirstPass(IList<CRecPathPt> path, double headlandSpeed, out int from, out int to)
+        {
+            for (from = 0; from < path.Count; from++)
+            {
+                if (!IsPass(path[from], headlandSpeed)) continue;
+                to = from;
+                for (int i = to + 1; i < path.Count; i++)
+                {
+                    if (glm.Distance(path[to].easting, path[to].northing, path[i].easting, path[i].northing) > 8) break;
+                    if (IsPass(path[i], headlandSpeed) && Math.Cos(path[i].heading - path[to].heading) > 0.97) to = i;
+                }
+                if (glm.Distance(path[from].easting, path[from].northing, path[to].easting, path[to].northing) > 3) return true;
+                from = to;
+            }
+            from = to = -1;
+            return false;
+        }
+
+        private static bool IsPass(CRecPathPt p, double headlandSpeed) => p.autoBtnState && Math.Abs(p.speed - headlandSpeed) > 0.05;
+
+        /// <summary>Is "b" the plan "a" begun at the other end of the same first pass?</summary>
+        public static bool IsOtherStart(IList<CRecPathPt> a, IList<CRecPathPt> b, double headlandSpeed, double tolerance)
+        {
+            if (!FirstPass(a, headlandSpeed, out int from, out int to) || !FirstPass(b, headlandSpeed, out int from2, out int to2)) return false;
+            CRecPathPt middle = a[(from + to) / 2];
+            bool isTurned = false;
+            for (int i = from2; i < to2 && !isTurned; i++)
+                isTurned = Math.Cos(b[i].heading - middle.heading) < -0.9 && DistanceTo(middle, b[i], b[i + 1]) < 1.5;
+            return isTurned && IsSameWork(a, b, tolerance);
+        }
+
         private static double ShareOn(IList<CRecPathPt> a, IList<CRecPathPt> b, double tolerance)
         {
             var cells = new Dictionary<long, List<int>>();

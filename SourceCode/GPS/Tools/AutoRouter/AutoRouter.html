@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v196</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v197</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -4412,9 +4412,10 @@ if (typeof document !== "undefined") (function () {
       var m = ev.data; if (m && m.type === "fields") return planAhead(m);
       if (m && m.type === "turn") return planTurned(m);
       if (!m || m.type !== "field") return;
-      // a value of the program is taken over when it changed there: what was typed here stays otherwise
+      // a value of the program is taken over when it changed there: what was typed here stays otherwise. The width is always
+      // the one of the implement in the program
       var last = {}, set = {}, any = false; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
-      for (var k in m.values) if (last[k] !== m.values[k]) { set[k] = m.values[k]; any = true; }
+      for (var k in m.values) if (last[k] !== m.values[k] || k === "W" && +$("W").value !== m.values.W) { set[k] = m.values[k]; any = true; }
       if (any) { cfgSet(set); cfgSave(); try { localStorage.setItem("autorouterHost", JSON.stringify(m.values)); } catch (e) {} }
       $("hostName").textContent = m.name + (m.note ? " \u2013 " + m.note : "");
       $("csv").value = m.boundary; $("btnParse").click();
@@ -4425,7 +4426,7 @@ if (typeof document !== "undefined") (function () {
     // so the program can close the page at any moment. Nothing of the settings is changed here
     var hostValues = function (m) {
       var last = {}, set = {}; try { last = JSON.parse(localStorage.getItem("autorouterHost") || "{}") || {}; } catch (e) {}
-      for (var k in m.values) if (last[k] !== m.values[k]) set[k] = m.values[k];
+      for (var k in m.values) if (last[k] !== m.values[k] || k === "W") set[k] = m.values[k];
       cfgSet(set);
     };
     // the plan of the field, with one of its passes (and what comes after it) driven the other way round, as a recorded path

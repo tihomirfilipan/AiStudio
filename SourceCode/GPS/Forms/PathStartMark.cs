@@ -36,7 +36,7 @@ namespace AgOpenGPS
                 }
                 at = recPath.NearestStart(out _);
             }
-            else if (bnd.bndList.Count == 1 && !backgroundPlansFailed && IsFirstPassTurned(out RunLabel first))
+            else if (bnd.bndList.Count == 1 && !backgroundPlansFailed && !HasNoOtherStart && IsFirstPassTurned(out RunLabel first))
             {
                 // the plan is turned round when it starts: from the end where the tractor is
                 point = list[first.EndIndex];

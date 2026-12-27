@@ -46,9 +46,7 @@ namespace AgOpenGPS
                 RunLabel here = recPathLabels[i];
                 return (isAgainst || IsWorkLeftBefore(i)) && !IsRestOfPathWorked(0) && TurnPlan(here.Text, here.StartIndex, here.EndIndex, isAgainst);
             }
-            if (recPath.resumeState != 0 || !IsFirstPassTurned(out RunLabel first)) return false;
-            if (IsRestOfPathWorked(0)) return false;
-            return TurnPlan(first.Text, first.StartIndex, first.EndIndex, true);
+            return recPath.resumeState == 0 && WaitForNearerStart();
         }
 
         // only a plan, no recorded drive: a plan has whole speeds
@@ -98,12 +96,16 @@ namespace AgOpenGPS
             return index >= 0;
         }
 
+        /// <summary>Is the tractor nearer to the other end of the first pass than to its beginning?</summary>
         private bool IsFirstPassTurned(out RunLabel first)
         {
             first = default;
             if (!UpdateRecPathLabels() || !IsPathPlanned()) return false;
-            first = recPathLabels.Find(l => !l.IsHeadland);
-            return first.EndIndex > first.StartIndex && IsAtOtherEnd(first.StartIndex, first.EndIndex);
+            if (!WorkedPath.FirstPass(recPath.recList, AutoPlanHeadlandSpeed, out int from, out int to)) return false;
+            first = recPathLabels.Find(l => !l.IsHeadland && l.EndIndex >= from);
+            first.StartIndex = from;
+            first.EndIndex = to;
+            return DistanceToTractor(recPath.recList[to]) + 2 < DistanceToTractor(recPath.recList[from]);
         }
 
         /// <summary>

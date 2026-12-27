@@ -63,5 +63,23 @@ namespace AgOpenGPS.Tests
             List<CRecPathPt> path = Path();
             Assert.That(WorkedPath.IsRestWorked(path, path.Count - 5, new List<List<vec3>> { Strip(0, 0, 100) }), Is.False);
         }
+
+        [Test]
+        public void OtherStart_IsTheSameFirstPassTheOtherWayRound()
+        {
+            // every pass the other way round, in the same order
+            var other = new List<CRecPathPt>();
+            for (int k = 0; k < 3; k++)
+            {
+                for (int i = 100; i >= 0; i--) other.Add(new CRecPathPt(3 * k, i, System.Math.PI, 10, true));
+                for (int i = 1; i <= 10; i++) other.Add(new CRecPathPt((3 * k) + (i * 0.3), -i, System.Math.PI, 6, false));
+            }
+            Assert.That(WorkedPath.IsOtherStart(Path(), other, 8, 0.6), Is.True);
+            Assert.That(WorkedPath.IsOtherStart(Path(), Path(), 8, 0.6), Is.False);
+            // begins with the last pass
+            other.Reverse(0, other.Count);
+            Assert.That(WorkedPath.IsOtherStart(Path(), other, 8, 0.6), Is.False);
+            Assert.That(WorkedPath.IsOtherStart(Path(), new List<CRecPathPt>(), 8, 0.6), Is.False);
+        }
     }
 }
