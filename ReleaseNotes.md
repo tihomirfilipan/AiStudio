@@ -1,3 +1,8 @@
+• AutoRouter v196, široki strojevi (rasipač, prskalica, od 9 m): „auto“ uzima samo onoliko uvratine koliko traktor treba za okret, na 11 i 15 m obično jednu. Više samo gdje bi traktor inače izašao preko međe.
+• Kratka polja s 11 i 15 m (npr. RACELJNJAK): prolazi kroz sredinu više se ne izostavljaju.
+• Uski krak polja s 15 m broji se kao neobrađen, pa se polje podijeli i krak prođe dvaput po pola širine.
+
+Verzija 0.1.205
 • AutoRouter v195, podjela polja: kad rez ostavi rupu, isproba i manje rezova i uzme bolji plan (MELINJAK PLUS KRCI u klin: neobrađeno oko 3 m² umjesto oko 1500 m²).
 • Široki strojevi (rasipač, prskalica, od 9 m): krak ili polje uže od radne širine prođe se dvaput po pola širine.
 • Uska polja s 11 i 15 m više ne javljaju „Nijedan prolaz ne stane u polje“.

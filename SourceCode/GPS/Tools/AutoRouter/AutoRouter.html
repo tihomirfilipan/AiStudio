@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v195</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v196</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -542,15 +542,42 @@ function splitField(boundary, o) {
 }
 // Option "split" ("force", or true = auto: only where the plan in one piece leaves much ground unworked): every part of
 // the field is planned on its own, with a wedge where that does at least as well, and the plans are joined to one drive.
+function workLen(y) { var l = 0, p = y.plan4; for (var i = 1; i < p.length; i++) if (p[i - 1].work && p[i].work) l += dist(p[i - 1], p[i]); return l; }
+// how far the tractor gets out of the field on its way (m)
+function outOfField(r, boundary) {
+  var f = boundary, g = new SegGrid(segsOf(f, true), 10), m = 0;
+  r.plan4.forEach(function (p, i) { if (i % 2 === 0 && !pointInPoly(f, p)) m = Math.max(m, g.minDist(p, 10)); });
+  return m;
+}
 function planField(boundary, o) {
+  var r = planRuns(boundary, o); if (r.error || !r.plan4 || o.W < 9 || o.laps > 0) return r;
+  // one headland lap is enough for most fields; where the tractor would turn outside the field there is one more
+  var m0 = outOfField(r, boundary); if (m0 <= 0.5) return r;
+  var q = {}; for (var k in o) q[k] = o[k]; q.laps = r.laps + 1;
+  var y = planRuns(boundary, q); return !y.error && y.plan4 && outOfField(y, boundary) < 0.5 * m0 && bareArea(y) < bareArea(r) + 50 ? y : r;
+}
+function planRuns(boundary, o) {
+  var r = planWhole(boundary, o); if (r.error || !r.plan4 || o.W < 9 || o.shortRuns) return r;
+  // a wide implement on a short field: between the headlands the passes are shorter than two widths and were left out.
+  // Where that leaves a hole, short passes are allowed; also with the number of headland laps the first plan came to
+  var b0 = bareArea(r), l0 = workLen(r); if (b0 < 50) return r;
+  [o.laps, r.laps].forEach(function (lp, i) {
+    if (i && (lp === o.laps || o.laps > 0)) return;
+    var q = {}; for (var k in o) q[k] = o[k]; q.shortRuns = true; q.laps = lp;
+    var y = planWhole(boundary, q); if (y.error || !y.plan4) return;
+    var b = bareArea(y), l = workLen(y); if (b < 0.5 * b0 && l > 0.97 * l0) { r = y; b0 = b; l0 = l; }
+  });
+  return r;
+}
+function planWhole(boundary, o) {
   var r = planPart(boundary, o); if (r.error || !o.split || !r.plan4) return r;
   var all = splitField(boundary, o); if (!all) return r;
-  var b0 = bareArea(r); if (o.split !== "force" && b0 < 100) return r;
-  var x = null, b1 = 0, l1 = 0, workLen = function (y) { var l = 0, p = y.plan4; for (var i = 1; i < p.length; i++) if (p[i - 1].work && p[i].work) l += dist(p[i - 1], p[i]); return l; };
+  var wide = o.W >= 9, b0 = bareArea(r, wide); if (o.split !== "force" && b0 < 100) return r;   // wide: an arm narrower than the implement counts as well
+  var x = null, b1 = 0, l1 = 0;
   // a cut in the wrong place leaves a hole: then the field with fewer cuts is tried too
   for (var k = 0; k < all.length && (!x || b1 >= 100); k++) {
     var y = planParts(all[k], r, o); if (!y) continue;
-    var by = bareArea(y), ly = workLen(y);
+    var by = bareArea(y, wide), ly = workLen(y);
     if (!x || by < 0.5 * b1 && ly > 0.97 * l1) { x = y; b1 = by; l1 = ly; }
   }
   if (!x) return r;
@@ -680,7 +707,8 @@ function planLimited(boundary, o) {
   x.wedgeOff = { from: b, to: bx };
   return x;
 }
-function bareArea(r) {   // m2 of the work area the implement never works
+function bareArea(r, all) {   // m2 of the work area the implement never works; all: with the places too narrow for the whole width
+  var isWork = all ? r.workIn : r.workOk;
   var c = 0.25, p = r.plan4, hw = r.o.W / 2 + 0.05, F = r.fence, n = 0;
   var x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (f) { x0 = Math.min(x0, f.e); x1 = Math.max(x1, f.e); y0 = Math.min(y0, f.n); y1 = Math.max(y1, f.n); });
   var cx = Math.floor(x0 / c), cy = Math.floor(y0 / c), nx = Math.floor(x1 / c) - cx + 1, ny = Math.floor(y1 / c) - cy + 1, cov = new Uint8Array(nx * ny);
@@ -690,7 +718,7 @@ function bareArea(r) {   // m2 of the work area the implement never works
     var ux = Math.cos(b.h), uy = -Math.sin(b.h), l = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / 0.12));
     for (var q = 0; q < l; q++) for (var w = -hw; w <= hw; w += 0.12) { var gx = Math.floor((ae + (be - ae) * q / l + ux * w) / c) - cx, gy = Math.floor((an + (bn - an) * q / l + uy * w) / c) - cy; if (gx >= 0 && gy >= 0 && gx < nx && gy < ny) cov[gx * ny + gy] = 1; }
   }
-  for (var x = 0; x < nx; x++) for (var y = 0; y < ny; y++) if (!cov[x * ny + y] && r.workOk({ e: (x + cx + 0.5) * c, n: (y + cy + 0.5) * c })) n++;
+  for (var x = 0; x < nx; x++) for (var y = 0; y < ny; y++) if (!cov[x * ny + y] && isWork({ e: (x + cx + 0.5) * c, n: (y + cy + 0.5) * c })) n++;
   return n * c * c;
 }
 function planSqueezed(boundary, o) {
@@ -733,7 +761,9 @@ function planFieldOnce(boundary, o) {
   fence.forEach(function (p) { minE = Math.min(minE, p.e); maxE = Math.max(maxE, p.e); minN = Math.min(minN, p.n); maxN = Math.max(maxN, p.n); });
   var diag = Math.hypot(maxE - minE, maxN - minN);
 
-  var laps = o.laps > 0 ? o.laps : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
+  // a wide implement (sprayer, spreader): only as deep as the tractor needs for the turn into the next pass
+  var lapsWide = Math.ceil((R + Math.sqrt(Math.max(0, 4 * R * R - Math.pow(R + W / 2, 2))) + 1.5) / W);
+  var laps = o.laps > 0 ? o.laps : W >= 9 ? Math.max(1, lapsWide) : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
   var headWidth = laps * W; res.laps = laps; res.headWidth = headWidth;
 
   var refEdge = findReferenceEdge(fence, s);
@@ -1118,7 +1148,7 @@ function planFieldOnce(boundary, o) {
     };
     res.edge2 = edge2;
   }
-  var minLen = Math.max(2 * W, 5), firstCount = -1;
+  var minLen = o.shortRuns ? 8 : Math.max(2 * W, 5), firstCount = -1;
   // lanes on the other side of the reference edge (where the field reaches past its line, e.g. a side lobe):
   // the first one W from lane 0, then every W further; lane index -1, -2, ...
   var firstOff = endsOnly ? W * 0.5 : headWidth + W * 0.5, laneNeg = Lanes(refExt, -side, W - firstOff);
