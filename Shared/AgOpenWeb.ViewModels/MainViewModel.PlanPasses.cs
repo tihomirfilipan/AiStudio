@@ -48,8 +48,7 @@ public partial class MainViewModel
         ConfigStore.ActualToolWidth, ConfigStore.Guidance.UTurnRadius, _coverageMapService.IsPointCovered);
 
     /// <summary>For the web client, before Drive (pass 0) or a pass chosen by its number: the pass
-    /// and point the drive starts at, and whether the AutoRouter has to make the plan again. Pass -1:
-    /// the plan begun at the other end of its first pass, which the client keeps ready.</summary>
+    /// and point the drive starts at, and whether the plan has to be made again; -1: from the other end.</summary>
     public string DescribePlanStart(int pass)
     {
         var points = State.RecordedPath.RecordedPoints;
