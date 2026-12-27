@@ -1,3 +1,6 @@
+• AutoRouter v198: polje se na suženju reže ravno, u produžetku međe, a ne koso od ugla do ugla. Rez koji samo prepolovi duge trake se izostavlja (npr. MELINJAK).
+
+Verzija 0.1.207
 • Početak plana: program unaprijed izračuna i spremi dva plana, s početkom na jednoj i na drugoj uvratini. Play uzme bliži i kreće od trake 1, bez ponovnog računanja.
 • AutoRouter uvijek uzima širinu priključka iz programa (v197).
 
