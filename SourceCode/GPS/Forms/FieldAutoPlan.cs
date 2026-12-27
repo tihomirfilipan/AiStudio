@@ -1600,7 +1600,8 @@ namespace AgOpenGPS
         /// </summary>
         private void AutoSwitchHeadlandTrack()
         {
-            if (recPath.isDrivingRecordedPath) return;
+            // never under a steering autopilot: the line would jump
+            if (recPath.isDrivingRecordedPath || isBtnAutoSteerOn) return;
             if (trk.idx < 0 || trk.idx >= trk.gArr.Count) return;
             if (!IsHeadlandTrackName(trk.gArr[trk.idx].name)) return;
             if ((DateTime.Now - lastHeadlandSwitchCheck).TotalSeconds < 1.0) return;

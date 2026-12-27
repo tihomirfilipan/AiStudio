@@ -1158,7 +1158,7 @@ namespace AgOpenGPS
             AutoSwitchHeadlandTrack();
 
             //update main window (skipped for the intermediate steps of fast simulation)
-            if (!isSimSubStep)
+            if (!isSimSubStep && !IsMapCovered())
             {
                 oglMain.MakeCurrent();
                 oglMain.Refresh();

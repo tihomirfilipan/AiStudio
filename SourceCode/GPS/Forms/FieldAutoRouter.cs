@@ -59,6 +59,17 @@ namespace AgOpenGPS
             AddBackgroundPlans();
         }
 
+        private DateTime coveredMapDrawn = DateTime.MinValue;
+
+        /// <summary>Under the AutoRouter window the map is drawn once a second: its calculation gets the computer.</summary>
+        private bool IsMapCovered()
+        {
+            if (!isAutoRouterOpen) return false;
+            if ((DateTime.UtcNow - coveredMapDrawn).TotalSeconds < 1) return true;
+            coveredMapDrawn = DateTime.UtcNow;
+            return false;
+        }
+
         private void OpenAutoRouter()
         {
             const string title = "AutoRouter";

@@ -1,3 +1,9 @@
+• AutoRouter: otvoreno polje računa se odmah nakon otvaranja, a svaki izračunati plan se pamti, pa se za iste opcije ne računa ponovno.
+• Dok je AutoRouter otvoren, karta iza njega se skoro ne crta, pa računalo ima više snage za izračun.
+• Uvratina se sama prebaci na drugu samo dok je autopilot isključen, da crta ne skoči pod traktorom u vožnji.
+• Strelica dolje skriva samo donje tipke: Zatvori polje i Obriši obrađeno ostaju.
+
+Verzija 0.1.203
 • Prozori (Konfiguracija i svi ostali): uvijek stanu na ekran i imaju X gore, i na slabijem tabletu i na svakom jeziku.
 • Prozori više ne bljeskaju bijelo pa crno: pokažu se tek kad su gotovi.
 

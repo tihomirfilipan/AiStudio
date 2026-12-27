@@ -33,7 +33,7 @@ namespace AgOpenGPS
         private readonly HashSet<string> backgroundPlanned = new HashSet<string>();
         private AutoRouterWorker backgroundWorker;
         private DateTime backgroundNextLook = DateTime.MinValue;
-        private bool isAutoRouterOpen, backgroundLooking, backgroundPlansFailed, backgroundJobWas;
+        private bool isAutoRouterOpen, backgroundLooking, backgroundPlansFailed, backgroundJobWas, isOpenFieldLooked;
         private int backgroundIdleSeconds;
 
         private void AddBackgroundPlans()
@@ -82,9 +82,14 @@ namespace AgOpenGPS
             if (backgroundJobWas != isJobStarted)
             {
                 backgroundJobWas = isJobStarted;
+                StopBackgroundPlans();   // the open field goes first
                 backgroundNextLook = DateTime.MinValue;
+                isOpenFieldLooked = false;
+                backgroundIdleSeconds = 0;
             }
-            if (++backgroundIdleSeconds < 15 || backgroundWorker != null || backgroundLooking || DateTime.UtcNow < backgroundNextLook) return;
+            // a field just opened is planned at once, the others when nothing is done for a while
+            int wait = isJobStarted && !isOpenFieldLooked ? 2 : 15;
+            if (++backgroundIdleSeconds < wait || backgroundWorker != null || backgroundLooking || DateTime.UtcNow < backgroundNextLook) return;
             LookForFieldsToPlan();
         }
 
@@ -108,6 +113,7 @@ namespace AgOpenGPS
         private async void LookForFieldsToPlan()
         {
             backgroundLooking = true;
+            isOpenFieldLooked = isJobStarted;
             try
             {
                 backgroundNextLook = DateTime.UtcNow.AddMinutes(5);
