@@ -66,6 +66,18 @@ public class RoutePassesTests
     }
 
     [Test]
+    public void The_beginning_is_the_nearer_end_of_the_first_pass()
+    {
+        var passes = new RoutePasses(Plan());
+
+        Assert.That(passes.StartFor(0, 0, 5, 20, Math.PI, 3, 6, (_, _) => false), Is.Null); // as it is
+        Assert.That(passes.StartFor(0, 0, 5, 80, 0, 3, 6, (_, _) => false)!.Replan);
+        var other = passes.OtherStart()!;
+        Assert.That(other.Pass, Is.EqualTo(1));
+        Assert.That(Math.Cos(other.Heading), Is.LessThan(-0.99));
+    }
+
+    [Test]
     public void The_new_plan_leaves_out_what_is_worked()
     {
         var start = new RoutePasses(Plan()).StartFor(3, 0, 6, 0, 0, 3, 6, (e, _) => e < 1.5);

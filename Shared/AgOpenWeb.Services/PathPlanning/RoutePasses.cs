@@ -97,7 +97,8 @@ public sealed class RoutePasses
         {
             run = RunOf(1);
             if (mode != 0 || run < 0) return null;
-            turned = IsAtOtherEnd(Runs[run], e, n, heading, toolWidth);
+            // the nearer end of the first pass, however the tractor stands
+            turned = Distance(_points[Runs[run].End], e, n) + 2 < Distance(_points[Runs[run].Start], e, n);
             if (!turned) return null;
         }
 
@@ -108,6 +109,15 @@ public sealed class RoutePasses
         double turn = turned ? Math.PI : 0;
         return new RouteStart(NumberOf(run), index, middle.Heading + turn, replan, middle.Easting, middle.Northing,
             replan ? Done(run, isWorked) : null);
+    }
+
+    /// <summary>The same plan begun at the other end of its first pass. Null: no plan of the AutoRouter.</summary>
+    public RouteStart? OtherStart()
+    {
+        int run = RunOf(1);
+        if (!IsPlan || run < 0) return null;
+        var middle = _points[(Runs[run].Start + Runs[run].End) / 2];
+        return new RouteStart(1, Runs[run].End, middle.Heading + Math.PI, true, middle.Easting, middle.Northing);
     }
 
     /// <summary>The run whose line passes this place in this heading, -1 when none does.</summary>

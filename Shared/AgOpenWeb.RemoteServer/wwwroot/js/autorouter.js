@@ -72,7 +72,7 @@ const AutoRouter = (() => {
     const m = e.data.autorouter;
     if (!m) return;
     if (m.type === 'ready') fieldMessage().then(f => frame.contentWindow.postMessage({ autorouter: f }, location.origin), e => showToast(String(e)));
-    else if (m.type === 'save') { send(m); close(); }
+    else if (m.type === 'save') { Starts.forget(field); send(m); close(); }
   });
 
   function send(m) {
@@ -113,6 +113,80 @@ const AutoRouter = (() => {
     hint.textContent = left === undefined ? word : word + ' ' + left + ' m';
   }
 
+  // A plan is kept twice: begun at one end of its first pass and at the other one. The second one
+  // is worked out once, while there is nothing else to do, so Drive takes the nearer beginning at once.
+  const Starts = (() => {
+    let job = null, seen = '', none = '', waiting = false, looking = false;
+    const db = new Promise((ok, no) => {
+      const r = indexedDB.open('planstarts', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('starts');
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    });
+    const ask = async (mode, f) => {
+      const store = (await db).transaction('starts', mode).objectStore('starts');
+      return new Promise((ok, no) => { const r = f(store); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    };
+    const read = async name => { try { return await ask('readonly', s => s.get(name)) || []; } catch (_) { return []; } };
+    const passes = () => { const p = PlanMap.progress(); return p ? p.passes : 0; };
+    const plan = () => { const p = PlanMap.progress(); return p && p.passes ? scene.fieldName + '|' + p.passes + '|' + Math.round(p.total) : ''; };
+    const same = (s, from) => s.passes === passes() && Math.hypot(s.e - from.e, s.n - from.n) < 5 && Math.cos(s.h - from.h) > 0.9;
+    async function find(from) { const s = (await read(scene.fieldName)).find(s => same(s, from)); return s ? s.recPath : null; }
+    async function keep(name, from, recPath) {
+      const s = { e: from.e, n: from.n, h: from.h, passes: passes(), recPath };
+      const other = (await read(name)).filter(o => o.passes === s.passes && !same(o, from)).slice(-1);
+      try { await ask('readwrite', all => all.put([...other, s], name)); } catch (_) { return false; }
+      return true;
+    }
+    function stop() {
+      if (!job) return;
+      clearTimeout(job.timer); job.page.remove(); job = null; seen = ''; waiting = false;
+    }
+    function forget(name) { stop(); seen = none = ''; ask('readwrite', all => all.delete(name)).catch(() => {}); }
+    async function finished(j, m) {
+      if (job !== j) return;
+      const wait = waiting;
+      stop(); seen = j.plan;
+      if (plan() !== j.plan) return;
+      if (!m || m.error || !m.recPath || !await keep(j.field, j.from, m.recPath)) none = j.plan;
+      if (wait) drive(0);
+    }
+    async function look() {
+      const now = plan();
+      if (!now || now === seen || job || looking) return;
+      looking = true;
+      try {
+        const s = await PlanMap.startOf(-1);
+        if (!s || plan() !== now) return;
+        seen = now;
+        if (!s.replan) { none = now; return; }
+        if (await find(s.from) || plan() !== now) return;
+        const page = document.createElement('iframe');
+        page.style.cssText = 'position:fixed;left:-2000px;width:1000px;height:700px;visibility:hidden';
+        const j = job = { page, plan: now, field: scene.fieldName, from: s.from, timer: setTimeout(() => finished(j, null), 300000) };
+        page.src = '/autorouter/AutoRouter.html';
+        document.body.appendChild(page);
+      } finally { looking = false; }
+    }
+    window.addEventListener('message', e => {
+      const j = job, m = e.data && e.data.autorouter;
+      if (!j || e.source !== j.page.contentWindow || e.origin !== location.origin || !m) return;
+      if (m.type === 'ready') fieldMessage().then(f => j.page.contentWindow.postMessage(
+        { autorouter: { type: 'turn', values: f.values, boundary: f.boundary, from: j.from } }, location.origin), () => finished(j, null));
+      else if (m.type === 'turned') finished(j, m);
+    });
+    setInterval(() => {
+      const free = scene && scene.hasField && iHoldControl && config && config.tool && recPath && !recPath.isRecording && !turning && !box.classList.contains('open');
+      if (!free) { stop(); return; }
+      if (recPath.isPlaying || (tick && tick.op && tick.op.autoSteer)) return;
+      look();
+    }, 1000);
+    return {
+      find, forget, isNone: () => none === plan(), isBusy: () => !!job,
+      // true: Drive goes on by itself when it is ready
+      wait: async () => { await look(); waiting = !!job; return waiting; },
+    };
+  })();
+
   // Drive: from a pass (its number), or 0 = by the start mode. When the tractor faces a pass the
   // other way, or work before it is left, the plan is first made again to begin there.
   let turning = null;
@@ -124,6 +198,16 @@ const AutoRouter = (() => {
     if (!s || !s.byPass) { rnSend(pass ? 'recpath.fromPass|' + pass : 'recpath.play'); return; }
     const n = s.pass;
     if (!s.replan || !config || !config.tool) { driveAsItIs(n); return; }
+    if (!pass && !START_ICON[recPath.resumeModeLabel]) { // from the beginning: the nearer of the two
+      const ready = Starts.isNone() ? null : await Starts.find(s.from);
+      if (ready) { sendTurned(s, scene.fieldName, ready); return; }
+      if (!Starts.isNone() && await Starts.wait()) {
+        showToast(tr('The second start is being worked out, only once for this plan. The drive starts by itself'), 8000);
+        return;
+      }
+      rnSend('recpath.play');
+      return;
+    }
     if (recPath.isPlaying) rnSend('recpath.play'); // stopped while the plan is made
     showToast(tr('Working the plan out again. It starts from pass {n} and leaves out the worked passes', { n }), 30000);
     const page = document.createElement('iframe');
@@ -142,7 +226,10 @@ const AutoRouter = (() => {
     if (!scene || scene.fieldName !== job.field) return;
     const s = job.start;
     if (!recPathText) { driveAsItIs(s.pass); return; }
-    sendParts({ recPath: recPathText, pass: s.pass, e: s.from.e, n: s.from.n, h: s.from.h }, 'autorouter.turn|' + job.field);
+    sendTurned(s, job.field, recPathText);
+  }
+  function sendTurned(s, name, recPathText) {
+    sendParts({ recPath: recPathText, pass: s.pass, e: s.from.e, n: s.from.n, h: s.from.h }, 'autorouter.turn|' + name);
     showToast(tr('Pass {n}: the tractor is guided to this pass', { n: s.pass }));
   }
   window.addEventListener('message', e => {
@@ -193,5 +280,5 @@ const AutoRouter = (() => {
     } catch (e) { showToast(tr('The zip could not be read: {why}', { why: e.message }), 8000); }
   });
 
-  return { render, open, close, drive, switchToLine, values, isOpen: () => box.classList.contains('open'), isBusy: () => !!turning || box.classList.contains('open') };
+  return { render, open, close, drive, switchToLine, values, isOpen: () => box.classList.contains('open'), isBusy: () => !!turning || Starts.isBusy() || box.classList.contains('open') };
 })();
