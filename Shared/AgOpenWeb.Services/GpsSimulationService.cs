@@ -118,7 +118,8 @@ namespace AgOpenWeb.Services
                 dtSeconds = Math.Clamp(dtSeconds, TimerSeconds * 0.25, TimerSeconds * 4.0);
             }
             _lastTickTimestamp = nowTs;
-            Tick(steerAngleDegrees, dtSeconds * TimeFactor);
+            // Faster time: steps of at most 0.15 s, so a slow device runs slower but as exactly.
+            Tick(steerAngleDegrees, TimeFactor > 1 ? Math.Min(dtSeconds * TimeFactor, 0.15) : dtSeconds);
         }
 
         /// <summary>Advance the simulation by <paramref name="dtSeconds"/> at the reported speed.</summary>

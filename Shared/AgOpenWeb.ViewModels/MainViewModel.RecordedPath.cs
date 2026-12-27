@@ -479,6 +479,7 @@ public partial class MainViewModel
             recState.IsEndOfLine = true;
             StopDrivingRecordedPath();
             StatusMessage = "Recorded path complete";
+            GoOnWithHeadland();
             return;
         }
 

@@ -27,6 +27,8 @@ method DeleteAllTracksConfirmed() : System.Void
 method DeleteAppliedAreaConfirmed() : System.Void
 method DeleteFlagAt(System.Int32) : System.Void
 method DeleteTrackAt(System.Int32) : System.Void
+method DescribePlanStart(System.Int32) : System.String
+method DriveFromPass(System.Int32) : System.Void
 method DriveInOpen(System.String) : System.Void
 method EndRemoteSteerWizard() : System.Void
 method EnsureAutoSteerConfigViewModel() : System.Void
@@ -38,9 +40,12 @@ method OffsetFixSet(System.Double, System.Double) : System.Void
 method OnBrowserControlEnded(System.String, System.Boolean) : System.Void
 method OnTrackVisibilityChanged() : System.Void
 method OpenFieldAsync(System.String, System.String) : System.Threading.Tasks.Task
+method OpenFieldFromMap(System.String) : System.Void
 method OpenFieldOnlyAsync(System.String, System.String) : System.Threading.Tasks.Task
+method OpenFieldStartingNewJobAsync(System.String, System.String, System.String, System.String, System.String) : System.Threading.Tasks.Task
 method OuterBoundaryPoints() : System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Double, System.Double>>
 method PlaceFlagAtWorldPosition(System.Double, System.Double, AgOpenWeb.Models.FlagColor?) : System.Void
+method ReceiveAutoRouterPlan(System.String, System.String) : System.Void
 method ReconnectNtripIfConnectedAsync(AgOpenWeb.Models.Ntrip.NtripProfile, AgOpenWeb.Models.Ntrip.NtripProfile) : System.Threading.Tasks.Task
 method RefreshBoundaryList(System.Boolean) : System.Void
 method RemoteAddTramSystem() : System.Void
@@ -60,6 +65,7 @@ method RemoteSaveHeadlandEdit(System.Int32, System.Double, System.Double, System
 method RemoteSaveTrackEdit(System.Int32, System.Collections.Generic.List<System.ValueTuple<System.Double, System.Double>>) : System.Void
 method RemoteSetHeadlandOffsetAt(System.Int32, System.Double) : System.Void
 method RemoteSetTramField(System.Int32, System.String, System.String) : System.Void
+method RemoteUndoHeadland() : System.Void
 method RenameFlagAt(System.Int32, System.String) : System.Void
 method RenameTrackAt(System.Int32, System.String) : System.Void
 method ReportFailure(System.String) : System.Void
@@ -75,6 +81,7 @@ method ShowConfirmationDialog(System.String, System.String, System.Action) : Sys
 method ShowConfirmationDialog(System.String, System.String, System.String, System.Boolean, System.Action<System.Boolean>) : System.Void
 method ShowConfirmationDialog(System.String, System.String, System.String, System.String, System.Action) : System.Void
 method ShowErrorDialog(System.String, System.String) : System.Void
+method Start(System.Threading.Tasks.Task) : System.Void
 method StartRemoteSteerWizard() : System.Void
 method StopBackgroundLoops() : System.Void
 method SwapTrackABAt(System.Int32) : System.Void
@@ -85,7 +92,9 @@ method ToggleZone(System.Int32) : System.Void
 method TriggerManualYouTurnLeft() : System.Void
 method TriggerManualYouTurnRight() : System.Void
 method TryShowUnsavedCoverageGuard(System.Action) : System.Boolean
+method UseLine() : System.Void
 method UseNtripProfileAsync(System.String) : System.Threading.Tasks.Task
+method UsePath() : System.Void
 property ActiveField : AgOpenWeb.Models.Field { get; set; }
 property ActiveFieldName : System.String { get; }
 property AddBoundaryPointCommand : System.Windows.Input.ICommand { get; }
@@ -103,6 +112,7 @@ property BuildFromTracksCommand : System.Windows.Input.ICommand { get; }
 property BuildTramLinesCommand : System.Windows.Input.ICommand { get; }
 property CameraMode : AgOpenWeb.Models.CameraMode { get; set; }
 property CameraPitch : System.Double { get; set; }
+property CanUndoHeadland : System.Boolean { get; }
 property CancelABCreationCommand : System.Windows.Input.ICommand { get; }
 property CancelUnsavedCoverageCommand : System.Windows.Input.ICommand { get; }
 property ChangeMappingColorCommand : System.Windows.Input.ICommand { get; }
@@ -152,6 +162,7 @@ property ErrorDialogTitle : System.String { get; set; }
 property ExtendTrackACommand : System.Windows.Input.ICommand { get; }
 property ExtendTrackBCommand : System.Windows.Input.ICommand { get; }
 property FieldBoundaryAreaSqM : System.Double { get; }
+property FieldsRootDirectory : System.String { get; set; }
 property FineNudgeLeftCommand : System.Windows.Input.ICommand { get; }
 property FineNudgeRightCommand : System.Windows.Input.ICommand { get; }
 property FinishCurveRecordingCommand : System.Windows.Input.ICommand { get; }
@@ -203,7 +214,6 @@ property IsSectionMasterOn : System.Boolean { get; set; }
 property IsSimulatorDrivingSteering : System.Boolean { get; set; }
 property IsSimulatorEnabled : System.Boolean { get; set; }
 property IsSimulatorPanelVisible : System.Boolean { get; set; }
-property IsSimulatorSpeed10x : System.Boolean { get; set; }
 property IsSkipWorkedMode : System.Boolean { get; set; }
 property IsSteerWizardOpen : System.Boolean { get; }
 property IsToolPositionReady : System.Boolean { get; }
@@ -241,6 +251,8 @@ property PendingPointA : AgOpenWeb.Models.Position { get; set; }
 property PickRecordedPathCommand : System.Windows.Input.ICommand { get; }
 property PlaceFlagHereCommand : System.Windows.Input.ICommand { get; }
 property PlaceRedFlagCommand : System.Windows.Input.ICommand { get; }
+property PlanIndex : System.Int32 { get; }
+property PlanPasses : AgOpenWeb.Services.PathPlanning.RoutePasses { get; }
 property PlayRecordedPathCommand : System.Windows.Input.ICommand { get; }
 property PromptSeq : System.Int32 { get; }
 property RecordInnerBoundaryCommand : System.Windows.Input.ICommand { get; }
@@ -266,9 +278,11 @@ property RollDegrees : System.Double { get; set; }
 property SatelliteCount : System.Int32 { get; set; }
 property SaveCoverageToJobCommand : System.Windows.Input.ICommand { get; }
 property SaveNamedRecordedPathCommand : System.Windows.Input.ICommand { get; }
+property SavedFieldsFolder : System.String { get; }
 property SavedTracks : System.Collections.ObjectModel.ObservableCollection<AgOpenWeb.Models.Track.Track> { get; }
 property SectionRows : System.Collections.ObjectModel.ObservableCollection<AgOpenWeb.ViewModels.SectionRowViewModel> { get; }
 property SelectedBoundaryIndex : System.Int32 { get; set; }
+property SelectedHeadlandSegment : AgOpenWeb.Models.Headland.HeadlandSegment { get; set; }
 property SelectedRecFile : System.String { get; set; }
 property SelectedTrack : AgOpenWeb.Models.Track.Track { get; set; }
 property SetABPointCommand : System.Windows.Input.ICommand { get; }
@@ -289,6 +303,7 @@ property SimulatorSteerAngle : System.Double { get; set; }
 property SimulatorSteerLeftCommand : System.Windows.Input.ICommand { get; }
 property SimulatorSteerRightCommand : System.Windows.Input.ICommand { get; }
 property SimulatorStopCommand : System.Windows.Input.ICommand { get; }
+property SimulatorTimes : System.Int32 { get; set; }
 property SmartWasViewModel : AgOpenWeb.ViewModels.SmartWasViewModel { get; set; }
 property SmoothBeginCommand : System.Windows.Input.ICommand { get; }
 property SmoothCancelCommand : System.Windows.Input.ICommand { get; }

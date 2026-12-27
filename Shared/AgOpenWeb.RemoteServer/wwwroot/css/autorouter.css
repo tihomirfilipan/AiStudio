@@ -38,10 +38,10 @@ body:not(.has-plan) .pb-plan { display: none; }
 .pb-crossed svg { position: absolute; inset: 7px; fill: none; stroke: #ee322a; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 1px #000); }
 :root[data-theme="day"] #pathbar .ln-btn, :root[data-theme="day"] #bn-hide { background: rgba(244,247,251,0.95); border-color: var(--border); }
 
-/* Hides the bottom buttons and the simulator bar, or brings them back. */
+/* Hides the bottom buttons or brings them back; the simulator stays. */
 #bn-hide { position: fixed; left: calc(70px + var(--sal)); bottom: calc(4px + var(--sab)); z-index: 12; width: 48px; height: 44px; padding: 0;
   color: var(--text-2); font-size: 18px; cursor: pointer; }
-body.bottom-hidden #bottomnav, body.bottom-hidden #simbar, body.bottom-hidden #sim-launch { display: none !important; }
+body.bottom-hidden #bottomnav { display: none !important; }
 
 #plan-ov { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2; }
 #minimap { position: fixed; left: calc(70px + var(--sal)); top: calc(var(--bar-bottom) + 6px); width: 150px; height: 130px; display: none;
@@ -133,3 +133,23 @@ body:not(.has-plan) #oplabel { left: calc(70px + var(--sal)); }
 .op-check { display: flex; gap: 10px; align-items: center; min-height: 42px; }
 .op-check input { width: 24px; height: 24px; }
 .op-ok { background: #2f8f46 !important; color: #fff !important; }
+
+/* A narrow screen: the simulator bar fits between the buttons on the left and on the right. */
+@media (max-width: 760px) {
+  #simbar { gap: 2px; padding: 4px; }
+  #simbar .sim-sep { display: none; }
+  #simbar .sim-slider { width: 74px; }
+  #simbar :is(.sim-btn, .sim-toggle) { min-width: 36px; padding: 0 5px; }
+  #simbar .sim-speed { width: 68px; }
+  #bottomnav .bn-bar { gap: 3px; padding: 4px 0; }
+  #bottomnav .bn-bar > * { flex: 0 1 auto; min-width: 0; }
+  #oplabel { left: calc(70px + var(--sal)); top: calc(var(--bar-bottom) + 98px); }
+  #minimap { width: 120px; height: 88px; }
+  body:not(.has-plan) #oplabel { top: calc(var(--bar-bottom) + 8px); }
+}
+/* A low screen: all buttons on the left stay below the top bar. */
+@media (max-height: 520px) {
+  #pathbar { gap: 3px; max-height: calc(100 * var(--vh) - var(--bar-bottom) - 8px - var(--sab)); }
+  #pathbar .ln-btn { flex: 0 1 56px; min-height: 0; }
+  #pathbar .ln-btn img { max-height: 100%; }
+}

@@ -473,7 +473,7 @@ public sealed class SceneProjector : System.IDisposable
             _state.Simulator.IsEnabled,
             _state.Simulator.SpeedKph,
             _state.Simulator.SteerAngle,
-            _state.Simulator.Is10x,
+            _state.Simulator.Times,
             // AutoSteer live telemetry: smoothed wheel angle + WAS position + free-drive
             // state for the AutoSteer panel's steering-sensor / test-mode tabs. In free
             // drive the commanded ("set") angle is the free-drive angle.

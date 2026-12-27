@@ -77,12 +77,28 @@ function placeCorner() {
   const rn = document.getElementById('rightnav'), lr = document.getElementById('lowerright');
   const clock = document.getElementById('clock'), bar = document.getElementById('bottomstack');
   if (!rn || !lr || !clock || !bar) return;
+  // A long row of bottom buttons moves aside for the button that hides it.
+  const row = document.getElementById('bottomnav'), hide = document.getElementById('bn-hide');
+  if (row && hide) {
+    const from = zoomRect(hide).right + 3;
+    row.style.transform = '';
+    row.style.maxWidth = `${(innerWidth - from - 3) / uiZoom}px`;
+    const q = zoomRect(row);
+    if (q.width > 0 && q.left < from) row.style.transform = `translateX(${(from - q.left) / uiZoom}px)`;
+    // and the buttons on the right end above it.
+    rn.style.maxHeight = '';
+    const w = zoomRect(row), side = zoomRect(rn);
+    if (w.height > 0 && side.height > 0 && w.right > side.left && side.bottom > w.top) rn.style.maxHeight = `${(w.top - side.top) / uiZoom - 2}px`;
+  }
   lr.style.right = ''; lr.style.bottom = ''; clock.style.bottom = '';
   const b = zoomRect(bar);
   // Screen pixels from the bottom edge to y, in the zoomed pixels bottom is set in.
   const above = (y, gap) => `${(innerHeight - y) / uiZoom + gap}px`;
   const meets = q => b.height > 0 && q.left < b.right && q.right > b.left && q.bottom > b.top;
+  clock.style.right = '';
   if (meets(zoomRect(clock))) clock.style.bottom = above(b.top, 8);
+  const c0 = zoomRect(clock), n0 = zoomRect(rn);
+  if (n0.height > 0 && c0.right > n0.left && c0.top < n0.bottom) clock.style.right = `${(innerWidth - n0.left) / uiZoom + 8}px`;
   // Lift the gauge + pad clear of the bar and the clock; lifting can carry it into the
   // nav, and moving it beside the nav can bring it over the bar, so lift again after.
   const lift = () => {

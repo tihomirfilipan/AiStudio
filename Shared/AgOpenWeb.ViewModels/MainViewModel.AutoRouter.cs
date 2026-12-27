@@ -7,7 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AgOpenWeb.Models.Track;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.GeoJson;
@@ -85,7 +84,7 @@ public partial class MainViewModel
             GeoJsonFieldService.SaveRecordedPath(field.DirectoryPath, AutoRouterPathName, points);
 
             // Headland lines of an earlier plan are replaced, all other tracks stay.
-            foreach (var old in SavedTracks.Where(s => IsHeadlandLineName(s.Name)).ToList())
+            foreach (var old in SavedTracks.Where(s => HeadlandLines.IsName(s.Name)).ToList())
                 SavedTracks.Remove(old);
             foreach (var track in tracks) { track.IsActive = false; AddSavedTrack(track); }
             SaveTracksToFile();
@@ -110,8 +109,6 @@ public partial class MainViewModel
             catch (IOException ex) { _logger.LogDebug(ex, "[AutoRouter] temporary folder"); }
         }
     }
-
-    private static bool IsHeadlandLineName(string? name) => name != null && Regex.IsMatch(name, @"^uvratina\d+$");
 
     private static string DriveHintNow(RouteProgress p)
     {

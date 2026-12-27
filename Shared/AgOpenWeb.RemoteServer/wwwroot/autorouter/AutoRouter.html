@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v193</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v194</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -4041,6 +4041,12 @@ if (typeof document !== "undefined") (function () {
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2, 33) + c | 0; }
     return VER + t.length + "_" + (h1 >>> 0).toString(36) + "_" + (h2 >>> 0).toString(36);
   }
+  function storePlan(key, r, ms) {
+    return idb("readwrite", function (st) {
+      var q = st.get("planList"); q.onsuccess = function () { st.put((q.result || []).filter(function (k) { return k !== key; }).concat([key]).slice(-KEEP), "planList"); };
+      return st.put({ res: r, ms: ms }, key);
+    });
+  }
   function storedGet(key) {
     if (!(window.chrome && window.chrome.webview)) return Promise.resolve(null);
     return idb("readonly", function (st) { return st.get(key); }).catch(function () { return null; });
@@ -4064,7 +4070,9 @@ if (typeof document !== "undefined") (function () {
       try { work = new Worker(workerUrl()); } catch (e) { return here(); }
       ticker = setInterval(function () { $("info").textContent = "Računam… " + Math.round((performance.now() - t0) / 1000) + " s"; }, 1000);
       work.onerror = function (e) { e.preventDefault(); if (no === runNo) here(); };
-      work.onmessage = function (e) { if (no !== runNo) return; stopWork(); if (bd === boundary) show({ res: e.data, ms: performance.now() - t0, now: true }, o); };
+      work.onmessage = function (e) { if (no !== runNo) return; stopWork(); var ms = performance.now() - t0;
+        if (!e.data.error && window.chrome && window.chrome.webview) storePlan(planKey(bd, o), e.data, ms).catch(function () {});   // going back to these options shows it at once
+        if (bd === boundary) show({ res: e.data, ms: ms, now: true }, o); };
       work.postMessage({ b: bd, o: o });
     });
   }
@@ -4404,10 +4412,7 @@ if (typeof document !== "undefined") (function () {
             w.onmessage = function (e) { end(e.data); }; w.onerror = function (e) { end({ error: e.message }); }; w.postMessage({ b: b, o: o });
           }).then(function (r) {
             var ms = performance.now() - t0; if (r.error) return tell(f, "error: " + r.error, ms);
-            return idb("readwrite", function (st) {
-              var q = st.get("planList"); q.onsuccess = function () { st.put((q.result || []).concat([key]).slice(-KEEP), "planList"); };
-              return st.put({ res: r, ms: ms }, key);
-            }).then(function () { tell(f, "new", ms); });
+            return storePlan(key, r, ms).then(function () { tell(f, "new", ms); });
           });
         }).catch(function (e) { tell(f, "error: " + e); });
       };

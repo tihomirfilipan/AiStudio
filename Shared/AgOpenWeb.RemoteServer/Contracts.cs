@@ -249,12 +249,12 @@ public record StatusDto(
     double Longitude,
     double Altitude,
     double Hdop,
-    // Simulator panel (Phase 6): enabled + raw speed (kph, before 10×) + steer angle
-    // (deg) + 10× toggle. The client applies the 10× multiplier + unit formatting.
+    // Simulator panel (Phase 6): enabled + speed (kph) + steer angle
+    // (deg) + how many times faster the time runs.
     bool SimEnabled,
     double SimSpeedKph,
     double SimSteerAngle,
-    bool Sim10x,
+    int SimTimes,
     // AutoSteer live telemetry (Phase 9 AutoSteer panel): the steering-sensor /
     // test-mode tabs and Zero-WAS need the module's live readout. ActualSteerAngle is
     // the smoothed wheel angle (deg, from PGN 253); SensorPercent is the WAS position

@@ -1,3 +1,10 @@
+• Kad plan završi, uključi se najbliža uvratina. Kad dođeš na drugu uvratinu, a autopilot je isključen, prebaci se na nju.
+• Strelica dolje skriva samo donje tipke. Simulator ostaje.
+• Simulator ima 1x, 10x i 50x. Slabiji uređaj na 50x vozi sporije, ali ne preskače.
+• AutoRouter: otvoreno polje računa se odmah nakon otvaranja, a svaki izračunati plan se pamti. Dok računa, karta iza njega ne troši uređaj.
+• Mali ekran: traka simulatora, donje i bočne tipke, sat i okvir radnje više se ne preklapaju.
+
+Verzija 0.1.6
 • Radnja (Polja, Radnja): gnojidba, prskanje ili obrada, s vrstom, sredstvom, normom i bojom. Na karti piše što se radi, koliko je pokriveno i koliko je utrošeno. Sprema se uz posao, a spremanje se može isključiti.
 • Planovi polja u blizini računaju se unaprijed dok traktor stoji, pa ih AutoRouter odmah pokaže. Isključuje se u Postavkama aplikacije.
 • Simulator na 10x: vrijeme ide 10 puta brže, a traktor vozi istom brzinom, pa se obrađuje kao u stvarnoj vožnji.

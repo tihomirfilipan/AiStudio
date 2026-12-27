@@ -31,7 +31,8 @@ public partial class MainViewModel
     private double _simManualSteerAngle;
     private bool _simFollowingGuidance;
     private double _simulatorSpeedKph;
-    private bool _isSimulatorSpeed10x;
+    private int _simulatorTimes = 1;
+    private int _simulatorStepping;
 
     #endregion
 
@@ -59,8 +60,11 @@ public partial class MainViewModel
             return;
         }
 
-        // Call simulator Tick with current steer angle
-        _simulatorService.Tick(SimulatorSteerAngle);
+        // One step at a time: faster time waits for a slow device instead of leaving steps out.
+        if (_simulatorTimes > 1 && _gpsPipelineService.IsBusy) return;
+        if (Interlocked.Exchange(ref _simulatorStepping, 1) != 0) return;
+        try { _simulatorService.Tick(SimulatorSteerAngle); }
+        finally { Volatile.Write(ref _simulatorStepping, 0); }
     }
 
     private void OnSimulatorGpsDataUpdated(object? sender, GpsSimulationEventArgs e)
@@ -295,16 +299,16 @@ public partial class MainViewModel
     }
 
     /// <summary>
-    /// When enabled, the simulated time runs 10 times faster, for testing large fields. The speed
+    /// How many times faster the simulated time runs (1, 10 or 50), for testing large fields. The speed
     /// stays the set one, so the sections and the steering work as at that speed.
     /// </summary>
-    public bool IsSimulatorSpeed10x
+    public int SimulatorTimes
     {
-        get => _isSimulatorSpeed10x;
+        get => _simulatorTimes;
         set
         {
-            SetProperty(ref _isSimulatorSpeed10x, value);
-            State.Simulator.Is10x = value; // mirror for the web-UI projector
+            SetProperty(ref _simulatorTimes, value);
+            State.Simulator.Times = value; // mirror for the web-UI projector
             UpdateSimulatorSpeed();
             OnPropertyChanged(nameof(SimulatorSpeedDisplay));
         }
@@ -313,11 +317,11 @@ public partial class MainViewModel
     // Real time whenever the simulator is not the GPS source.
     private void SetSimulatorTime(bool simulated)
     {
-        double factor = simulated && _isSimulatorSpeed10x ? 10 : 1;
+        int factor = simulated ? _simulatorTimes : 1;
         _simulatorService.TimeFactor = factor;
         Models.Timing.Clock.Current.TimeScale = factor;
         // Short steps: guidance needs a place every few decimetres.
-        _simulatorTimer.Interval = TimeSpan.FromMilliseconds(factor > 1 ? 10 : 33);
+        _simulatorTimer.Interval = TimeSpan.FromMilliseconds(factor > 10 ? 2 : factor > 1 ? 10 : 33);
     }
 
     private void UpdateSimulatorSpeed()

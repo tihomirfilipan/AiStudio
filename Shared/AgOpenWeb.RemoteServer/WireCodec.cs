@@ -755,7 +755,7 @@ public static class WireCodec
         w.Write((byte)(s.SimEnabled ? 1 : 0));
         w.Write((float)s.SimSpeedKph);
         w.Write((float)s.SimSteerAngle);
-        w.Write((byte)(s.Sim10x ? 1 : 0));
+        w.Write((byte)s.SimTimes);
         // AutoSteer live telemetry (Phase 9 AutoSteer panel).
         w.Write((float)s.ActualSteerAngle);
         w.Write((float)s.SensorPercent);

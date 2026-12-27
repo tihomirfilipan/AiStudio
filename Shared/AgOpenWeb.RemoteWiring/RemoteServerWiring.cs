@@ -115,8 +115,8 @@ public static partial class RemoteServerWiring
                             {
                                 case "sim.toggleEnable":
                                     vm.IsSimulatorEnabled = !vm.IsSimulatorEnabled; return;
-                                case "sim.toggle10x":
-                                    vm.IsSimulatorSpeed10x = !vm.IsSimulatorSpeed10x; return;
+                                case "sim.nextSpeed":
+                                    vm.SimulatorTimes = vm.SimulatorTimes switch { 1 => 10, 10 => 50, _ => 1 }; return;
                                 case "sim.togglePanel": // show/hide the sim panel; persisted across runs
                                 {
                                     var ps = services.GetRequiredService<IPersistentStateService>();

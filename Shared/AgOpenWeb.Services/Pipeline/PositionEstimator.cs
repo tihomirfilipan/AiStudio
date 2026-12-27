@@ -90,7 +90,8 @@ public sealed class PositionEstimator : IPositionEstimator
 
         // Cap dead reckoning to MaxStaleSeconds so long GPS dropouts don't
         // produce wild predictions; the watchdog upstream is the real safety.
-        if (dt > MaxStaleSeconds) dt = MaxStaleSeconds;
+        double most = Clock.Current.TimeScale > 1 ? 0.15 : MaxStaleSeconds; // faster simulated time comes in steps of 0.15 s
+        if (dt > most) dt = most;
 
         double heading = snapshot.Heading + snapshot.YawRateRadPerSec * dt;
         double dx = Math.Sin(heading) * snapshot.SpeedMps * dt;

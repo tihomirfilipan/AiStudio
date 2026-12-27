@@ -609,14 +609,15 @@ function renderSimBar() {
   const s = statusBar;
   if (!s || s.simPanelVisible === false) return;
   SIM.enable.classList.toggle('on', !!s.simEnabled);
-  SIM.tenx.classList.toggle('on', !!s.sim10x);
+  SIM.times.classList.toggle('on', s.simTimes > 1);
+  SIM.times.textContent = s.simTimes + 'x';
   // Steer: reflect the host value unless the user is mid-drag (don't fight them).
   if (!_steerDragging) {
     const deg = s.simSteerAngle || 0;
     SIM.steer.value = deg;
     SIM.steerVal.textContent = deg.toFixed(1) + '°';
   }
-  // 10x runs the time faster, not the tractor.
+  // 10x and 50x run the time faster, not the tractor.
   SIM.speedVal.textContent = fmtUnit(s.simSpeedKph || 0, 'kmh', 1);
   // GPS (teleport) only while sim disabled.
   SIM.gps.disabled = !!s.simEnabled;

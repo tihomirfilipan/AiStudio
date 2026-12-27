@@ -166,6 +166,30 @@ public class RecordedPathMapStateTests
     }
 
     [Test]
+    public void At_the_end_of_the_plan_the_nearest_headland_line_comes_into_use()
+    {
+        var points = Enumerable.Range(0, 40).Select(i => new RecPathPoint(0, 5 * i, 0, 8, autoBtnState: false)).ToList();
+        _vm.State.RecordedPath.RecordedPoints = points;
+        var near = Track.FromABLine("uvratina2", new Vec3(-50, 205, 0), new Vec3(50, 205, 0));
+        _vm.SavedTracks.Add(Track.FromABLine("uvratina1", new Vec3(-50, -10, 0), new Vec3(50, -10, 0)));
+        _vm.SavedTracks.Add(near);
+        _vm.PlayRecordedPathCommand!.Execute(null);
+        Assume.That(_vm.State.RecordedPath.IsDrivingRecordedPath, Is.True);
+        _vm.State.RecordedPath.IsFollowingDubinsToPath = false;
+        _vm.State.RecordedPath.IsFollowingRecPath = true;
+
+        for (int i = 0; i < 40 && _vm.State.RecordedPath.IsDrivingRecordedPath; i++)
+        {
+            _vm.State.Vehicle.Northing = 5 * i;
+            _vm.UpdateRecordedPathPlayback();
+        }
+
+        Assert.That(_vm.State.RecordedPath.IsDrivingRecordedPath, Is.False);
+        Assert.That(_vm.SelectedTrack, Is.SameAs(near));
+        Assert.That(_vm.State.RecordedPath.RecordedPoints, Is.Empty, "the line guides, not the path");
+    }
+
+    [Test]
     public void No_recording_starts_while_a_path_plays()
     {
         Play();

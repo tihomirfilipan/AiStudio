@@ -196,7 +196,7 @@ window.RemoteTransport = {
           const gpsConf = !!u8(), imuConf = !!u8(), autoSteerConf = !!u8(), machineConf = !!u8();
           const jobName = str(), workedAreaSqM = f64();
           const lat = f64(), lon = f64(), altitude = f32(), hdop = f32();
-          const simEnabled = !!u8(), simSpeedKph = f32(), simSteerAngle = f32(), sim10x = !!u8();
+          const simEnabled = !!u8(), simSpeedKph = f32(), simSteerAngle = f32(), simTimes = u8();
           const actualSteerAngle = f32(), sensorPercent = f32(), setSteerAngle = f32(),
                 freeDriveAngle = f32(), steerFreeDrive = !!u8();
           const swCollecting = !!u8(), swSamples = i32(), swMean = f32(), swMedian = f32(),
@@ -280,7 +280,7 @@ window.RemoteTransport = {
             gpsOk, imuOk, autoSteerOk, machineOk, imuIp, autoSteerIp, machineIp,
             gpsConf, imuConf, autoSteerConf, machineConf, jobName, workedAreaSqM,
             lat, lon, altitude, hdop,
-            simEnabled, simSpeedKph, simSteerAngle, sim10x,
+            simEnabled, simSpeedKph, simSteerAngle, simTimes,
             actualSteerAngle, sensorPercent, setSteerAngle, freeDriveAngle, steerFreeDrive,
             swCollecting, swSamples, swMean, swMedian, swStdDev, swOffsetDeg, swConfidence, swValid,
             gpsIp, moduleSubnet, hostIps, ntripConnected, ntripStatus, ntripBytes, ntripDestination, ntripUnicast, rtcmBroadcast, ntripEnabled, ntripTestStatus,

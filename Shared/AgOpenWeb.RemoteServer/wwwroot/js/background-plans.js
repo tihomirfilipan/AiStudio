@@ -7,10 +7,10 @@
 // the tractor moves, steers, records or the AutoRouter is opened.
 
 const BackgroundPlans = (() => {
-  const NEAR_M = 5000, MOST = 20, IDLE_S = 15, AGAIN_MS = 300000;
+  const NEAR_M = 5000, MOST = 20, IDLE_S = 15, OPENED_S = 2, AGAIN_MS = 300000;
   const button = document.getElementById('as-bgplans');
   const planned = new Set();
-  let on = true, page = null, message = null, idle = 0, next = 0, looking = false, had = null;
+  let on = true, page = null, message = null, idle = 0, next = 0, looking = false, had = null, openDone = false;
   try { on = localStorage.getItem('backgroundPlans') !== '0'; } catch (_) {}
 
   const hasTime = () => on && !document.hidden && iHoldControl && !!(config && config.tool && config.uturn && tick && statusBar)
@@ -24,7 +24,7 @@ const BackgroundPlans = (() => {
     return Math.min(...ring.map(p => Math.hypot((p[0] - lat) * MPD_LAT, (p[1] - lon) * perLon)));
   }
   async function look() {
-    looking = true; next = Date.now() + AGAIN_MS;
+    looking = true; next = Date.now() + AGAIN_MS; openDone = true;
     try {
       const { lat, lon } = statusBar, open = scene && scene.hasField ? scene.fieldName : '', values = AutoRouter.values();
       const all = await (await fetch('/fields/outlines')).json();
@@ -55,8 +55,8 @@ const BackgroundPlans = (() => {
   setInterval(() => {
     if (!hasTime()) { idle = 0; stop(); return; }
     const has = !!(scene && scene.hasField);
-    if (had !== has) { had = has; next = 0; }
-    if (++idle < IDLE_S || page || looking || Date.now() < next) return;
+    if (had !== has) { had = has; next = 0; openDone = false; }
+    if (++idle < (has && !openDone ? OPENED_S : IDLE_S) || page || looking || Date.now() < next) return;
     look();
   }, 1000);
 

@@ -161,6 +161,9 @@ public sealed class SteerMachineLoopService : ISteerMachineLoopService, IDisposa
                 var timestamp = Clock.Current.GetTimestamp();
                 Measure(timestamp);
                 Ticked?.Invoke(timestamp);
+                // Simulated time over 10 times faster: more ticks, so each covers no more way.
+                var wanted = period / Math.Max(1, Clock.Current.TimeScale / 10);
+                if (timer.Period != wanted) timer.Period = wanted;
             }
         }
         catch (OperationCanceledException)

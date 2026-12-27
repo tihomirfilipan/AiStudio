@@ -226,6 +226,8 @@ public partial class MainViewModel
             UpdateRecordedPathPlayback();
         }
 
+        FollowHeadland();
+
         // Auto-select closest track when autosteer is not engaged (#143)
         UpdateAutoTrackSelection(data.CurrentPosition);
 

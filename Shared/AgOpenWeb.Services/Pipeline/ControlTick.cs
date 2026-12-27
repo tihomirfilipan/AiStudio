@@ -98,6 +98,7 @@ public sealed class ControlTick
         _positionEstimator = positionEstimator;
     }
 
+    private int _ticks;
 #if DEBUG
     private int _running;
 #endif
@@ -152,7 +153,8 @@ public sealed class ControlTick
         // between fixes, must not wait for the next one.
         _autoSteerService.SetSectionBits(_sectionControlService.GetSectionBits64());
         _autoSteerService.SetToolTipSpeeds(_tipSpeeds.LeftMps, _tipSpeeds.RightMps);
-        _autoSteerService.SendPgnsForControlTick();
+        // The extra ticks of faster simulated time send nothing more.
+        if (++_ticks % Math.Max(1, (int)(Clock.Current.TimeScale / 10)) == 0) _autoSteerService.SendPgnsForControlTick();
     }
 
     // The implement's left and right tips' speed (PGN 229 bytes 13 and 14, as AgOpenGPS): the left edge of section 1

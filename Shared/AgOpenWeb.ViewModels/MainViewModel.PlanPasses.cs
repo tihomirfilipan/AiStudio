@@ -158,6 +158,7 @@ public partial class MainViewModel
         if (!passEnded || !IsPlanFinished(index)) return false;
         StopDrivingRecordedPath();
         ReportFailure("All passes are worked, the drive is finished");
+        GoOnWithHeadland();
         return true;
     }
 }

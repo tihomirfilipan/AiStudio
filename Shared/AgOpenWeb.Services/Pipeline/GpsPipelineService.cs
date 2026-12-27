@@ -443,6 +443,8 @@ public sealed class GpsPipelineService : IGpsPipelineService
     private long _lastGpsInputTicks;
     private int _droppedWhileBusy;
 
+    public bool IsBusy => Volatile.Read(ref _processing) != 0;
+
     private void OnGpsDataUpdated(object? sender, GpsData data)
     {
         if (SynchronousMode)

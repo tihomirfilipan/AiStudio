@@ -10,7 +10,7 @@
 // steer are host state, mirrored back over the Status frame.
 const SIM = {
   bar: document.getElementById('simbar'), launch: document.getElementById('sim-launch'),
-  enable: document.getElementById('sim-enable'), tenx: document.getElementById('sim-10x'),
+  enable: document.getElementById('sim-enable'), times: document.getElementById('sim-times'),
   steer: document.getElementById('sim-steer'), steerVal: document.getElementById('sim-steerval'),
   speedVal: document.getElementById('sim-speedval'), gps: document.getElementById('sim-gps'),
 };

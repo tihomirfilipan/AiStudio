@@ -57,8 +57,8 @@ public class SectionControlService : ISectionControlService
     /// </summary>
     public double TickHz { get; set; } = 10.0;
 
-    // In simulated time: with the simulator 10 times faster, a tick is 10 times longer.
-    private double SimTickHz => TickHz / AgOpenWeb.Models.Timing.Clock.Current.TimeScale;
+    // In simulated time: with the simulator 10 times faster or more, a tick is 10 times longer (SteerMachineLoopService).
+    private double SimTickHz => TickHz / Math.Min(10, AgOpenWeb.Models.Timing.Clock.Current.TimeScale);
 
     // Section ON/OFF phase ticks are derived from turnOnPhaseSec /
     // turnOffPhaseSec (which already include the SECTION_ON_DELAY_SECONDS /

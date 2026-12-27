@@ -193,5 +193,5 @@ const AutoRouter = (() => {
     } catch (e) { showToast(tr('The zip could not be read: {why}', { why: e.message }), 8000); }
   });
 
-  return { render, open, close, drive, switchToLine, values, isBusy: () => !!turning || box.classList.contains('open') };
+  return { render, open, close, drive, switchToLine, values, isOpen: () => box.classList.contains('open'), isBusy: () => !!turning || box.classList.contains('open') };
 })();

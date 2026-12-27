@@ -90,9 +90,11 @@ function skFrame(ts) {
   // (30 on a 144 Hz screen); the 2 ms tolerance absorbs rAF jitter.
   noteRaf();
   if (typeof ts === 'number') {
-    if (ts < _fullRateUntil) _frameLast = ts;
+    const covered = AutoRouter.isOpen();
+    if (ts < _fullRateUntil && !covered) _frameLast = ts;
     else {
-      const interval = 1000 / FRAME_CAP_FPS, since = ts - _frameLast;
+      // Under the AutoRouter nothing of it is seen: its calculation gets the device.
+      const interval = covered ? 1000 : 1000 / FRAME_CAP_FPS, since = ts - _frameLast;
       if (since < interval - 2) { requestAnimationFrame(skFrame); return; }
       _frameLast = since > interval * 2 ? ts : _frameLast + interval;
     }

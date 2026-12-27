@@ -122,6 +122,9 @@ public interface IGpsPipelineService
     /// then, and the steer module is not asked to steer (PGN 254 status stays 0).</summary>
     void SetSimulatorEnabled(bool enabled);
 
+    /// <summary>A GPS cycle is running: a fix sent now would be dropped.</summary>
+    bool IsBusy { get; }
+
     /// <summary>Whether the simulator may steer the module on the network (a bench test). Off by
     /// default: PGN 254 status stays 0 while the simulator is the GPS source.</summary>
     void SetSimulatorSteersModule(bool steers);
