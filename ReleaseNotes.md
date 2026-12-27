@@ -1,3 +1,9 @@
+• AutoRouter v195, podjela polja: kad rez ostavi rupu, isproba i manje rezova i uzme bolji plan (MELINJAK PLUS KRCI u klin: neobrađeno oko 3 m² umjesto oko 1500 m²).
+• Široki strojevi (rasipač, prskalica, od 9 m): krak ili polje uže od radne širine prođe se dvaput po pola širine.
+• Uska polja s 11 i 15 m više ne javljaju „Nijedan prolaz ne stane u polje“.
+• Široki strojevi: neka polja računala su se više od minute, sad nekoliko sekundi.
+
+Verzija 0.1.8
 • AutoRouter: kad otvoriš polje dok se u pozadini računaju druga, prvo se računa otvoreno.
 
 Verzija 0.1.7

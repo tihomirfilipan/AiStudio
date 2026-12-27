@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v194</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v195</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -504,7 +504,7 @@ function racetrackPattern(n) {
 // the compression is lowered to the largest amount that keeps that smaller number.
 // ---------- field in parts ----------
 // Cuts a field at its necks: straight cuts between two inward corners where what is cut off is a good deal longer than the
-// cut (a leg, a lobe). At most 3 cuts, the clearest first. -> the parts, or null when there is no such neck
+// cut (a leg, a lobe). At most 3 cuts, the clearest first. -> the lists of parts, the one with the most cuts first, or null when there is no such neck
 function splitField(boundary, o) {
   var src = boundary.slice(); if (signedArea(src) < 0) src.reverse();
   var n0 = src.length, i, j;
@@ -520,7 +520,7 @@ function splitField(boundary, o) {
     var n = poly.length, best = null, refl = poly.map(function (p, k) { var a = poly[(k - 1 + n) % n], b = poly[(k + 1) % n], h = angDiff(headOf(p, b), headOf(a, p)); return h > 0.3; });   // turns the wrong way for a counter-clockwise line
     for (i = 0; i < n; i++) if (refl[i]) for (j = i + 2; j < n; j++) {
       if (!refl[j] || i === 0 && j === n - 1) continue;
-      var a = poly[i], b = poly[j], L = dist(a, b), ok = L > 2 * o.W;
+      var a = poly[i], b = poly[j], L = dist(a, b), ok = L > Math.min(2 * o.W, 20);
       for (var t = 1; t < 20 && ok; t++) if (!pointInPoly(poly, { e: a.e + (b.e - a.e) * t / 20, n: a.n + (b.n - a.n) * t / 20 })) ok = false;
       if (!ok) continue;
       var p1 = poly.slice(i, j + 1), p2 = poly.slice(j).concat(poly.slice(0, i + 1)), v = 1e9;
@@ -533,22 +533,29 @@ function splitField(boundary, o) {
     }
     return best;
   };
-  var parts = [P], cuts = 0;
+  var parts = [P], cuts = 0, all = [];
   while (cuts < 3) {
     var bi = -1, bb = null; parts.forEach(function (q, k) { var c = cut(q); if (c && (!bb || c.v < bb.v)) { bb = c; bi = k; } });
-    if (!bb) break; parts.splice(bi, 1, bb.p1, bb.p2); cuts++;
+    if (!bb) break; parts = parts.slice(); parts.splice(bi, 1, bb.p1, bb.p2); all.unshift(parts); cuts++;
   }
-  return cuts ? parts : null;
+  return cuts ? all : null;
 }
 // Option "split" ("force", or true = auto: only where the plan in one piece leaves much ground unworked): every part of
 // the field is planned on its own, with a wedge where that does at least as well, and the plans are joined to one drive.
 function planField(boundary, o) {
   var r = planPart(boundary, o); if (r.error || !o.split || !r.plan4) return r;
-  var parts = splitField(boundary, o); if (!parts) return r;
+  var all = splitField(boundary, o); if (!all) return r;
   var b0 = bareArea(r); if (o.split !== "force" && b0 < 100) return r;
-  var x = planParts(parts, r, o); if (!x) return r;
-  if (o.from) x.turned = planParts(parts, r, o, o.from);
-  if (o.split !== "force") { var b1 = bareArea(x); if (b1 > 0.5 * b0) return r; x.splitAuto = { from: b0, to: b1 }; }
+  var x = null, b1 = 0, l1 = 0, workLen = function (y) { var l = 0, p = y.plan4; for (var i = 1; i < p.length; i++) if (p[i - 1].work && p[i].work) l += dist(p[i - 1], p[i]); return l; };
+  // a cut in the wrong place leaves a hole: then the field with fewer cuts is tried too
+  for (var k = 0; k < all.length && (!x || b1 >= 100); k++) {
+    var y = planParts(all[k], r, o); if (!y) continue;
+    var by = bareArea(y), ly = workLen(y);
+    if (!x || by < 0.5 * b1 && ly > 0.97 * l1) { x = y; b1 = by; l1 = ly; }
+  }
+  if (!x) return r;
+  if (o.from) x.turned = planParts(x.parts, r, o, o.from);
+  if (o.split !== "force") { if (b1 > 0.5 * b0) return r; x.splitAuto = { from: b0, to: b1 }; }
   return x;
 }
 function planParts(parts, base, o, turned) {
@@ -630,6 +637,14 @@ function planPart(boundary, o) {
   if (r.error && r.noPass && !(o.laps > 0)) for (var lp = r.laps - 1, l0 = r.laps; lp > 0 && r.error; lp--) {
     var u = {}; for (var kl in o) u[kl] = o[kl]; u.laps = lp;
     var y = planLimited(boundary, u); if (!y.error) { r = y; r.lapsCut = l0; }
+  }
+  // a narrow field and a wide implement: the ends are shorter than two widths and were taken for sides, so that the headland
+  // went all round and left no room. Its ends are ends here, however short
+  if (r.error && r.noPass && !o.longSides && !o.shortEnds) {
+    var se = {}; for (var ks in o) se[ks] = o[ks]; se.shortEnds = true;
+    var z = planPart(boundary, se); if (!z.error) return z;
+    // narrower than a wide implement (sprayer, spreader): there and back with half of the width each
+    if (o.W >= 9 && z.noPass) { se.W = o.W / 2; se.halfW = true; z = planPart(boundary, se); if (!z.error) return z; }
   }
   if (r.error) return r;
   // headland lines (and the drawn fence) from the boundary with its corners kept sharp; passes and turns stay as they are
@@ -751,7 +766,7 @@ function planFieldOnce(boundary, o) {
     isEnd[i] = angTo(hh, clsF[i], 30 * Math.PI / 180) > 30 * Math.PI / 180;
   }
   // remove tiny runs (notches shorter than ~ one width)
-  var minRun = Math.max(2, Math.round(W / s));
+  var minRun = o.shortEnds ? Math.max(2, Math.round(Math.min(W, 4) / s)) : Math.max(2, Math.round(W / s));
   for (var pass = 0; pass < 2; pass++) {
     var start = isEnd.indexOf(pass === 0 ? false : true); if (start < 0) break;
     var runStart = -1;
@@ -761,7 +776,7 @@ function planFieldOnce(boundary, o) {
       if ((!v || c === n) && runStart >= 0) {
         var len = c - runStart + (v ? 1 : 0);
         // a short end (a small notch, shorter than the headland is wide) needs no headland of its own: it is a side
-        if (len < (pass === 1 ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        if (len < (pass === 1 && !o.shortEnds ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
         runStart = -1;
       }
     }
@@ -1150,6 +1165,7 @@ function planFieldOnce(boundary, o) {
       return rs.filter(function (r) { return openLength(r) >= ml; });
     };
     for (var L = 0; L < 400; L++) {
+      if (!ps.length && L * W > 1.2 * diag + 2 * W) break;   // past the whole field
       var line = lf(L); if (line.length < 2) break;
       var rs = runsOk(line);
       if (!rs.length) { if (ps.length > 0 && ++empty > 3) break; continue; }
@@ -1182,6 +1198,7 @@ function planFieldOnce(boundary, o) {
         lane2 = function (k) { return k >= nU ? lIn(k - nU) : lUp[k] || (lUp[k] = offsetOpen(e2ext, (f0 + wU * (k + 0.5)) * side2, s)); };
       }
       for (var L2 = 0; L2 < 400; L2++) {
+        if (!sec.length && L2 * W > 1.2 * diag + 2 * W) break;
         var ln = lane2(L2); if (ln.length < 2) break;
         var rs3 = runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; });
         // the lane right beside the step: it goes on through the headland band that ends at the corner of the step
@@ -2603,7 +2620,8 @@ function planFieldOnce(boundary, o) {
     }
     if (rr.length <= 10) return null;
     // drivable: the corners of the line (field corners) are rounded with the turning radius
-    return resample(filletClosed(mergeShortCorners(simplifyClosed(resample(rr, 1.0, true), 0.25), R), R), 1.0, true);
+    var rf = resample(filletClosed(mergeShortCorners(simplifyClosed(resample(rr, 1.0, true), 0.25), R), R), 1.0, true);
+    return rf.length > 10 ? rf : null;
   })();
   var ringGrid = ring ? new SegGrid(segsOf(ring, true), 5) : null;
   var legCache = {}, ringCS = null;
