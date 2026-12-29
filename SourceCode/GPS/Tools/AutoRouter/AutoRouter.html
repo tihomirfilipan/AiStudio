@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v200</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v201</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -663,7 +663,7 @@ function doorOf(parts, i, o) {
 }
 function partOptions(parts, i, o, refs) {   // refs: see partRef, for the parts beside a straightened cut
   var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.split = false; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = doorOf(parts, i, o);
-  if (refs) { q.refAt = refs[i]; q.edgeThin = true; }
+  if (refs) { q.refAt = refs[i]; q.edgeThin = true; q.endAt = cutEdges(parts, i); }
   return q;
 }
 function partKey(part, q) { return JSON.stringify([part, q]); }
@@ -768,55 +768,20 @@ function planParts(parts, base, o, turned, refs) {
   });
   return bad ? null : res;
   };
-  var list = best.seq.map(function (k) { return R0[k]; }), out = join(list);
-  // beside a straightened cut a short piece of the fence may stay unworked: there the tractor has no room to end a pass,
-  // so one more pass is driven along that piece, on the way from one part to the next
-  if (out && refs) cutEdges(parts, base.fence).forEach(function (g) {
-    var x = edgePass(g, out, o, La); if (!x) return;
-    var y = edgePass({ a: g.b, b: g.a, nin: g.nin }, out, o, La), top = null; ends(x); ends(y);
-    for (var z = 1; z <= list.length; z++) [x, y].forEach(function (v) {
-      var n = list[z], c = base.way(list[z - 1]._b, v._a) + (n ? base.way(v._b, n._a) - base.way(list[z - 1]._b, n._a) : 0);
-      if (!top || c < top.c) top = { c: c, z: z, v: v };
-    });
-    if (!top || !(top.c < 150)) return;
-    var l2 = list.slice(); l2.splice(top.z, 0, top.v);
-    var r2 = join(l2); if (r2) { out = r2; list = l2; }
-  });
-  return out;
+  return join(best.seq.map(function (k) { return R0[k]; }));
 }
-// the short pieces of the fence between a cut and the next corner: { a: end at the cut, b: corner, nin: inwards }
-function cutEdges(parts, fence) {
-  var out = [];
-  var grid = new SegGrid(segsOf(fence, true), 5);
-  parts.forEach(function (P, i) {
-    var n = P.length, sh = P.map(function (p) { return parts.some(function (Q, k) { return k !== i && Q.some(function (q) { return dist(p, q) < 0.05; }); }); }), w = signedArea(P) > 0 ? 1 : -1;
-    for (var k = 0; k < n; k++) {
-      var a = P[k], b = P[(k + 1) % n], l = dist(a, b);
-      if (l < 4 || l > 15 || !sh[k] && !sh[(k + 1) % n]) continue;
-      var m = { e: (a.e + b.e) / 2, n: (a.n + b.n) / 2 }; if (grid.minDist(m, 1) > 0.3) continue;   // a cut, not the fence
-      out.push({ a: a, b: b, nin: { e: -(b.n - a.n) / l * w, n: (b.e - a.e) / l * w } });
-    }
-  });
+// the short pieces of the fence between a cut and the next corner (their middles): the headland goes on along them as wide as
+// everywhere else, although they are shorter than an end of the field usually is
+function cutEdges(parts, i) {
+  var out = [], P = parts[i], n = P.length, others = parts.filter(function (Q, k) { return k !== i; });
+  var sh = P.map(function (p) { return others.some(function (Q) { return Q.some(function (q) { return dist(p, q) < 0.05; }); }); });
+  for (var k = 0; k < n; k++) {
+    var a = P[k], b = P[(k + 1) % n], l = dist(a, b), m = { e: (a.e + b.e) / 2, n: (a.n + b.n) / 2 };
+    if (l < 4 || l > 15 || !sh[k] && !sh[(k + 1) % n]) continue;
+    if (others.some(function (Q) { return new SegGrid(segsOf(Q, true), 5).minDist(m, 1) < 0.3; })) continue;   // the cut itself
+    out.push(m);
+  }
   return out;
-}
-// one straight pass along such a piece, as a part of its own; null when it would work less than 5 m2 of new ground
-function edgePass(g, res, o, La) {
-  var l = dist(g.a, g.b), d = { e: (g.b.e - g.a.e) / l, n: (g.b.n - g.a.n) / l }, D = o.W / 2 + (+o.clear || 0), h = mod2pi(Math.atan2(d.e, d.n));
-  var at = function (s, u) { return { e: g.a.e + d.e * s + g.nin.e * u, n: g.a.n + d.n * s + g.nin.n * u }; };
-  var near = res.plan4.filter(function (p) { return p.work && dist(p.me !== undefined ? { e: p.me, n: p.mn } : p, g.a) < l + 3 * o.W; }), bare = 0, lo = 1e18, hi = -1e18;
-  for (var s = 0.25; s < l; s += 0.5) for (var u = 0.25; u < D + o.W / 2; u += 0.5) {
-    var c = at(s, u); if (!res.workOk(c)) continue;
-    if (near.some(function (p) { var x = c.e - (p.me !== undefined ? p.me : p.e), y = c.n - (p.mn !== undefined ? p.mn : p.n), S = Math.sin(p.h), C = Math.cos(p.h); return Math.abs(x * S + y * C) < 0.3 && Math.abs(x * C - y * S) < o.W / 2 + 0.05; })) continue;
-    bare += 0.25; lo = Math.min(lo, s); hi = Math.max(hi, s);
-  }
-  if (bare < 5) return null;
-  var s0 = lo - 1, s1 = hi + 1, pts = [], p3 = [], p4 = [];
-  for (var q = s0; q < s1 + 0.24; q += 0.25) {
-    var m = at(q, D), y = { e: m.e + d.e * La, n: m.n + d.n * La, h: h, work: true, mwork: true, step: 0, rev: false, edgeFill: false }; if (La) { y.me = m.e; y.mn = m.n; }
-    pts.push(m); p4.push(y); p3.push({ e: m.e, n: m.n, h: h, work: true, step: 0, rev: false });
-  }
-  var P = { lane: 0, pts: pts, extra: true, boundary: true, label: "1", idx: 0 };
-  return { passes: [P], steps: [{ pass: P, pts: null, rev: false }], order: [0], plan3: p3, plan4: p4, turns3: [], turns4: [], kinds3: [], kinds4: [], headLines: [], wedge: false };
 }
 // the same passes in the same order, but the pass at the point "from" is driven in the direction from.h and the ones after it
 // accordingly: for a tractor that stands at the other end of this pass
@@ -980,7 +945,8 @@ function planFieldOnce(boundary, o) {
       if ((!v || c === n) && runStart >= 0) {
         var len = c - runStart + (v ? 1 : 0);
         // a short end (a small notch, shorter than the headland is wide) needs no headland of its own: it is a side
-        if (len < (pass === 1 && !o.shortEnds ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        var atCut = pass === 1 && o.endAt && o.endAt.some(function (m) { for (var q = runStart; q < runStart + len; q++) if (dist(fence[(start + q) % n], m) < 1.5) return true; return false; });
+        if (len < (pass === 1 && !o.shortEnds && !atCut ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
         runStart = -1;
       }
     }
@@ -1323,7 +1289,8 @@ function planFieldOnce(boundary, o) {
     };
     res.edge2 = edge2;
   }
-  var minLen = o.shortRuns ? 8 : Math.max(2 * W, 5), firstCount = -1;
+  var minLen = o.endAt && o.endAt.length ? 2.5 : o.shortRuns ? 8 : Math.max(2 * W, 5),   // (between the two headlands of a neck only short passes are left)
+      firstCount = -1;
   // lanes on the other side of the reference edge (where the field reaches past its line, e.g. a side lobe):
   // the first one W from lane 0, then every W further; lane index -1, -2, ...
   var firstOff = endsOnly ? W * 0.5 : headWidth + W * 0.5, laneNeg = Lanes(refExt, -side, W - firstOff);

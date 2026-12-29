@@ -1,3 +1,6 @@
+• AutoRouter v201: na suženju uz ravan rez uvratina je jednako široka kao na ostatku polja, a trake u sredini suženja su kraće. Dodatni prolaz uz tu među više ne treba.
+
+Verzija 0.1.210
 • AutoRouter v200: ravan rez ostaje i kad je zbijanje isključeno. Na suženju uz ravan rez dodan je prolaz uz među, da kut ne ostane neobrađen.
 • Podijeljeno polje se računa brže, pogotovo kad se nakon prvog plana promijeni postavka.
 
