@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v208</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v209</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -1504,6 +1504,17 @@ function planSteps(boundary, o) {
   // the first one W from lane 0, then every W further; lane index -1, -2, ...
   var firstOff = endsOnly ? W * 0.5 : headWidth + W * 0.5, laneNeg = Lanes(refExt, -side, W - firstOff);
   function laneOf(L) { return L >= 0 ? lane(L) : laneNeg(-1 - L); }
+  // a corner of the fence that sticks a little into a lane: the pass gives way there, by at most mx
+  function besideCorner(g, mx) {
+    var q = g, h = 0.1, fd = function (e, n) { return fenceGrid.minDist({ e: e, n: n }, W); };
+    if (!inField(g)) return null;
+    for (var it = 0; it < 5; it++) {
+      var d = fd(q.e, q.n); if (d >= halfClear) break;
+      var gx = fd(q.e + h, q.n) - fd(q.e - h, q.n), gy = fd(q.e, q.n + h) - fd(q.e, q.n - h), gl = Math.hypot(gx, gy); if (gl < 1e-6) return null;
+      q = { e: q.e + gx / gl * (halfClear - d + 0.02), n: q.n + gy / gl * (halfClear - d + 0.02) };
+    }
+    return inField(q) && fenceGrid.minDist(q, W) >= halfClear && dist(q, g) <= mx ? q : null;
+  }
   function genFirst(lf, ml) {   // first family (or the only one): the lanes of lf, cut to the work area (every run >= ml)
     var ps = [], empty = 0, ok = nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk;
     // runs split by a short gap (a corner of a headland strip, a few metres) are one pass: the machine simply works
@@ -1624,6 +1635,11 @@ function planSteps(boundary, o) {
         if (outer2) for (var j3 = rs3.length - 1; j3 > 0; j3--) {
           var i0 = ln.indexOf(rs3[j3 - 1][rs3[j3 - 1].length - 1]), i1 = ln.indexOf(rs3[j3][0]), g3 = ln.slice(i0 + 1, i1);
           if (openLength(ln.slice(i0, i1 + 1)) <= 2 * headWidth && g3.every(function (p) { return inField(p) && fenceGrid.minDist(p, W) >= halfClear && !nearFirst(p); })) rs3.splice(j3 - 1, 2, rs3[j3 - 1].concat(g3, rs3[j3]));
+        }
+        // a wide implement: a corner of the fence cuts the lane beside it in two. The pass goes on past the corner, neither half is left out
+        if (o.laid && W >= 9) for (var j4 = rs3.length - 1; j4 > 0; j4--) {
+          var i2 = ln.indexOf(rs3[j4 - 1][rs3[j4 - 1].length - 1]), i4 = ln.indexOf(rs3[j4][0]), g4 = ln.slice(i2 + 1, i4).map(function (p) { return nearFirst(p) ? null : besideCorner(p, 2); });
+          if (i2 >= 0 && i4 > i2 && openLength(ln.slice(i2, i4 + 1)) <= 4 * W && g4.every(function (p) { return p; })) rs3.splice(j4 - 1, 2, rs3[j4 - 1].concat(g4, rs3[j4]));
         }
         var r3 = bestRun(rs3, ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
@@ -4332,9 +4348,11 @@ if (typeof document !== "undefined") (function () {
   }
   // the seam shift belongs to the field (not to the common settings): remembered by its boundary
   function seamKey() { return "autorouterSeam2_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
-  function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; }
+  function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; ["wedge", "split"].forEach(function (id) { var x = null; try { x = localStorage.getItem(seamKey().replace("Seam2", "_" + id)); } catch (e) {} $(id).value = x || "auto"; }); linksShow(); }
   // a slip of the finger (115 for 15): no implement here is wider. Before the other handlers, so nothing is planned with it
   $("W").addEventListener("change", function () { if (+this.value > 25) this.value = 25; else if (!(+this.value >= 1)) this.value = 1; });
+  // wedge and division chosen by hand belong to this field, every other field stays on auto
+  ["wedge", "split"].forEach(function (id) { $(id).addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey().replace("Seam2", "_" + id), $(id).value); } catch (e) {} }); });
   $("seamShift").addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey(), String(+$("seamShift").value || 0)); } catch (e) {} });
   // the division of the field (see layoutOf), kept until it is asked for anew
   function layKey(b, o) {
@@ -4737,7 +4755,7 @@ if (typeof document !== "undefined") (function () {
     });
   }, function () {});
   // settings: kept in the browser and in AutoRouter_postavke.json in a chosen folder (e.g. Documents\AgOpenGPS)
-  var CFG_IDS = ["W", "wedge", "split", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "roto", "rotoDeg", "spd"];
+  var CFG_IDS = ["W", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "showHead", "R", "order", "start", "atBoundary", "clear", "speed", "hitch", "showUnc", "behind", "roto", "rotoDeg", "spd"];
   var CFG_FILE = "AutoRouter_postavke.json", cfgH = null, cfgTimer = null;
   // every choice of the steps (list or check box) is shown as a row of links; the hidden control keeps the value
   var linkRows = [];

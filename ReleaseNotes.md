@@ -1,3 +1,7 @@
+• AutoRouter v209: „Klinasto polje“ i „Podijeli polje“ pamte se posebno za svako polje. Izbor s jednog polja više ne prelazi na drugo (npr. BAČANJKA), ostala polja su na auto.
+• Široki stroj i klin: prolaz uz među ide preko kuta do kraja polja, prije je na pola stao (PODLUŽJE ŠPANICKINO na 11 m).
+
+Verzija 0.1.218
 • AutoRouter v208: radna širina je najviše 25 m. Ako se slučajno upiše više (npr. 115 umjesto 15), vraća se na 25.
 
 Verzija 0.1.217
