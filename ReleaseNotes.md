@@ -1,3 +1,6 @@
+• AutoRouter v208: radna širina je najviše 25 m. Ako se slučajno upiše više (npr. 115 umjesto 15), vraća se na 25.
+
+Verzija 0.1.217
 • Plan se sprema uz polje posebno za svaki stroj. Kad otvoriš polje ili promijeniš priključak, preuzme se plan tog stroja bez računanja. Ako ga još nema, izračuna se jednom u pozadini i spremi.
 • AutoRouter v207: rez polja se više ne pomiče. Jednom izračunat vrijedi za sve širine, klin i zbijanje; mijenja se samo tipkom „Izračunaj rez polja iznova“.
 • Uski krak sa širokim strojem: trag traktora ostaje isti kao za punu širinu, a radi samo lijeva ili desna polovica stroja, jedna u odlasku i druga u povratku.

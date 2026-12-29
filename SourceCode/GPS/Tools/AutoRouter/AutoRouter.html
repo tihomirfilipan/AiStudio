@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v207</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v208</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -81,7 +81,7 @@ legend{color:var(--mut)}
    </details>
   </fieldset>
   <fieldset class="stepbox show" data-for="1"><legend>Korak 1 – prolazi</legend>
-   <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1"></label>
+   <label>Radna širina (m)<input id="W" type="number" value="3" step="0.1" min="1" max="25"></label>
    <label>Klinasto polje<select id="wedge"><option value="da" title="uključeno">uklj</option><option value="auto" title="automatski" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
    <label title="polje s krakovima: svaki dio se vozi za sebe, sa svojim smjerom i klinom">Podijeli polje<select id="split"><option value="da" title="uključeno: podijeli na uskim mjestima između uvučenih kutova">uklj</option><option value="auto" title="samo kad bi inače ostalo puno neobrađeno" selected>auto</option><option value="ne" title="isključeno">iskl</option></select></label>
    <label title="spoj dviju grupa prolaza: + prema crvenoj međi (L), - prema drugoj međi (D)">Pomak spoja klina (prolaza)<input id="seamShift" type="number" value="0" step="1" min="-30" max="30"></label>
@@ -4333,6 +4333,8 @@ if (typeof document !== "undefined") (function () {
   // the seam shift belongs to the field (not to the common settings): remembered by its boundary
   function seamKey() { return "autorouterSeam2_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
   function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; }
+  // a slip of the finger (115 for 15): no implement here is wider. Before the other handlers, so nothing is planned with it
+  $("W").addEventListener("change", function () { if (+this.value > 25) this.value = 25; else if (!(+this.value >= 1)) this.value = 1; });
   $("seamShift").addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey(), String(+$("seamShift").value || 0)); } catch (e) {} });
   // the division of the field (see layoutOf), kept until it is asked for anew
   function layKey(b, o) {
@@ -4767,7 +4769,7 @@ if (typeof document !== "undefined") (function () {
   $("showHead").addEventListener("change", draw);
   ["W", "wedge", "split", "seamShift", "extra", "edgeSq", "edgeMode", "edgeGap", "laps", "longSides", "R", "order", "start", "atBoundary", "clear", "hitch", "behind", "roto", "rotoDeg"].forEach(function (id) { $(id).addEventListener("change", optionChanged); });
   function cfgGet() { var c = {}; CFG_IDS.forEach(function (id) { var el = $(id); if (el) c[id] = el.type === "checkbox" ? el.checked : el.value; }); return c; }
-  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
+  function cfgSet(c) { if (!c) return; CFG_IDS.forEach(function (id) { var el = $(id); if (!el || c[id] === undefined) return; if (id === "W" && +c[id] > 25) c[id] = 25; if (el.type === "checkbox") el.checked = !!c[id]; else { var was = el.value; el.value = c[id]; if (el.tagName === "SELECT" && el.selectedIndex < 0) el.value = was; } }); linksShow(); }   // a removed option: keep the current one
   function cfgSave() {
     var txt = JSON.stringify(cfgGet(), null, 1);
     try { localStorage.setItem("autorouterCfg", txt); } catch (e) {}
