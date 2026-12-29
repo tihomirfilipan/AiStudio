@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v198</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v199</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -600,52 +600,124 @@ function planRuns(boundary, o) {
   });
   return r;
 }
+var BASE = null, PARTS = {};   // the plan in one piece and the plans of the parts already worked out (see planAsync)
+function baseOf(boundary, o) {
+  var q = {}; for (var k in o) q[k] = o[k]; delete q.from;
+  var key = JSON.stringify([q, boundary]); if (!BASE || BASE.key !== key) { 
+    BASE = { key: key, r: null }; PARTS = {};
+    // a field that will be divided: of the plan in one piece only the ways and the unworked ground are needed
+    var l = o.split && o.W < 9 && splitField(boundary, q) ? planFieldOnce(boundary, q) : null;
+    if (l && !l.error && l.plan4 && (o.split === "force" || (l.bare0 = bareArea(l)) >= 100)) { l.light = true; BASE.r = l; } else BASE.r = planPart(boundary, q);
+  }
+  return BASE.r;
+}
 function planWhole(boundary, o) {
-  var r = planPart(boundary, o); if (r.error || !o.split || !r.plan4) return r;
+  var r = baseOf(boundary, o); if (r.error || !o.split || !r.plan4) return r;
   var all = splitField(boundary, o); if (!all) return r;
-  var wide = o.W >= 9, b0 = bareArea(r, wide); if (o.split !== "force" && b0 < 100) return r;   // wide: an arm narrower than the implement counts as well
-  var x = null, b1 = 0, l1 = 0, known = {}, kx = 0, way = function (y) { var l = 0; for (var i = 1; i < y.plan4.length; i++) l += dist(y.plan4[i - 1], y.plan4[i]); return l; };
+  var st = straightAll(all, o), x = planSplit(st, r, o), wide = o.W >= 9;
+  if (x !== r && x.bare1 >= 100 && st !== all || x === r && st !== all) { var y = planSplit(all, r, o); if (y !== r && (x === r || y.bare1 < 0.5 * x.bare1)) x = y; }
+  return x.light ? planPart(boundary, o) : x;
+}
+// every way to cut the field with its slanting cuts straightened: [{ parts, refs }]
+function straightAll(all, o) {
+  if (o.W >= 9) return all;
+  var any = false, out = all.map(function (parts) {
+    var refs = null, now = parts;
+    for (var i = 0; i < 3; i++) {
+      var c = straightCuts(now).filter(function (g) { return g.length; })[0]; if (!c) break;
+      if (!refs) refs = parts.map(function (p) { return partRef(p, o); });
+      now = c[0]; any = true;
+    }
+    if (refs) { now = now.slice(); now.refs = refs; }
+    return now;
+  });
+  return any ? out : all;
+}
+function planSplit(all, r, o) {
+  var wide = o.W >= 9, b0 = r.bare0 !== undefined ? r.bare0 : r.bare0 = bareArea(r, wide); if (o.split !== "force" && b0 < 100) return r;   // wide: an arm narrower than the implement counts as well
+  var x = null, b1 = 0, l1 = 0, kx = 0, way = function (y) { var l = 0; for (var i = 1; i < y.plan4.length; i++) l += dist(y.plan4[i - 1], y.plan4[i]); return l; };
   // a cut in the wrong place leaves a hole: then the field with fewer cuts is tried too
   for (var k = 0; k < all.length && (!x || b1 >= 100); k++) {
-    var y = planParts(all[k], r, o, null, known); if (!y) continue;
+    var y = planParts(all[k], r, o, null, all[k].refs); if (!y) continue;
+    y.keptRefs = all[k].refs;
     var by = bareArea(y, wide), ly = workLen(y);
     if (!x || by < 0.5 * b1 && ly > 0.97 * l1) { x = y; b1 = by; l1 = ly; kx = k; }
   }
   if (!x) return r;
   // a cut that only cuts long passes in two is left out: without it there are fewer passes and the way is shorter
-  if (kx + 1 < all.length) {
-    var m = planParts(all[kx + 1], r, o, null, known), bm = m ? bareArea(m, wide) : 0;
-    if (m && m.passes.length <= x.passes.length - 3 && way(m) <= way(x) && bm < b1 + 15) { x = m; b1 = bm; }
+  if (!kx && all.length > 1) {
+    var inner = function (y) { return y.passes.filter(function (p) { return !p.boundary; }).length; };   // without those along the fence
+    var m = planParts(all[kx + 1], r, o, null, all[kx + 1].refs), bm = m ? bareArea(m, wide) : 0;
+    if (m && inner(m) <= inner(x) - 2 && way(m) <= way(x) && bm < b1 + 40) { x = m; x.keptRefs = all[kx + 1].refs; b1 = bm; }
   }
-  straightCuts(x.parts).forEach(function (c) {
-    var best = null; c.forEach(function (parts) {
-      if (best) return;
-      var y = planParts(parts, r, o, null, known, x.partRefs); if (!y) return;
-      var by = bareArea(y, wide); if (by < b1 + 30 && way(y) < 1.035 * way(x)) best = { y: y, b: by };
-    });
-    if (best) { best.y.keptRefs = x.partRefs; x = best.y; b1 = best.b; }
-  });
-  if (o.from) x.turned = planParts(x.parts, r, o, o.from, null, x.keptRefs);
+  if (o.from) x.turned = planParts(x.parts, r, o, o.from, x.keptRefs);
   if (o.split !== "force") { if (b1 > 0.5 * b0) return r; x.splitAuto = { from: b0, to: b1 }; }
-  return x;
+  x.bare1 = b1; return x;
 }
-function planParts(parts, base, o, turned, known, refs) {   // refs: a point on the field edge the passes of each part follow
+// a point on the field edge the passes of a part follow
+function partRef(part, o) { var q = {}; for (var k in o) q[k] = o[k]; q.onlyWork = true; var e = planFieldOnce(part, q).refEdge; return e ? e[e.length >> 1] : null; }
+// a part with one cut (a leg) starts at that cut: there the tractor comes in
+function doorOf(parts, i, o) {
+  var sh = parts[i].filter(function (p) { return parts.some(function (z, k) { return k !== i && z.indexOf(p) >= 0; }); });
+  return sh.length === 2 && !o.startMid ? { e: (sh[0].e + sh[1].e) / 2, n: (sh[0].n + sh[1].n) / 2 } : null;
+}
+function partOptions(parts, i, o, refs) {   // refs: see partRef, for the parts beside a straightened cut
+  var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.split = false; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = doorOf(parts, i, o);
+  if (refs) { q.refAt = refs[i]; q.edgeThin = true; }
+  return q;
+}
+function partKey(part, q) { return JSON.stringify([part, q]); }
+function planOnePart(part, q) {
   var len = function (x) { var l = 0; for (var i = 1; i < x.plan4.length; i++) l += dist(x.plan4[i - 1], x.plan4[i]); return l; };
-  var with_ = function (w) { var q = {}; for (var k in o) q[k] = o[k]; q.split = false; q.wedge = w; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = door; if (refs) q.refAt = refs[i]; return q; };
-  var R0 = [], i, door, La = o.behind > 0.05 ? o.behind : 0;
+  var a = planPart(part, q); if (q.wedge !== true || a.error || a.wedge) return a;
+  var u = {}; for (var k in q) u[k] = q[k]; u.wedge = "force";
+  var f = planPart(part, u);
+  return !f.error && f.wedge && f.passes.length <= a.passes.length && len(f) <= 1.05 * len(a) && bareArea(f) <= bareArea(a) + 15 ? f : a;
+}
+// ----- the parts of a field planned at the same time, each in a worker of its own; the result is the same as without -----
+// everything planWhole may ask for: the parts of every way to cut the field
+function partJobs(boundary, o) {
+  var seen = {}, jobs = [], add = function (parts, refs) {
+    parts.forEach(function (p, i) { var q = partOptions(parts, i, o, refs), key = partKey(p, q); if (!seen[key]) { seen[key] = true; jobs.push({ part: p, q: q, key: key, len: openLength(p) }); } });
+  };
+  straightAll((splitField(boundary, o) || []).slice(0, 2), o).forEach(function (parts) { add(parts, parts.refs); });
+  return jobs.sort(function (a, b) { return b.len - a.len; });
+}
+function plainOf(r) { var x = {}; for (var k in r) if (typeof r[k] !== "function") x[k] = r[k]; return x; }   // without its functions, to be sent
+function partBack(part, x) {   // the functions of a plan that came from a worker
+  if (x.error) return x;
+  var q = {}; for (var k in x.o) q[k] = x.o[k]; q.onlyWork = true;
+  var w = planFieldOnce(part, q); x.workOk = w.workOk; x.workIn = w.workIn; return x;
+}
+function planAsync(boundary, o, run, newWorker, done) {
+  var jobs = [], pool = [], open = 0, over = false, b0 = false;
+  var end = function () { if (over) return; over = true; pool.forEach(function (w) { w.terminate(); }); done(run()); };
+  try { if (o.W < 9 && o.split && !o.halfW) jobs = partJobs(boundary, o); } catch (e) { jobs = []; }
+  if (jobs.length < 2) return end();
+  var got = {}, next = function (w) {
+    var j = jobs.shift(); if (!j) { if (!open && b0) end(); return; }
+    open++; w.job = j; w.postMessage({ part: j.part, q: j.q });
+  };
+  var n = Math.min(4, Math.max(2, (self.navigator && navigator.hardwareConcurrency || 4) - 1), jobs.length);
+  try {
+    for (var i = 0; i < n; i++) (function () {
+      var w = newWorker(); pool.push(w);
+      w.onmessage = function (e) { open--; if (e.data.part) PARTS[w.job.key] = got[w.job.key] = partBack(w.job.part, e.data.part); next(w); };
+      w.onerror = function (e) { if (e.preventDefault) e.preventDefault(); open--; if (!open && b0) end(); };   // what is missing is worked out below
+      next(w);
+    })();
+  } catch (e) { return end(); }
+  setTimeout(function () {   // meanwhile the plan in one piece
+    var q = {}; for (var k in o) q[k] = o[k]; delete q.from;
+    var r = baseOf(boundary, q); for (var g in got) PARTS[g] = got[g]; b0 = true;
+    if (r.error || !r.plan4 || o.split !== "force" && (r.bare0 = bareArea(r)) < 100 || !open) end();
+  }, 0);
+}
+function planParts(parts, base, o, turned, refs) {
+  var R0 = [], i, La = o.behind > 0.05 ? o.behind : 0;
   for (i = 0; i < parts.length; i++) {
-    // a part with one cut (a leg) starts at that cut: there the tractor comes in
-    var sh = parts[i].filter(function (p) { return parts.some(function (z, k) { return k !== i && z.indexOf(p) >= 0; }); });
-    door = sh.length === 2 && !o.startMid ? { e: (sh[0].e + sh[1].e) / 2, n: (sh[0].n + sh[1].n) / 2 } : null;
-    var id0 = parts[i].concat(door || []).map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join(" ") + (refs ? " " + refs[i].e + " " + refs[i].n : "");   // planned already?
-    if (known && known[id0]) { R0.push(known[id0]); continue; }
-    var a = planPart(parts[i], with_(o.wedge));
-    if (o.wedge === true && !a.error && !a.wedge) {
-      var f = planPart(parts[i], with_("force"));
-      if (!f.error && f.wedge && f.passes.length <= a.passes.length && len(f) <= 1.05 * len(a) && bareArea(f) <= bareArea(a) + 15) a = f;
-    }
+    var qi = partOptions(parts, i, o, refs), key = partKey(parts[i], qi), a = PARTS[key] || (PARTS[key] = planOnePart(parts[i], qi));
     if (a.error || !a.plan4 || a.plan4.length < 20) return null;
-    if (known) known[id0] = a;
     R0.push(a);
   }
   // the order of the parts with the shortest ways between them; the ways run inside the whole field
@@ -665,7 +737,6 @@ function planParts(parts, base, o, turned, known, refs) {   // refs: a point on 
   var res = { error: null, o: o, parts: parts, fence: base.fence, refEdge: base.refEdge, laps: base.laps, headWidth: base.headWidth, endsOnly: base.endsOnly, passes: [], steps: [], order: [], headLines: [], plan3: [], plan4: [], turns3: [], turns4: [], kinds3: [], kinds4: [], wedge: false, orderName: "dio po dio" };
   res.workOk = function (p) { return R0.some(function (x) { return x.workOk(p); }); };
   res.workIn = function (p) { return R0.some(function (x) { return x.workIn(p); }); };
-  res.partRefs = R0.map(function (x) { return x.refEdge[x.refEdge.length >> 1]; });
   best.seq.forEach(function (k, z) {
     var x = R0[k], np0 = res.passes.length, ns0 = res.steps.length;
     if (z) {
@@ -686,8 +757,9 @@ function planParts(parts, base, o, turned, known, refs) {   // refs: a point on 
     res.plan3 = res.plan3.concat(x.plan3.map(cp(ns0))); res.plan4 = res.plan4.concat(x.plan4.map(cp(ns0)));
     x.turns3.forEach(function (q) { res.turns3.push([q[0] + o3, q[1] + o3]); }); x.turns4.forEach(function (q) { res.turns4.push([q[0] + o4, q[1] + o4]); });
     res.kinds3 = res.kinds3.concat(x.kinds3 || []); res.kinds4 = res.kinds4.concat(x.kinds4 || []);
-    x.passes.forEach(function (p, q) { p.idx = np0 + q; p.label = String(np0 + q + 1) + (x.wedge ? p.fam2 ? "D" : "L" : ""); });
-    res.passes = res.passes.concat(x.passes); res.steps = res.steps.concat(x.steps); x.order.forEach(function (q) { res.order.push(np0 + q); });
+    var ps = x.passes.map(function (p) { var y = {}; for (var q in p) y[q] = p[q]; return y; });   // the part may be used in another way to cut the field too
+    ps.forEach(function (p, q) { p.idx = np0 + q; p.label = String(np0 + q + 1) + (x.wedge ? p.fam2 ? "D" : "L" : ""); });
+    res.passes = res.passes.concat(ps); res.steps = res.steps.concat(x.steps); x.order.forEach(function (q) { res.order.push(np0 + q); });
     res.headLines = res.headLines.concat(x.headLines || []); res.wedge = res.wedge || !!x.wedge;
   });
   return best.bad ? null : res;
@@ -940,6 +1012,7 @@ function planFieldOnce(boundary, o) {
     }));
   };
   res.endsOnly = endsOnly; res.isEnd = isEnd;
+  if (o.onlyWork) return res;
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
   var lap0 = null;   // the pieces of the first lap line (ends only): the further laps are offsets of it
@@ -1704,7 +1777,7 @@ function planFieldOnce(boundary, o) {
   }
   // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
   // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
-  if (endsOnly && o.extra && (!res.wedge || outer2)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
+  if (endsOnly && o.extra && (!res.wedge || outer2 || o.edgeThin)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
     var D = W * 0.5 + (+o.clear || 0), q, k;
     // the line at a steady D from the fence (exact offset; only the corners too sharp to drive are rounded)
     var exact = offsetClosedExact(simplifyClosed(fence, 0.1), D);
@@ -1738,7 +1811,7 @@ function planFieldOnce(boundary, o) {
           if (inField(x) && pg.minDist(x, W) > W * 0.5) bare += ds * W / 5;
         }
       }
-      if (bare < 15 || bare < 0.4 * openLength(r)) return;   // the passes already reach the fence here (m2; a few small gaps are not worth a pass)
+      if (bare < 15 || bare < (o.edgeThin ? 0.2 : 0.4) * openLength(r)) return;   // the passes already reach the fence here (m2; a few small gaps are not worth a pass)
       // run on along the fence into the headland at both ends (the bar reaches the corner between it and the passes;
       // the section switching stops the work at the headland edge)
       [0, 1].forEach(function (endI) {
@@ -4149,7 +4222,11 @@ if (typeof document !== "undefined") (function () {
   }
   // the planner as a worker: the page stays usable while it works, and a newer choice stops the older calculation
   var workerUrl = function () {
-    return URL.createObjectURL(new Blob([$("planner").textContent, "\nonmessage = function (e) { var r; try { r = e.data.from ? planFrom(e.data.b, e.data.o, e.data.from, e.data.done) : storedPlan(e.data.b, e.data.o); } catch (x) { r = { error: String(x) }; } postMessage(r); };"], { type: "text/javascript" }));
+    var code = $("planner").textContent + "\nonmessage = function (e) { var d = e.data;" +
+      " if (d.part) { var p = null; try { p = plainOf(planOnePart(d.part, d.q)); } catch (x) {} postMessage({ part: p }); return; }" +
+      " planAsync(d.b, d.o, function () { try { return d.from ? planFrom(d.b, d.o, d.from, d.done) : storedPlan(d.b, d.o); } catch (x) { return { error: String(x) }; } }," +
+      " function () { return new Worker(URL.createObjectURL(new Blob([CODE], { type: 'text/javascript' }))); }, function (r) { postMessage(r); }); };";
+    return URL.createObjectURL(new Blob(["var CODE = " + JSON.stringify(code) + ";\n" + code], { type: "text/javascript" }));   // CODE: for the workers it starts itself
   };
   var work = null, ticker = null;
   function stopWork() { if (work) { work.terminate(); work = null; } clearInterval(ticker); $("btnHost").disabled = false; }

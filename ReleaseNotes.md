@@ -1,3 +1,7 @@
+• AutoRouter v199: ravan rez na suženju radi s priključkom na bilo kojoj udaljenosti iza osovine (na MELINJAKU je s 2,5 m ostajao kos). Uz među kraka po potrebi ide dodatni prohod.
+• Podijeljeno polje se računa brže: dijelovi se računaju istovremeno.
+
+Verzija 0.1.208
 • AutoRouter v198: polje se na suženju reže ravno, u produžetku međe, a ne koso od ugla do ugla. Rez koji samo prepolovi duge trake se izostavlja (npr. MELINJAK).
 
 Verzija 0.1.207
