@@ -1,3 +1,9 @@
+• AutoRouter v210: vanjski rubovi polja (ljubičaste crtkane crte) spremaju se uz polje i isti su za svaku širinu stroja. Prvi prolaz ide točno pola širine od njih.
+• Klin uklj: prolazi bolje prate obje međe, i gdje je međa savijena (ĐUREVČICA KRAJ KRALJEVOG, BAČANJKA). Kut koji strši sa strane dobiva svoje prolaze paralelne s njegovom međom, a manje je petlji u sredini polja.
+• MELINJAK: klin i u gornjem dijelu, rez ostaje isti i na 15 m, manje praznih vožnji kod usjeka.
+• Široki strojevi (11 i 15 m): na većini polja ostaje jednako ili manje neobrađenog. Polja koja na 15 m nisu dobila plan sada ga dobiju (FINTIŠĆE, SSS).
+
+Verzija 0.1.219
 • AutoRouter v209: „Klinasto polje“ i „Podijeli polje“ pamte se posebno za svako polje. Izbor s jednog polja više ne prelazi na drugo (npr. BAČANJKA), ostala polja su na auto.
 • Široki stroj i klin: prolaz uz među ide preko kuta do kraja polja, prije je na pola stao (PODLUŽJE ŠPANICKINO na 11 m).
 

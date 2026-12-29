@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v209</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v210</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -603,7 +603,7 @@ function timesOf() { stepTo(STEP); return { steps: TIMES, parts: PARTMS }; }
 // the implement: they come from a plan with 3 m (or whatever narrow implement was planned first) and hold for every width.
 // { pts: corners (a number: point of the boundary), parts: [[corner numbers]], refs, wedge: [true / false] }, parts null: in one piece
 function layoutOf(boundary, r) {
-  if (!r.parts) return { parts: null };
+  if (!r.parts) return { parts: null, ref: 1 };
   var pts = [], num = new Map(), corners = r.parts.corners || r.parts;
   var parts = corners.map(function (z) {
     return z.map(function (p) { if (!num.has(p)) { var i = boundary.indexOf(p); num.set(p, pts.length); pts.push(i >= 0 ? i : { e: p.e, n: p.n }); } return num.get(p); });
@@ -660,8 +660,57 @@ function layoutFor(boundary, o) {
 }
 // the options for the plan the division of a field is taken from, or null when it is not needed (narrow implement, nothing to cut)
 function layoutOptions(boundary, o) {
-  if (!o.split || o.layout || o.W < 9 || !splitField(boundary, { W: 3 })) return null;
+  if (sideLaid(boundary, o) !== o) return null;
+  if (!o.split || o.layout || o.W === 3 && o.wedge === true || !splitField(boundary, { W: 3 })) return null;
   var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.W = 3; q.behind = Math.min(3, o.behind); q.laps = 0; q.roto = 0; q.edgeSq = 0; q.edgeAuto = false; q.wedge = true; return q;
+}
+// Wedge by hand on a field with a corner that sticks out beside its long edge: that corner is a wedge of its own, between its outer
+// side and the long edge carried on. Cut there in a straight line. Found from the fence alone, so it is the same for every implement
+var SIDECUT = {};
+function sideCut(boundary) {
+  var key = JSON.stringify(boundary); if (SIDECUT[key] !== undefined) return SIDECUT[key];
+  var C = splitField(boundary, null), n = C.length, best = null, area = function (z) { return Math.abs(signedArea(z)); }, all = area(C);
+  var fc = resample(boundary.concat([boundary[0]]), 1, false); fc.pop(); if (signedArea(fc) < 0) fc.reverse();
+  var main = findReferenceEdge(fc, 1); if (main.length < 5) return SIDECUT[key] = null;
+  var mg = new SegGrid(segsOf(main, false), 10);
+  C.forEach(function (N, i) {
+    if (angDiff(headOf(N, C[(i + 1) % n]), headOf(C[(i - 1 + n) % n], N)) < 0.8) return;   // inner corners only
+    [1, -1].forEach(function (s) {
+      var q = C[(i + s + n) % n], L = dist(N, q), u = { e: (N.e - q.e) / L, n: (N.n - q.n) / L }, len = L, k;
+      for (k = 1; k < n; k++) { var a = C[(i + s * k + n * n) % n], b = C[(i + s * (k + 1) + n * n) % n], l = dist(a, b); if (((a.e - b.e) * u.e + (a.n - b.n) * u.n) / l < 0.85) break; len += l; }
+      if (L < 15) return;
+      var hitOf = function (u) {   // from the inner corner in a straight line to the fence
+        var hit = null; for (var k = 0; k < n; k++) {
+          var c = C[k], d = C[(k + 1) % n]; if (c === N || d === N) continue;
+          var de = d.e - c.e, dn = d.n - c.n, den = u.e * dn - u.n * de; if (Math.abs(den) < 1e-9) continue;
+          var x = ((c.e - N.e) * dn - (c.n - N.n) * de) / den, f = ((c.e - N.e) * u.n - (c.n - N.n) * u.e) / den;
+          if (x > 0.5 && f > 0.02 && f < 0.98 && (!hit || x < hit.x)) hit = { x: x, k: k, p: { e: N.e + u.e * x, n: N.n + u.n * x } };
+        }
+        return hit;
+      }, cutAt = function (hit) {
+        var y = C.slice(); y.splice(hit.k + 1, 0, hit.p); var i1 = y.indexOf(N), j1 = y.indexOf(hit.p), lo = Math.min(i1, j1), hi = Math.max(i1, j1), two = [y.slice(lo, hi + 1), y.slice(hi).concat(y.slice(0, lo + 1))];
+        if (two[0].indexOf(q) >= 0) two.reverse(); return two;
+      }, hit = hitOf(u);
+      if (!hit || hit.x < 30 || len < 1.3 * hit.x || mg.minDist({ e: (N.e + q.e) / 2, n: (N.n + q.n) / 2 }, 20) > 3) return;   // only along the edge the passes follow anyway
+      var two = cutAt(hit);
+      if (two[0].indexOf(q) >= 0 || area(two[0]) < 1000 || area(two[0]) > 0.3 * all) return;
+      var out = null; two[0].forEach(function (p, m) {   // its outer side: along the cut, at a slant to it
+        var r = two[0][(m + 1) % two[0].length]; if ((p === N || p === hit.p) && (r === N || r === hit.p)) return;
+        var w = dist(p, r), al = Math.abs(((r.e - p.e) * u.e + (r.n - p.n) * u.n) / w); if (al > Math.cos(0.6) && al < Math.cos(0.12) && w > 0.7 * hit.x && (!out || w > out.w)) out = { w: w, d: { e: (r.e - p.e) / w, n: (r.n - p.n) / w }, m: { e: (p.e + r.e) / 2, n: (p.n + r.n) / 2 } };
+      });
+      if (!out || best && best.len >= len) return;
+      // the cut runs parallel to that outer side: the long lanes turn there slightly and go on beside it, the corner has only full lanes
+      if (out.d.e * u.e + out.d.n * u.n < 0) out.d = { e: -out.d.e, n: -out.d.n };
+      hit = hitOf(out.d); if (!hit || hit.x < 30) return; two = cutAt(hit); if (two[0].indexOf(q) >= 0 || area(two[0]) < 1000) return;
+      var pts = [], num = new Map(), parts = two.map(function (z) { return z.map(function (p) { if (!num.has(p)) { var g = boundary.indexOf(p); num.set(p, pts.length); pts.push(g >= 0 ? g : { e: p.e, n: p.n }); } return num.get(p); }); });
+      best = { len: len, lay: { pts: pts, parts: parts, refs: [out.m, { e: (N.e + q.e) / 2, n: (N.n + q.n) / 2 }], wedge: [null, true], side: 1 } };
+    });
+  });
+  return SIDECUT[key] = best ? best.lay : null;
+}
+function sideLaid(boundary, o) {
+  if (o.wedge !== "force" || o.wedgeTry || !o.split || o.isPart || o.halfW || o.laid || o.layout && o.layout.parts || boundary.length < 3) return o;
+  var c = sideCut(boundary); return c ? withLayout(o, c) : o;
 }
 function withLayout(o, lay) { var q = {}; for (var k in o) q[k] = o[k]; q.layout = lay; return q; }
 var WAYS = null;   // the field in one piece, only as far as the ways between the parts need it
@@ -678,12 +727,17 @@ function planLaid(boundary, o) {   // the field in the parts of the kept divisio
   var parts = layoutFor(boundary, o); if (!parts) return null;
   var base = waysOf(boundary, o); if (base.error) return null;
   var x = planParts(parts, base, o, null, parts.refs); if (!x) return null;
+  if (o.layout && o.layout.side) {
+    var q = {}; for (var k in o) q[k] = o[k]; delete q.from; delete q.layout; q.split = false; q.wedge = false; q.edgeAuto = false; q.edgeSq = 0; q.laps = x.laps; q.sharpHead = x.workOk;
+    var h = planFieldOnce(boundary, q); if (!h.error && h.headLines && h.headLines.length) x.headLines = o.W >= 9 ? inHeadland(h.headLines, x) : h.headLines;
+  }
   if (o.from) x.turned = planParts(parts, base, o, o.from, parts.refs);
   return x;
 }
 // kept as one piece: no other width cuts the field
 function whole1(o) { if (!o.layout || o.layout.parts || o.W >= 9 || !o.split) return o; var q = {}; for (var k in o) q[k] = o[k]; q.split = false; delete q.layout; return q; }
 function planField(boundary, o) {
+  o = sideLaid(boundary, o);
   o = whole1(o);
   var x = hasLayout(o) ? planLaid(boundary, o) : null;
   if (x && (o.layout && o.layout.parts || o.W < 9)) return x;
@@ -833,7 +887,23 @@ function partOptions(parts, i, o, refs) {   // refs: see partRef, for the parts 
     q.wedge = !o.wedge || w === null ? false : o.wedge === "force" ? "force" : w === true && kept ? "force" : w === "auto" ? true : w; q.laid = true;
   }
   if (refs && refs[i]) { q.refAt = refs[i]; q.edgeThin = true; q.endAt = cutEdges(parts.corners || parts, i); }
+  if (o.layout && o.layout.side && q.wedge === "force" && !+q.seamShift) q.seamShift = calmSeam(parts[i], q);
   return q;
+}
+// A field cut beside its corner (see sideCut): the seam of the wedge goes where the fewest passes end in the middle of the field - every
+// two of them need a loop there. At least 15 m stay beside the second edge; a seam moved by hand stays where it was put
+var CALM = {};
+function calmSeam(part, q) {
+  var key = partKey(part, q); if (CALM[key] !== undefined) return CALM[key];
+  var g = new SegGrid(segsOf(part, true), 10), best = null, n0 = Math.ceil(40 / q.W);
+  for (var k = 0; k <= n0; k++) {
+    var u = {}; for (var j in q) u[j] = q[j]; u.seamShift = -k; u = seamOf(part, u); u.onlyPasses = true; u.edgeAuto = false; u.edgeSq = 0;
+    var r = planSteps(part, u); if (r.error || !r.passes) continue;
+    var d = r.passes.filter(function (p) { return p.fam2; }).length; if (d * q.W < 15) break;
+    var c = 0; r.passes.forEach(function (p) { [p.pts[0], p.pts[p.pts.length - 1]].forEach(function (e) { if (g.minDist(e, 60) > r.headWidth + 8) c++; }); });
+    if (!best || c < best.c) best = { c: c, k: k }; if (!c) break;
+  }
+  return CALM[key] = best && best.k ? -best.k : 0;
 }
 function partKey(part, q) { return JSON.stringify([part, q]); }
 var KNOWN = null;
@@ -902,8 +972,8 @@ function joinParts(parts, base, o, turned, refs) {
   var thin = function (pl) { var t = []; for (var k = 0; k < pl.length; k += 4) t.push(mpt(pl[k])); return t; };
   var ends = function (x) { var p = x.plan4; x._a = { pts: thin(p.slice(0, 80)), part: true, _id: "part" + (base.partNo = (base.partNo || 0) + 1) }; x._b = { pts: thin(p.slice(-80).reverse()).reverse(), part: true, _id: "part" + (base.partNo = (base.partNo || 0) + 1) }; };
   R0.forEach(ends);
-  var best = null, go = function (seq, left, c) {
-    if (best && c >= best.c) return; if (!left.length) { best = { seq: seq, c: c }; return; }
+  var best = null, noWay = {}, lost = null, go = function (seq, left, c) {
+    if (best && c >= best.c || seq.length > 1 && noWay[seq[seq.length - 2] + ">" + seq[seq.length - 1]]) return; if (!left.length) { best = { seq: seq, c: c }; return; }
     left.forEach(function (k) { go(seq.concat([k]), left.filter(function (z) { return z !== k; }), c + (seq.length ? base.way(R0[seq[seq.length - 1]]._b, R0[k]._a) : 0)); });
   };
   go([], R0.map(function (x, k) { return k; }), 0); if (!best) return null;
@@ -916,10 +986,11 @@ function joinParts(parts, base, o, turned, refs) {
   res.workOk = function (p) { return R0.some(function (x) { return x.workOk(p); }); };
   res.workIn = function (p) { return R0.some(function (x) { return x.workIn(p); }); };
   list.forEach(function (x, z) {
+    if (x.rims) { if (!res.rims) res.rims = {}; for (var kr in x.rims) res.rims[kr] = x.rims[kr]; }
     var np0 = res.passes.length, ns0 = res.steps.length;
     if (z) {
       var P = list[z - 1], t = base.route(P._b, x._a), pts = t ? t.pts : [], a3 = res.plan3.length, a4 = res.plan4.length, prev = res.plan4[a4 - 1], last = mpt(prev), lh = prev.h;
-      if (!t) return void (bad = true);
+      if (!t) { if (!bad) lost = R0.indexOf(P) + ">" + R0.indexOf(x); return void (bad = true); }
       pts.forEach(function (p) {
         res.plan3.push({ e: p.e, n: p.n, h: p.th, work: false, step: ns0 - 1, rev: !!p.rev });
         var d = dist(last, p), n = Math.max(1, Math.ceil(d / 0.25));
@@ -943,11 +1014,8 @@ function joinParts(parts, base, o, turned, refs) {
   return bad ? null : res;
   };
   var got = join(best.seq.map(function (k) { return R0[k]; }));
-  if (!got && parts.wedge && !turned) {   // no way from one part to the next in that order: the other orders, a few of them
-    var seqs = [], all = function (seq, left) { if (!left.length) return void seqs.push(seq); left.forEach(function (k) { all(seq.concat([k]), left.filter(function (z) { return z !== k; })); }); };
-    all([], R0.map(function (x, k) { return k; }));
-    for (i = 0; i < seqs.length && i < 8 && !got; i++) if (seqs[i].join() !== best.seq.join()) got = join(seqs[i].map(function (k) { return R0[k]; }));
-  }
+  // no way from one part to the next in that order: the shortest order without that link, until one goes through
+  for (i = 0; i < 20 && !got && lost && parts.wedge; i++) { noWay[lost] = true; lost = null; best = null; go([], R0.map(function (x, k) { return k; }), 0); if (!best) break; got = join(best.seq.map(function (k) { return R0[k]; })); }
   return got;
 }
 // the short pieces of the fence between a cut and the next corner (their middles): the headland goes on along them as wide as
@@ -1065,6 +1133,14 @@ function bareCells(r, all) {   // m2 of the work area the implement never works;
 function planSqueezed(boundary, o) {
   var r = planFieldOnce(boundary, o);
   if (r.error || !r.plan4) return r;
+  if (r.wedge && o.wedge === "force" && !o.wedgeTry && !o.seam && r.o.seam !== "old") {   // the finished plan too must not leave more than the one with the seam as it was
+    var b0 = bareArea(r);
+    if (b0 > 30) { var qo = {}; for (var ko in o) qo[ko] = o[ko]; qo.seam = "old"; var ro = planFieldOnce(boundary, qo); if (!ro.error && ro.plan4 && bareArea(ro) < b0 - (r.sideOn ? 60 : 20)) { r = ro; o = qo; } }
+  }
+  if (r.wedge && o.wedge === "force" && !o.wedgeTry && bareArea(r) > (r.sideOn ? 40 : 500)) {   // a wedge that leaves a whole arm of the field unworked: no wedge
+    var qw = {}; for (var kw in o) qw[kw] = o[kw]; qw.wedge = false; var rw = planFieldOnce(boundary, qw);
+    if (!rw.error && rw.plan4 && bareArea(rw) < 0.5 * bareArea(r)) { rw.wedgeOff = { from: bareArea(r), to: bareArea(rw), hand: true }; r = rw; o = qw; }
+  }
   var revs = function (x) { var c = 0; for (var i = 1; i < x.plan4.length; i++) if (x.plan4[i].rev && !x.plan4[i - 1].rev) c++; return c; };
   if (r.edgeL && r.edgeL.through && revs(r)) {   // the seam pass from headland to headland must not cost reversing turns either
     var qt = {}; for (var kt in o) qt[kt] = o[kt]; qt.edgeThrough = false;
@@ -1089,7 +1165,52 @@ function planSqueezed(boundary, o) {
   z.sqLimited = { from: n0, to: revs(z) };
   return z;
 }
-function planFieldOnce(boundary, o) { return timed("uvratine", function () { return planSteps(boundary, o); }); }
+// Wedge by hand: the seam runs between both edges carried on to the headlands. Where that leaves more ground unworked than
+// the seam between the edges as they are, the latter stays. Only the passes are compared, no order and no turns
+var SEAMS = {};
+function seamOf(boundary, o) {
+  if (o.wedge !== "force" || o.seam || o.onlyWork || boundary.length < 3) return o;
+  // a wedge "auto" has chosen: as it was
+  if (o.wedgeTry) { var w = {}; for (var y in o) w[y] = o[y]; w.seam = "old"; return w; }
+  var k = JSON.stringify([boundary.length, boundary[0], boundary[boundary.length >> 1], o.W, o.behind, o.laps, o.laid, o.refAt, o.endAt, o.atBoundary, o.clear, o.longSides, o.seamShift, o.extra, o.mounted, o.roto, o.shortEnds, o.edgeThin, o.wedgeTry]);
+  if (SEAMS[k] === undefined) {
+    var x = ["new", "old"].map(function (m) { var q = {}; for (var j in o) q[j] = o[j]; q.seam = m; q.onlyPasses = true; q.edgeAuto = false; q.edgeSq = 0; return planSteps(boundary, q); });
+    SEAMS[k] = !x[1].error && (x[0].error || x[0].bare > x[1].bare + (x[0].sideOn ? 60 : 10));
+  }
+  if (!SEAMS[k]) return o;
+  var u = {}; for (var i in o) u[i] = o[i]; u.seam = "old"; return u;
+}
+// ----- the outer edges of a field: the lines the passes beside the fence follow, on both sides. They belong to the field, not to the
+// implement: found once with 3 m, kept with the field (o.rims, see rimSave) and only moved in by half the width of each implement -----
+var RIMS = {};
+function rimKey(boundary, o) {
+  var h = 5381, t = boundary.map(function (p) { return p.e.toFixed(2) + "," + p.n.toFixed(2); }).join(";"); for (var i = 0; i < t.length; i++) h = Math.imul(h, 33) + t.charCodeAt(i) | 0;
+  return boundary.length + "_" + (h >>> 0).toString(36) + "_" + (o.wedge === "force" ? o.wedgeTry ? "t" : "f" : o.wedge ? "a" : "n") + (o.seam === "old" ? "o" : "") + (o.longSides ? "l" : "") + (o.refAt ? "_" + o.refAt.e.toFixed(1) + "_" + o.refAt.n.toFixed(1) : "");
+}
+function rimPack(l) { return l ? [].concat.apply([], l.map(function (p) { return [p.e, p.n]; })) : null; }   // (not rounded: a millimetre can lead to another order of the passes)
+function rimLine(a) { if (!a) return null; var l = []; for (var i = 0; i < a.length; i += 2) l.push({ e: a[i], n: a[i + 1] }); return l; }
+function rimOf(boundary, o, key) {   // null: this is the plan (3 m) the edges are taken from
+  if (o.rims && o.rims[key]) return o.rims[key];
+  if (RIMS[key]) return RIMS[key];
+  if (o.onlyRims) return null;
+  var q = {}; ["R", "behind", "wedge", "wedgeTry", "seam", "refAt", "endAt", "longSides", "atBoundary", "clear", "mounted", "extra"].forEach(function (k) { q[k] = o[k]; });
+  q.W = 3; q.laps = 0; q.onlyRims = true;
+  var r = planSteps(boundary, q); return r.rim ? RIMS[key] = r.rim : null;
+}
+// The outer lines of a field (o.rims.lines): worked out once, for 3 m and with the kept cut, the same for every implement. The first pass
+// beside each of them runs half the width of the implement from it
+function withOuter(boundary, o) {
+  if (boundary.length < 3 || o.rims && o.rims.lines) return o;
+  var os = sideLaid(boundary, o), lay = os.layout && os.layout.parts ? layoutParts(boundary, os.layout) : null, parts = lay || [boundary], out = [];
+  parts.forEach(function (p, i) {
+    var q = { W: 3, R: o.R, behind: Math.min(3, o.behind), laps: 0, longSides: o.longSides, wedge: false, split: false, mounted: o.mounted, atBoundary: true, clear: 0, onlyLines: true };
+    if (lay && lay.refs && lay.refs[i]) { q.refAt = lay.refs[i]; q.endAt = cutEdges(lay.corners || lay, i); }
+    var r = planSteps(p, q); (r.lines || []).forEach(function (l) { out.push(l); });   // (along a cut there is one line for each of the two parts, on the same place)
+  });
+  var u = {}; for (var k in o) u[k] = o[k]; u.rims = {}; for (var m in o.rims || {}) u.rims[m] = o.rims[m];
+  u.rims.lines = out.filter(function (l) { return openLength(l) >= 8; }).map(rimPack); return u;
+}
+function planFieldOnce(boundary, o) { o = seamOf(boundary, o); return timed("uvratine", function () { return planSteps(boundary, o); }); }
 function planSteps(boundary, o) {
   var W = o.W, R = o.R, res = { error: null, o: o };
   var fence = boundary.slice();
@@ -1108,9 +1229,11 @@ function planSteps(boundary, o) {
   var laps = o.laps > 0 ? o.laps : W >= 9 ? Math.max(1, lapsWide) : o.halfW ? 2 : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
   var headWidth = laps * W; res.laps = laps; res.headWidth = headWidth;
 
-  var refEdge = findReferenceEdge(fence, s, null, o.refAt);
+  var rimK = o.sharpHead || o.onlyWork || o.halfW ? null : rimKey(boundary, o), rim = rimK && rimOf(boundary, o, rimK);
+  if (rim) { res.rims = {}; res.rims[rimK] = rim; }
+  var refEdge = rim ? rimLine(rim.ref) : findReferenceEdge(fence, s, null, o.refAt);
   if (refEdge.length < 5) { res.error = "Nema upotrebljivog ruba"; return res; }
-  refEdge = smoothOpen(resample(refEdge, s, false), 7, 2);
+  if (!rim) refEdge = smoothOpen(resample(refEdge, s, false), 7, 2);
   res.refEdge = refEdge;
   var refExt = extendOpen(refEdge, diag, s);
   var mid = refEdge.length >> 1;
@@ -1149,9 +1272,21 @@ function planSteps(boundary, o) {
         var len = c - runStart + (v ? 1 : 0);
         // a short end (a small notch, shorter than the headland is wide) needs no headland of its own: it is a side
         var atCut = pass === 1 && o.endAt && o.endAt.some(function (m) { for (var q = runStart; q < runStart + len; q++) if (dist(fence[(start + q) % n], m) < 1.5) return true; return false; });
-        if (len < (pass === 1 && !o.shortEnds && !atCut ? Math.max(minRun, Math.round(Math.max(2 * W, o.endMin || headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        if (len < (pass === 1 && !o.shortEnds && !atCut ? Math.max(minRun, Math.round(Math.max(2 * W, W > 3 && W < 9 ? Math.min(12, o.endMin || headWidth) : o.endMin || headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
         runStart = -1;
       }
+    }
+  }
+  // wedge by hand: a slanted piece between two sides that run on in the same direction is a bend of that side, no end of the field
+  if ((o.onlyLines || o.wedge === "force" && o.seam !== "old") && isEnd.indexOf(false) >= 0) {
+    var hd9 = fence.map(function (p, j) { return headOf(clsF[(j - kk + n) % n], clsF[(j + kk) % n]); }), s9 = isEnd.indexOf(false);
+    for (var c9 = 1; c9 <= n; c9++) {
+      var x9 = (s9 + c9) % n; if (!isEnd[x9]) continue;
+      var l9 = 1; while (l9 < n && isEnd[(x9 + l9) % n]) l9++;
+      var h1 = hd9[(x9 - 3 * kk + 3 * n) % n], h2 = hd9[(x9 + l9 - 1 + 3 * kk) % n], ok9 = Math.abs(angDiff(h1, h2)) < 50 * Math.PI / 180;
+      for (var q9 = 0; q9 < l9 && ok9; q9++) ok9 = Math.abs(angDiff(hd9[(x9 + q9) % n], h1)) < 50 * Math.PI / 180 && Math.abs(angDiff(hd9[(x9 + q9) % n], h2)) < 50 * Math.PI / 180;
+      if (ok9) for (var z9 = 0; z9 < l9; z9++) isEnd[(x9 + z9) % n] = false;
+      c9 += l9 - 1;
     }
   }
   for (i = 0; i < n; i++) { if (isEnd[i]) anyEnd = true; else anySide = true; }
@@ -1241,6 +1376,23 @@ function planSteps(boundary, o) {
   function widerHead() { headWidth += W; laps++; res.laps = laps; res.headWidth = headWidth; workC = memoBox(2); }
   function withWider(f) { var h0 = headWidth, w0 = workC; headWidth += W; workC = memoBox(2); var x = f(); headWidth = h0; workC = w0; return x; }
   if (o.onlyWork) { if (ROTO) widerHead(); return res; }
+  if (o.onlyRims) laps = 0;   // (no headland lines needed)
+  if (o.onlyLines) {   // the sides of the field from headland to headland, as the outer edge of a pass beside the fence runs (see withOuter)
+    res.lines = [];
+    var srL = resample(filletClosed(mergeShortCorners(simplifyClosed(resample(offsetClosedExact(simplifyClosed(fence, 0.1), W / 2), 0.5, true), 0.1), R), R), s, true), nL = srL.length, mL = Math.max(1, Math.round(R / s)), okL = srL.map(function (p, j) {
+      if (!inField(p) || fenceGrid.minDist(p, W) < W * 0.45 || endsOnly && endGrid.minDistStrip(p, headWidth + 1) < headWidth - 0.01) return false;
+      return Math.abs(angDiff(headOf(p, srL[(j + mL) % nL]), headOf(srL[(j - mL + nL) % nL], p))) < 1.2;   // a sharp corner ends the line
+    }), stL = okL.indexOf(false), cuL = null;
+    if (stL < 0) { stL = 0; }
+    for (var jL = 1; jL <= nL; jL++) { var xL = (stL + jL) % nL; if (!okL[xL]) { cuL = null; continue; } if (!cuL) { cuL = []; res.lines.push(cuL); } cuL.push(srL[xL]); }
+    // a line broken at a bend goes on behind it
+    for (var zL = 0; zL < res.lines.length && res.lines.length > 1;) {
+      var aL = res.lines[zL], bL = res.lines[(zL + 1) % res.lines.length], eL = aL[aL.length - 1], fL = bL[0], k1 = Math.max(0, aL.length - 1 - mL), k2 = Math.min(bL.length - 1, mL);
+      if (aL.length > 2 && bL.length > 2 && dist(eL, fL) < 14 && Math.abs(angDiff(headOf(fL, bL[k2]), headOf(aL[k1], eL))) < 0.9) { res.lines[zL] = aL.concat(bL); res.lines.splice((zL + 1) % res.lines.length, 1); if (zL >= res.lines.length) break; } else zL++;
+    }
+    res.lines = res.lines.filter(function (l) { return openLength(l) >= 10; }).map(function (l) { return offsetOpen(l, -W / 2, s); });
+    return res;
+  }
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
   var lap0 = null;   // the pieces of the first lap line (ends only): the further laps are offsets of it
@@ -1414,17 +1566,29 @@ function planSteps(boundary, o) {
     var best = null; runs.forEach(function (r) { if (openLength(r) >= minLen && (!best || r.length > best.length)) best = r; }); return best;
   }
   // ---- wedge: a second long edge that is not parallel to the first one -> two pass families ----
-  var edge2 = null, nearFirst = null, outer2 = false, stepIn = null;   // stepIn: the edge inside the step (see outer2), then the lanes beside it
-  if (o.wedge !== false) {
+  var edge2 = null, nearFirst = null, outer2 = false, bendOnly = false, sideOn = false, stepIn = null;   // sideOn: another edge on the side of the first one gets its own pass; stepIn: the edge inside the step (see outer2), then the lanes beside it
+  if (rim) { edge2 = rimLine(rim.edge2); outer2 = rim.outer2; bendOnly = rim.bend; sideOn = !!rim.side; res.sideOn = sideOn; stepIn = rimLine(rim.step); res.flatWedge = rim.flat; }
+  else if (o.wedge !== false && !o.halfW) {   // (half of the implement: one line along each side, no families)
     var mask = new Array(n), rg = new SegGrid(segsOf(refEdge, false), 10);
     for (i = 0; i < n; i++) mask[i] = rg.minDist(fence[i], 6) < Math.max(5, 2 * s);
     var md = mask.slice(); // dilate a little
     for (i = 0; i < n; i++) if (mask[i]) for (var dd = -4; dd <= 4; dd++) md[(i + dd + n) % n] = true;
     var e2 = findReferenceEdge(fence, s, md);
-    if (e2.length >= 5 && openLength(e2) >= 0.4 * openLength(refEdge)) {
+    // wedge by hand: the longest edge left may be an end of the field (the passes run across a short, wide part): on to the longest one along the passes
+    // and an edge on the same side of the field as the first one (it runs the same way round the field) is no other side
+    var dR9 = dirOf(refEdge[0], refEdge[refEdge.length - 1]), e20 = e2, md0 = md, same9 = false;
+    if (o.wedge === "force" && !o.wedgeTry) for (var t3 = 0; t3 < 5; t3++) {
+      if (e2.length < 5 || openLength(e2) < (o.refAt ? 0.12 : 0.2) * openLength(refEdge)) { e2 = same9 ? [] : e20; md = md0; break; }   // no edge on the other side: no wedge
+      var d3e = dirOf(e2[0], e2[e2.length - 1]), sm9 = dR9.e * d3e.e + dR9.n * d3e.n > 0;
+      if (Math.abs(midDir.e * d3e.n - midDir.n * d3e.e) < Math.sin(40 * Math.PI / 180)) { if (!sm9) break; same9 = true; }
+      var g3e = new SegGrid(segsOf(e2, false), 10), md3 = md.slice(); for (i = 0; i < n; i++) if (g3e.minDist(fence[i], 6) < 1) md3[i] = true;
+      md = md3; e2 = findReferenceEdge(fence, s, md);
+    }
+    if (e2.length >= 5 && openLength(e2) >= (same9 || o.refAt && o.wedge === 'force' && !o.wedgeTry ? (o.refAt ? 0.12 : 0.2) : 0.4) * openLength(refEdge)) {
       e2 = smoothOpen(resample(e2, s, false), 7, 2);
       var m2 = e2.length >> 1, d2 = dirOf(e2[Math.max(0, m2 - 2)], e2[Math.min(e2.length - 1, m2 + 2)]);
       var ang = Math.abs(Math.atan2(midDir.e * d2.n - midDir.n * d2.e, midDir.e * d2.e + midDir.n * d2.n)); if (ang > Math.PI / 2) ang = Math.PI - ang;
+      sideOn = same9 || !!o.refAt && o.wedge === 'force' && !o.wedgeTry && openLength(e2) < 0.4 * openLength(refEdge); res.sideOn = sideOn;
       // edge 2 must be a long side (under 40 degrees to edge 1): a steeper edge is an end of the field (headland)
       // switched on by hand: a wedge also between edges that are parallel (the tries of "auto" keep a least angle)
       if (ang >= (o.wedge !== "force" ? 3 : o.wedgeTry ? 0.3 : 0) * Math.PI / 180 && ang < 40 * Math.PI / 180) { edge2 = e2; res.flatWedge = ang <= 0.3 * Math.PI / 180; }
@@ -1444,6 +1608,22 @@ function planSteps(boundary, o) {
           if (off(refEdge[mid]) * off(mC) < 0 && Math.abs(off(mC)) > W) { edge2 = e2c; outer2 = true; stepIn = e2; }
         }
       }
+      // the edge found is the outermost one already and the fence goes on further inside past a step: from there on the lanes follow that inner edge
+      if (edge2 && o.wedge === "force" && o.seam !== "old" && !outer2) {
+        var used2 = md.slice(), inn2 = edge2; 
+        for (var t2 = 0; t2 < 4; t2++) {
+          var ig = new SegGrid(segsOf(inn2, false), 10);
+          for (i = 0; i < n; i++) if (ig.minDist(fence[i], 6) < Math.max(5, 2 * s)) used2[i] = true;
+          inn2 = findReferenceEdge(fence, s, used2);
+          if (inn2.length < 5 || openLength(inn2) < 0.2 * openLength(refEdge)) break;
+          inn2 = smoothOpen(resample(inn2, s, false), 7, 2);
+          var a0 = edge2[0], a1 = edge2[edge2.length - 1], b0 = inn2[0], b1 = inn2[inn2.length - 1], tail = dist(a1, b0) < dist(a0, b1), k9 = Math.min(edge2.length - 1, Math.round(15 / s));
+          var pe = tail ? a1 : a0, pi = tail ? b0 : b1, dl = tail ? dirOf(edge2[edge2.length - 1 - k9], a1) : dirOf(a0, edge2[k9]), di = dirOf(b0, b1);
+          if (dist(pe, pi) > 25 || Math.abs(dl.e * di.n - dl.n * di.e) > Math.sin(20 * Math.PI / 180) || dl.e * di.e + dl.n * di.n < 0) continue;
+          var of2 = function (p) { return dl.e * (p.n - pe.n) - dl.n * (p.e - pe.e); };
+          if (of2(refEdge[mid]) * of2(pi) > 0 && Math.abs(of2(pi)) > 0.5 * W) { outer2 = bendOnly = true; stepIn = inn2; break; }
+        }
+      }
       // auto: the field must really get narrower along edge 2. On a bent (S shaped) field the edges only seem to converge,
       // because their middles lie at different places of the bend: the passes follow the bend, one family is enough
       if (edge2 && o.wedge !== "force") {
@@ -1453,8 +1633,37 @@ function planSteps(boundary, o) {
       }
     }
   }
+  // the fence bends away beyond the edge found and is a side of the field up to the headland: the lanes go on beside it
+  // -> the edge with those sides added, null when there are none
+  var alongFence = function (edge, lim) {
+    var ln = edge.slice(), any = false;
+    [1, 0].forEach(function (atEnd) {
+      var m = edge.length, tip = atEnd ? edge[m - 1] : edge[0], d0 = atEnd ? dirOf(edge[m - 1 - Math.min(m - 1, Math.round(10 / s))], tip) : dirOf(edge[Math.min(m - 1, Math.round(10 / s))], tip), k0 = 0;
+      for (var q = 1; q < n; q++) if (dist(fence[q], tip) < dist(fence[k0], tip)) k0 = q;
+      if (dist(fence[k0], tip) > 3 || isEnd[k0]) return;
+      var a = fence[(k0 + 2) % n], b = fence[(k0 - 2 + n) % n], dr = (a.e - b.e) * d0.e + (a.n - b.n) * d0.n > 0 ? 1 : -1, add = [], h = Math.max(1, Math.round(3 / s));
+      for (var c = 1; c < n; c++) {
+        var x = ((k0 + dr * c) % n + n) % n; if (isEnd[x]) break;
+        var u = dirOf(fence[((x - dr * h) % n + n) % n], fence[((x + dr * h) % n + n) % n]);
+        if (c > h && !isEnd[((x + dr * h) % n + n) % n] && u.e * d0.e + u.n * d0.n < Math.cos(lim * Math.PI / 180)) return;   // a notch or a sharp bend: straight on as before
+        add.push(fence[x]);
+      }
+      if (add.length < 2 || openLength(add) < 8) return;
+      add = add.filter(function (p) { return dist(p, tip) > 1; }); any = true;
+      ln = atEnd ? ln.concat(add) : add.reverse().concat(ln);
+    });
+    return any ? smoothOpen(resample(ln, s, false), Math.round(6 / s), 2) : null;
+  };
+  var rim1 = null;
+  if (rim) { if (rim.ext && endsOnly) { refExt = extendOpen(rimLine(rim.ext), diag, s); lane = Lanes(refExt, side, W * 0.5); } }
+  else if (edge2 && o.wedge === "force" && o.seam !== "old" && endsOnly) {
+    var on1 = alongFence(refEdge, 35), on2 = outer2 && !bendOnly ? null : alongFence(edge2, 45);
+    if (on1) { rim1 = on1; refExt = extendOpen(on1, diag, s); lane = Lanes(refExt, side, W * 0.5); }
+    if (on2) { edge2 = on2; bendOnly = "done"; outer2 = false; stepIn = null; }   // no real step, only a bend: beside the fence all the way
+  }
+  if (o.onlyRims) { res.rim = { ref: rimPack(refEdge), ext: rimPack(rim1), edge2: rimPack(edge2), outer2: outer2, bend: bendOnly, side: sideOn, step: rimPack(stepIn), flat: !!res.flatWedge }; return res; }
   if (edge2) {
-    var E1 = resample(refEdge, 2, false), E2 = resample(outer2 ? extendOpen(edge2, diag, s) : edge2, 2, false);
+    var E1 = resample(o.wedge === 'force' && o.seam !== 'old' ? refExt : refEdge, 2, false), E2 = resample(outer2 || o.wedge === 'force' && o.seam !== 'old' ? extendOpen(edge2, diag, s) : edge2, 2, false);
     // nearest of a row of points at most 2 m apart: from a point much farther than the best so far whole stretches are skipped (first guess: the nearest one of the last call)
     var minTo = function (pts, p) {
       var i0 = pts.last || 0, b = Math.hypot(pts[i0].e - p.e, pts[i0].n - p.n); for (var q = 0; q < pts.length;) { var d = Math.hypot(pts[q].e - p.e, pts[q].n - p.n); if (d < b) { b = d; pts.last = q; } q += Math.max(1, Math.floor((d - b) / 2.001)); }
@@ -1519,7 +1728,7 @@ function planSteps(boundary, o) {
     var ps = [], empty = 0, ok = nearFirst ? function (p) { return workOk(p) && nearFirst(p); } : workOk;
     // runs split by a short gap (a corner of a headland strip, a few metres) are one pass: the machine simply works
     // through the gap (if it stays clear of the fence there) instead of two short passes with a turn at each end
-    var gapMax = Math.max(2 * W, R);
+    var gapMax = Math.max(2 * W, R), edgeG1 = nearFirst && o.wedge === "force" && !o.wedgeTry ? new SegGrid(segsOf(refExt, false), 5) : null;
     // a corner of the fence that sticks a little into a lane must not cut it in two: the pass gives way there (up to 1 m).
     // Only the first lane, the one that runs beside the reference edge
     var lane0 = lf(0);
@@ -1559,11 +1768,13 @@ function planSteps(boundary, o) {
     for (var L = 0; L < 400; L++) {
       if (!ps.length && L * W > 1.2 * diag + 2 * W) break;   // past the whole field
       var line = lf(L); if (line.length < 2) break;
+      if (edgeG1) { var fold1 = 0.85 * ((endsOnly ? 0.5 : headWidth / W + 0.5) + L) * W; ok = function (p) { return workOk(p) && nearFirst(p) && edgeG1.minDist(p, fold1 + W) >= fold1; }; }   // (see fold below)
       var rs = runsOk(line);
       if (!rs.length) { if (ps.length > 0 && ++empty > 3) break; continue; }
       empty = 0;
       rs.forEach(function (run) { ps.push({ lane: L, pts: resample(run, s, false) }); });
     }
+    if (edgeG1) ok = function (p) { return workOk(p) && nearFirst(p); };
     var neg = [], emptyN = 0;
     for (var Ln = 0; Ln < 200; Ln++) {
       var lineN = laneNeg(Ln); if (lineN.length < 2) break;
@@ -1620,6 +1831,7 @@ function planSteps(boundary, o) {
     var side2 = pointInPoly(fence, { e: edge2[m3].e - d3.n * W * 0.5, n: edge2[m3].n + d3.e * W * 0.5 }) ? 1 : -1;
     var pointGrid = function (ps) { var a = []; ps.forEach(function (p) { p.pts.forEach(function (q) { a.push([q, q]); }); }); return new SegGrid(a, 5); };
     var fg = pointGrid(passes);
+    var edgeG2 = new SegGrid(segsOf(e2ext, false), 5), edgeIn2 = outer2 ? new SegGrid(segsOf(stepIn.base, false), 5) : null;
     function genSecond(delta, comp, ml) {   // second family: lanes from edge 2, all shifted by delta
       var lane2 = Lanes(e2ext, side2, (endsOnly ? W * 0.5 : headWidth + W * 0.5) + delta, comp), sec = [], emp = 0;
       if (outer2) {   // before the step a whole number of lanes between the two edges (a few cm closer), then W apart from the inner edge
@@ -1630,16 +1842,34 @@ function planSteps(boundary, o) {
       for (var L2 = 0; L2 < 400; L2++) {
         if (!sec.length && L2 * W > 1.2 * diag + 2 * W) break;
         var ln = lane2(L2); if (ln.length < 2) break;
-        var rs3 = runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W; });
+        // far from a bent edge a lane folds over itself: a piece much nearer to the edge than the lane is no pass
+        var inL = outer2 && L2 >= nU, fold = o.wedge === "force" && !o.wedgeTry ? 0.85 * (inL ? L2 - nU + 0.5 : (endsOnly ? 0.5 : headWidth / W + 0.5) + L2) * (outer2 && !inL ? wU : W) : 0, eG = inL ? edgeIn2 : edgeG2;
+        var rs3 = runsOf(ln, function (p) { return workOk(p) && !nearFirst(p) && fg.minDist(p, W) >= 0.6 * W && (!fold || eG.minDist(p, fold + W) >= fold); });
         // the lane right beside the step: it goes on through the headland band that ends at the corner of the step
         if (outer2) for (var j3 = rs3.length - 1; j3 > 0; j3--) {
           var i0 = ln.indexOf(rs3[j3 - 1][rs3[j3 - 1].length - 1]), i1 = ln.indexOf(rs3[j3][0]), g3 = ln.slice(i0 + 1, i1);
           if (openLength(ln.slice(i0, i1 + 1)) <= 2 * headWidth && g3.every(function (p) { return inField(p) && fenceGrid.minDist(p, W) >= halfClear && !nearFirst(p); })) rs3.splice(j3 - 1, 2, rs3[j3 - 1].concat(g3, rs3[j3]));
         }
         // a wide implement: a corner of the fence cuts the lane beside it in two. The pass goes on past the corner, neither half is left out
-        if (o.laid && W >= 9) for (var j4 = rs3.length - 1; j4 > 0; j4--) {
+        if (o.laid && W >= 9 || sideOn || bendOnly === "done" && L2 < 2) for (var j4 = rs3.length - 1; j4 > 0; j4--) {
           var i2 = ln.indexOf(rs3[j4 - 1][rs3[j4 - 1].length - 1]), i4 = ln.indexOf(rs3[j4][0]), g4 = ln.slice(i2 + 1, i4).map(function (p) { return nearFirst(p) ? null : besideCorner(p, 2); });
-          if (i2 >= 0 && i4 > i2 && openLength(ln.slice(i2, i4 + 1)) <= 4 * W && g4.every(function (p) { return p; })) rs3.splice(j4 - 1, 2, rs3[j4 - 1].concat(g4, rs3[j4]));
+          if (sideOn && i2 > 1 && i4 > i2 && i4 < ln.length - 2) {   // the fence juts out across the lane: round it on the inside, on a smooth line
+            var jA = Math.max(0, ln.indexOf(rs3[j4 - 1][0]), i2 - Math.round(6 / s)), jB = Math.min(ln.length - 1, ln.indexOf(rs3[j4][rs3[j4].length - 1]), i4 + Math.round(6 / s)), sh = [], mx9 = 0;
+            for (var q9 = jA; q9 <= jB; q9++) {
+              var u9 = dirOf(ln[Math.max(0, q9 - 1)], ln[Math.min(ln.length - 1, q9 + 1)]), c9 = 0, at9 = function (c) { return { e: ln[q9].e - u9.n * side2 * c, n: ln[q9].n + u9.e * side2 * c }; };
+              while (c9 <= 4 && !(inField(at9(c9)) && fenceGrid.minDist(at9(c9), W) >= halfClear)) c9 += 0.1;
+              sh.push({ c: c9, u: u9, p: ln[q9] }); mx9 = Math.max(mx9, c9);
+            }
+            if (mx9 <= 4 && openLength(ln.slice(i2, i4 + 1)) <= 25) {   // the shift rises and falls as one wave over all of the stretch
+              var nn = sh.length - 1, wave = sh.map(function (x, k) { var m = 0; sh.forEach(function (y, l) { var d = Math.abs(k - l) * s; m = Math.max(m, y.c - d * d / (2 * R)); }); return m; });
+              for (var it9 = 0; it9 < 3; it9++) wave = wave.map(function (v, k) { return k && k < nn ? Math.max(sh[k].c, (wave[k - 1] + v + wave[k + 1]) / 3) : 0; });
+              var way9 = sh.map(function (x, k) { return { e: x.p.e - x.u.n * side2 * wave[k], n: x.p.n + x.u.e * side2 * wave[k] }; });
+              if (way9.every(function (p) { return !nearFirst(p) && inField(p); })) {
+                rs3.splice(j4 - 1, 2, rs3[j4 - 1].filter(function (p) { return ln.indexOf(p) < jA; }).concat(way9, rs3[j4].filter(function (p) { return ln.indexOf(p) > jB; }))); continue;
+              }
+            }
+          }
+          if (i2 >= 0 && i4 > i2 && openLength(ln.slice(i2, i4 + 1)) <= Math.max(4 * W, bendOnly || sideOn ? 25 : 0) && g4.every(function (p) { return p; })) rs3.splice(j4 - 1, 2, rs3[j4 - 1].concat(g4, rs3[j4]));
         }
         var r3 = bestRun(rs3, ml || minLen);
         if (!r3) { if (sec.length > 0 && ++emp > 3) break; continue; }
@@ -1942,7 +2172,56 @@ function planSteps(boundary, o) {
       for (var kq = second.length - 1; kq >= 0; kq--) passes.push({ lane: lastLane + 1 + (second.length - 1 - kq), pts: second[kq].pts, fam2: true, ln: second[kq].ln });
       closeFams(passes.slice(0, firstCount), passes.slice(firstCount), laneOf);
       fillSeam();
+      if (o.wedge === "force" && o.seam !== "old") { closeHoles(); if (sideOn || outer2) fillCorners(); }
     } else edge2 = null;
+    // a hole left at the seam beside the other family (its lane bends away there): the pass that ended before it goes on
+    // along its own lane until the hole is closed
+    function closeHoles() {
+      passes.forEach(function (p, i) {
+        var ln = i < firstCount ? laneOf(p.lane) : p.ln; if (!ln || ln.length < 3) return;
+        [0, 1].forEach(function (endIx) {
+          var pts = p.pts, tip = endIx ? pts[pts.length - 1] : pts[0], bi = 0, bd = 1e18, st = endIx ? 1 : -1;
+          for (var q = 0; q < ln.length; q++) { var dq = dist(ln[q], tip); if (dq < bd) { bd = dq; bi = q; } }
+          if (bd > 2) return;
+          var g = new SegGrid([].concat.apply([], passes.map(function (x) { return segsOf(x.pts, false); })), 5), add = [], len = 0, area = 0, upTo = 0, prev = tip;
+          for (var k = bi + st; k >= 0 && k < ln.length && len < 3 * W + 10; k += st) {
+            var c = ln[k]; if (!workOk(c)) break;
+            var l = dist(prev, c), d = dirOf(prev, c), here = 0; if (l < 0.01) continue;
+            for (var w = -W / 2 + 0.125; w < W / 2; w += 0.25) { var z = { e: c.e + d.n * w, n: c.n - d.e * w }; if (g.minDist(z, W) > W / 2 + 0.05 && workOk(z)) here += 0.25 * l; }
+            add.push(c); len += l; prev = c; if (here > 0.1 * l) { area += here; upTo = add.length; }
+          }
+          if (area < Math.max(4, 0.4 * W)) return;
+          add = add.slice(0, upTo); p.pts = endIx ? pts.concat(add) : add.reverse().concat(pts);
+        });
+      });
+    }
+    // a corner left at the headland where the families part: a short pass there, along the next lane of either family
+    function fillCorners() {
+      var kL = passes[firstCount - 1].lane, lines = [0, 1, 2].map(function (k) { return laneOf(kL + k); }).concat(passes.slice(firstCount, firstCount + 3).map(function (p) { return p.ln; }));
+      if (second.fullLast && second.fullLast.length > 2) lines.push(offsetOpen(second.fullLast, W * side2, s));
+      if (outer2) passes.slice(firstCount).forEach(function (p) { lines.push(p.ln); if (stepIn && p.ln && p.ln.length > 2) [1, -1].forEach(function (z) { lines.push(offsetOpen(p.ln, W * z, s)); }); });
+      for (var turn = 0; turn < 4; turn++) {
+        var g = new SegGrid([].concat.apply([], passes.map(function (x) { return segsOf(x.pts, false); })), 5), bestC = null;
+        lines.forEach(function (ln) {
+          if (!ln || ln.length < 3) return;
+          var cur = null, end = function () { if (cur && cur.area >= Math.max(4, 0.4 * W) && (!bestC || cur.area > bestC.area)) bestC = cur; cur = null; };
+          for (var k = 1; k < ln.length; k++) {
+            var c = ln[k], l = dist(ln[k - 1], c), d = dirOf(ln[k - 1], c), here = 0; if (l < 0.01) continue;
+            if (!workOk(c)) { end(); continue; }
+            for (var w = -W / 2 + 0.125; w < W / 2; w += 0.25) { var z = { e: c.e + d.n * w, n: c.n - d.e * w }; if (g.minDist(z, W) > W / 2 + 0.05 && workOk(z)) here += 0.25 * l; }
+            if (here > 0.1 * l) { if (!cur) cur = { ln: ln, a: k, area: 0 }; cur.b = k; cur.area += here; }
+            else if (cur && (k - cur.b) * s > 2) end();
+          }
+          end();
+        });
+        if (!bestC) return;
+        var a = bestC.a, b = bestC.b, need = function () { return openLength(bestC.ln.slice(a, b + 1)) < minLen + 2; };   // long enough to be driven
+        for (var x9 = 0; x9 < 60 && need(); x9++) { if (a > 0 && workOk(bestC.ln[a - 1])) a--; if (b < bestC.ln.length - 1 && workOk(bestC.ln[b + 1])) b++; }
+        if (need()) return;
+        for (var j = firstCount; j < passes.length; j++) passes[j].lane++;
+        passes.splice(firstCount, 0, { lane: passes[firstCount].lane - 1, pts: resample(bestC.ln.slice(a, b + 1), s, false), fam2: true, ln: bestC.ln });
+      }
+    }
     // the two families do not quite meet: one more pass along the middle of the strip left between them
     function fillSeam() {
       var gL = new SegGrid([].concat.apply([], passes.slice(0, firstCount).map(function (p) { return segsOf(p.pts, false); })), 5);
@@ -2061,7 +2340,7 @@ function planSteps(boundary, o) {
   }
   // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
   // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
-  if (endsOnly && o.extra && !o.halfW && (!res.wedge || outer2 || o.edgeThin)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
+  if (endsOnly && o.extra && !o.halfW && (!res.wedge || outer2 || sideOn || o.edgeThin)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
     var D = W * 0.5 + (+o.clear || 0), q, k;
     // the line at a steady D from the fence (exact offset; only the corners too sharp to drive are rounded)
     var exact = offsetClosedExact(simplifyClosed(fence, 0.1), D);
@@ -2083,7 +2362,18 @@ function planSteps(boundary, o) {
       var lr = j2[j2.length - 1]; if (j2.length > 1 && dist(lr[lr.length - 1], j2[0][0]) <= 3 * W) { j2[0] = lr.concat(j2[0]); j2.pop(); }
       runs = j2;
     }
-    if (o.laid && W >= 9) {   // a wide implement does not follow the fence round a sharp corner: one pass along every side
+    var own = o.rims && o.rims.lines && W > 3.01;
+    if (own) {   // beside the kept outer lines, half the width from them
+      runs = [];
+      o.rims.lines.forEach(function (a) {
+        var c = null, la = rimLine(a), at = la.filter(function (p) { return fenceGrid.minDist(p, 5) < 1.5; }).length;
+        if (at < 0.5 * la.length) return;   // a line of another part of the field
+        offsetOpen(la, D, s).forEach(function (p) {
+          if (!inField(p) || fenceGrid.minDist(p, D + 1) < D * 0.9 || endGrid.minDistStrip(p, headWidth + 1) < headWidth - 0.01) { c = null; return; }
+          if (!c) { c = []; runs.push(c); } c.push(p);
+        });
+      });
+    } else if (o.laid && W >= 9) {   // a wide implement does not follow the fence round a sharp corner: one pass along every side
       var bent = []; runs.forEach(function (r) {
         var m = Math.max(1, Math.round(R / s)), c = [];
         r.forEach(function (p, i) {
@@ -2095,7 +2385,7 @@ function planSteps(boundary, o) {
     }
     var added = [];
     runs.forEach(function (r) {
-      if (openLength(r) < Math.max(4 * W, 20)) return;
+      if (openLength(r) < (own ? Math.max(1.5 * W, 15) : Math.max(4 * W, 20))) return;
       // bare ground in the strip this pass would cover (across its width, inside the field, not reached by a pass)
       var bare = 0;
       for (var i2 = 1; i2 < r.length; i2++) {
@@ -2149,7 +2439,7 @@ function planSteps(boundary, o) {
         var dd = dirOf(P.pts[i3 - 1], P.pts[i3]), ds = dist(P.pts[i3 - 1], P.pts[i3]);
         for (var o3 = -2; o3 <= 2; o3++) {
           var x = { e: P.pts[i3].e - dd.n * o3 * W / 5, n: P.pts[i3].n + dd.e * o3 * W / 5 };
-          if (workOk(x) && bg.minDist(x, W) > W * 0.5 && og.minDist(x, W) > W * 0.5) bare += ds * W / 5;
+          if ((own ? workIn(x) : workOk(x)) && bg.minDist(x, W) > W * 0.5 && og.minDist(x, W) > W * 0.5) bare += ds * W / 5;
         }
       }
       return bare >= 10;
@@ -2215,6 +2505,11 @@ function planSteps(boundary, o) {
   });
   passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
   res.passes = passes;
+  if (o.onlyPasses) {   // m2 of the work area no pass reaches
+    var og9 = new SegGrid([].concat.apply([], passes.map(function (P) { return segsOf(P.pts, false); })), 5), c9 = 0;
+    for (var x9 = minE; x9 < maxE; x9 += 0.5) for (var y9 = minN; y9 < maxN; y9 += 0.5) { var p9 = { e: x9, n: y9 }; if (workOk(p9) && !og9.near(p9, W / 2 + 0.05)) c9++; }
+    res.bare = c9 / 4; return res;
+  }
   // a headland line ending inside the field (an inner corner) runs on straight to the first pass it meets
   (function () {
     var psg = []; passes.forEach(function (P) { for (var i7 = 1; i7 < P.pts.length; i7++) psg.push([P.pts[i7 - 1], P.pts[i7]]); });
@@ -4311,17 +4606,37 @@ function workCellsOf(res) {
   return res.workCells = w;
 }
 // a plan that can be stored: what its functions are needed for later is worked out now, the functions are left out
+// ground of the field that neither a pass nor a headland lap works
+function leftOver(r) {
+  var F = r.fence; if (!F || !r.plan4) return 0;
+  var c = 0.5, x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (p) { x0 = Math.min(x0, p.e); x1 = Math.max(x1, p.e); y0 = Math.min(y0, p.n); y1 = Math.max(y1, p.n); });
+  var nx = Math.ceil((x1 - x0) / c) + 1, ny = Math.ceil((y1 - y0) / c) + 1, on = new Uint8Array(nx * ny), inF = polyTester(F), sum = 0;
+  var row = function (e, n, h, w) { var ue = Math.cos(h), un = -Math.sin(h); for (var k = -w / 2; k <= w / 2; k += 0.25) { var i = Math.floor((e + ue * k - x0) / c), j = Math.floor((n + un * k - y0) / c); if (i >= 0 && j >= 0 && i < nx && j < ny) on[i * ny + j] = 1; } };
+  r.plan4.forEach(function (p) { if (!p.mwork) return; var h = Math.atan2(p.e - p.me, p.n - p.mn), z = p.sx || 0; row(p.me + Math.cos(h) * z, p.mn - Math.sin(h) * z, h, p.w || r.o.W); });
+  (r.headLines || []).forEach(function (l) { resample(l, 0.3, false).forEach(function (p, i, a) { var q = a[i + 1] || a[i - 1]; if (q) row(p.e, p.n, a[i + 1] ? headOf(p, q) : headOf(q, p), l.w || (r.half ? 2 : 1) * r.o.W); }); });
+  for (var i = 0; i < nx; i++) for (var j = 0; j < ny; j++) if (!on[i * ny + j] && inF({ e: x0 + (i + 0.5) * c, n: y0 + (j + 0.5) * c })) sum += c * c;
+  return sum;
+}
 function storedPlan(boundary, o) {
   var lq = layoutOptions(boundary, o); if (lq) { var l3 = planField(boundary, lq); if (!l3.error) o = withLayout(o, layoutOf(boundary, l3)); }   // (done before by planLayout in a worker)
-  var r = planField(boundary, o), x = {}; if (r.error || !r.plan4) return { error: r.error || "no plan" };
+  if (o.W !== 3) o = withOuter(boundary, o);
+  var o1 = o; if (o.W !== 3 && o.rims && o.rims.lines) { o1 = {}; for (var k1 in o) o1[k1] = o[k1]; o1.rims = {}; for (var k2 in o.rims) if (k2 !== "lines") o1.rims[k2] = o.rims[k2]; }
+  var r = planField(boundary, o), x = {};
+  // the lines kept along the sides leave clearly more ground (narrow parts of the field, where half of the implement works): without them there
+  if (o !== o1) {
+    var b1 = r.error || !r.plan4 ? 1e18 : leftOver(r);
+    if (b1 > 25) { var r1 = planField(boundary, o1); if (!r1.error && r1.plan4 && leftOver(r1) < b1 - 20) { r = r1; o = o1; } }
+  }
+  if (r.error || !r.plan4) return { error: r.error || "no plan" };
   uncoveredOf(r); r.headRing = headlandRingOf(r); workCellsOf(r);
   for (var k in r) if (typeof r[k] !== "function") x[k] = r[k];
-  x.layout = o.layout || (o.split && splitField(boundary, { W: 3 }) ? layoutOf(boundary, r) : null);
+  x.layout = o.layout || (o.split && sideLaid(boundary, o) === o && splitField(boundary, { W: 3 }) ? layoutOf(boundary, r) : null);
+  var ou = withOuter(boundary, x.layout ? withLayout(o, x.layout) : o); if (ou.rims) { x.rims = x.rims || {}; x.rims.lines = ou.rims.lines; }
   return x;
 }
 // a wide implement on a field without a kept division: that is worked out first, its parts at the same time as well
 function planLayout(boundary, o, newWorker, go) {
-  var q = layoutOptions(boundary, o); if (!q) return go(o);
+  var q = layoutOptions(boundary, o), go2 = go; go = function (y) { go2(y.W !== 3 ? withOuter(boundary, y) : y); }; if (!q) return go(o);
   planAsync(boundary, q, function () { var r = planField(boundary, q); return r.error ? null : layoutOf(boundary, r); }, newWorker, function (lay) { PARTMS = []; go(lay ? withLayout(o, lay) : o); });
 }
 if (typeof module !== "undefined") module.exports = { layoutOptions: layoutOptions, layoutOf: layoutOf, withLayout: withLayout, storedPlan: storedPlan, planFrom: planFrom, headlandRingOf: headlandRingOf, uncoveredOf: uncoveredOf, planField: planField, planStats: planStats, driveOnWorked: driveOnWorked };
@@ -4369,22 +4684,32 @@ if (typeof document !== "undefined") (function () {
       if (l.parts && old[i][1] !== true) l.wedge = l.wedge.map(function () { return "auto"; });
       localStorage.setItem("autorouterCut2" + k, JSON.stringify(l));
     }
+    if (l && !l.parts && !l.ref) l = null;   // "no cut" of an earlier version could come from any width and choice: asked for once more, with 3 m
     return l && !l.parts && o.split === "force" ? get("autorouterCut2f" + k) : l;
   }
   function layPut(b, o, l) {
     var k = layKey(b, o), h = localStorage.getItem("autorouterCut2" + k);
+    if (h && !JSON.parse(h).parts && !JSON.parse(h).ref) h = null;
     if (!h) { if (!l.parts && o.split === "force") return; localStorage.setItem("autorouterCut2" + k, JSON.stringify(l)); }
     else if (o.split === "force" && !JSON.parse(h).parts) localStorage.setItem("autorouterCut2f" + k, JSON.stringify(l));
   }
-  function layLoad(o) { if (o.split && boundary) try { var l = layGet(boundary, o); if (l) o.layout = l; } catch (e) {} return o; }
+  // the outer edges (see rimOf): what is kept stays, a plan only adds what was missing (another choice of the wedge, another part)
+  function rimLoad(b) { try { return JSON.parse(localStorage.getItem("autorouterRims1" + layKey(b)) || "null"); } catch (e) { return null; } }
+  function rimSave(b, r) {
+    if (!r || !r.rims) return; var h = rimLoad(b) || {}, any = false;
+    for (var k in r.rims) if (!h[k]) { h[k] = r.rims[k]; any = true; }
+    if (any) try { localStorage.setItem("autorouterRims1" + layKey(b), JSON.stringify(h)); } catch (e) {}
+  }
+  function layLoad(o) { if (boundary) { var rm = rimLoad(boundary); if (rm) o.rims = rm; } if (o.split && boundary) try { var l = layGet(boundary, o); if (l) o.layout = l; } catch (e) {} return o; }
   function laySave(b, o, r) {   // -> the options with the division, as the next plan will have them
+    rimSave(b, r);
     if (!r || !r.layout || o.layout) return o;
     try { layPut(b, o, r.layout); } catch (e) { return o; }
     return withLayout(o, JSON.parse(JSON.stringify(r.layout)));
   }
   $("btnCut").onclick = function () { if (!boundary) return; try {
-    var k = layKey(boundary); Object.keys(localStorage).forEach(function (x) { if (x.indexOf("autorouterCut") === 0 && x.indexOf(k) > 0) localStorage.removeItem(x); });
-  } catch (e) {} stopWork(); BASE = WAYS = null; PARTS = {}; run(); };
+    var k = layKey(boundary); Object.keys(localStorage).forEach(function (x) { if ((x.indexOf("autorouterCut") === 0 || x.indexOf("autorouterRims") === 0) && x.indexOf(k) > 0) localStorage.removeItem(x); });
+  } catch (e) {} stopWork(); BASE = WAYS = null; PARTS = {}; RIMS = {}; run(); };
   function setBoundary(pts) {
     if (pts.length < 3) { $("info").textContent = "Granica nije učitana (treba najmanje 3 točke)."; return; }
     clearTimeout(reTimer); stale(false); boundary = pts; if (pts.length > 2) seamLoad(); res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
@@ -4524,7 +4849,18 @@ if (typeof document !== "undefined") (function () {
       res.passes.forEach(function (p, i) { var m = p.pts[p.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(p.label, X(m) - 6, Y(m) + 4); });
       ctx.strokeStyle = "#ef5350"; ctx.lineWidth = 2 * dpr; poly(res.refEdge); ctx.stroke();
       if (res.edge2) { ctx.strokeStyle = "#42a5f5"; poly(res.edge2); ctx.stroke(); }
+      ctx.strokeStyle = "#d500f9"; ctx.lineWidth = 2.5 * dpr; ctx.setLineDash([10 * dpr, 7 * dpr]); (res._rims || (res._rims = fenceRims())).forEach(function (l) { poly(l); ctx.stroke(); }); ctx.setLineDash([]);
     }
+  }
+  // the kept outer lines (see withOuter), the two along a cut drawn once
+  function fenceRims() {
+    var out = [];
+    (res.rims && res.rims.lines || []).forEach(function (a) {
+      var sg = []; out.forEach(function (l) { sg = sg.concat(segsOf(l, false)); });
+      var g = new SegGrid(sg.length ? sg : [[{ e: 1e7, n: 1e7 }, { e: 1e7, n: 1e7 + 1 }]], 5), c = null;
+      rimLine(a).forEach(function (p) { if (g.minDist(p, 2) < 0.7) { c = null; return; } if (!c) { c = []; out.push(c); } c.push(p); });
+    });
+    return out.filter(function (l) { return l.length > 1; });
   }
   // step 4: the exact swept area of the implement between two plan points: quads between consecutive implement positions,
   // width W across its own heading (opaque; short pieces that overlap a little, a single long path is very slow to fill)
@@ -4596,7 +4932,7 @@ if (typeof document !== "undefined") (function () {
   // the version of the page, the boundary and every option, so a stored plan is always the one that would come out now
   var runNo = 0, KEEP = 150, VER = "plan " + document.querySelector("header small").textContent + " ";
   function planKey(b, o) {
-    var t = JSON.stringify(o) + b.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join(";"), h1 = 0x811c9dc5, h2 = 5381;
+    var t = JSON.stringify(o, function (k, v) { return k === "rims" ? undefined : v; }) + b.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join(";"), h1 = 0x811c9dc5, h2 = 5381;
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2, 33) + c | 0; }
     return VER + t.length + "_" + (h1 >>> 0).toString(36) + "_" + (h2 >>> 0).toString(36);
   }
@@ -4615,7 +4951,7 @@ if (typeof document !== "undefined") (function () {
     var code = $("planner").textContent + "\nonmessage = function (e) { var d = e.data;" +
       " if (d.part) { timesReset(); var p = null; try { p = plainOf(planOnePart(d.part, d.q)); } catch (x) {} postMessage({ part: p, times: TIMES }); return; }" +
       " timesReset(); var fresh = function () { return new Worker(URL.createObjectURL(new Blob([CODE], { type: 'text/javascript' }))); };" +
-      " planLayout(d.b, d.o, fresh, function (o) { if (o !== d.o) postMessage({ lay: o.layout }); planAsync(d.b, o, function () { try { return d.from ? planFrom(d.b, o, d.from, d.done) : storedPlan(d.b, o); } catch (x) { return { error: String(x) }; } }," +
+      " planLayout(d.b, d.o, fresh, function (o) { if (o.layout && !d.o.layout) postMessage({ lay: o.layout }); planAsync(d.b, o, function () { try { return d.from ? planFrom(d.b, o, d.from, d.done) : storedPlan(d.b, o); } catch (x) { return { error: String(x) }; } }," +
       " fresh, function (r) { r.times = timesOf(); postMessage(r); }); }); };";
     return URL.createObjectURL(new Blob(["var CODE = " + JSON.stringify(code) + ";\n" + code], { type: "text/javascript" }));   // CODE: for the workers it starts itself
   };
@@ -4677,6 +5013,7 @@ if (typeof document !== "undefined") (function () {
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
         (res.parts ? "\nPolje podijeljeno na " + res.parts.length + " dijela" + (res.splitAuto ? " (auto: u jednom komadu ostalo bi " + res.splitAuto.from.toFixed(0) + " m² neobrađeno, ovako " + res.splitAuto.to.toFixed(0) + " m²)" : "") : "") +
+        (res.rims ? "\nProlazi uz među: spremljeni uz polje, isti za svaku širinu" : "") +
         (res.parts && o.layout ? "\nRez, smjer i klin: spremljeni uz polje, isti za svaku širinu" : "") +
         (res.o.halfW || res.passes.some(function (p) { return p.w; }) ? "\nPreusko za cijeli zahvat: " + (res.o.halfW ? "polje" : "uski krak") + " – radi samo lijeva ili desna polovica stroja" : "") +
         (res.wedgeOn ? "\nKlin auto: uključen (promjena smjera " + res.wedgeOn.to + " umjesto " + res.wedgeOn.from + ")" : "") +
