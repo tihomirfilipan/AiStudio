@@ -1,3 +1,8 @@
+• AutoRouter v206: rez polja, smjer i klin spremaju se uz polje i isti su za svaku širinu stroja. Druga širina (npr. 11 ili 15 m) samo prilagodi prolaze pa se plan brže izračuna. Novi rez samo na tipku „Izračunaj rez polja iznova“.
+• Gdje je polje ili krak preuzak za široki stroj, vozi se s pola zahvata, tamo i natrag (npr. desni krak na MELINJAKU na 15 m).
+• Široki strojevi: prolaz uz među više ne zavija krivo oko uvučenog kuta, a uvratina je ucrtana i na uskim krajevima polja.
+
+Verzija 0.1.19
 • AutoRouter v205: podijeljeno polje više ne ide preko međe. Dio polja je na blagom zavoju međe išao ravno, do 1 m izvan nje (npr. MELINJAK), sad prati pravu među.
 • Crveno „neobrađeno“ više se ne prikazuje tamo gdje prolaze uvratine, jer se one obrađuju posebno.
 • Snimljena putanja sprema se sigurno: prvo u privremenu datoteku, zatim zamjena, a prethodna ostaje kao RecPath.txt.bak.
