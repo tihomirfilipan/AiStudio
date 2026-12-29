@@ -1,3 +1,7 @@
+• AutoRouter v200: ravan rez ostaje i kad je zbijanje isključeno. Na suženju uz ravan rez dodan je prolaz uz među, da kut ne ostane neobrađen.
+• Podijeljeno polje se računa brže, pogotovo kad se nakon prvog plana promijeni postavka.
+
+Verzija 0.1.13
 • AutoRouter v199: ravan rez na suženju radi s priključkom na bilo kojoj udaljenosti iza osovine (na MELINJAKU je s 2,5 m ostajao kos). Uz među kraka po potrebi ide dodatni prohod.
 • Podijeljeno polje se računa brže: dijelovi se računaju istovremeno.
 
