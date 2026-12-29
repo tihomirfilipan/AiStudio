@@ -1,3 +1,6 @@
+• AutoRouter v202: rotobrana više ne mijenja okrete, voze se uz među kao i bez nje. Uvratina je za jedan prohod šira, a stroj se diže i spušta na tom rubu, dok traktor još vozi ravno. Tako uz uvratinu ne ostaju trokuti.
+
+Verzija 0.1.211
 • AutoRouter v201: na suženju uz ravan rez uvratina je jednako široka kao na ostatku polja, a trake u sredini suženja su kraće. Dodatni prolaz uz tu među više ne treba.
 
 Verzija 0.1.210
