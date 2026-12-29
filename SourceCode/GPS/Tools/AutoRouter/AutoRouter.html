@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v206</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v207</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -608,7 +608,8 @@ function layoutOf(boundary, r) {
   var parts = corners.map(function (z) {
     return z.map(function (p) { if (!num.has(p)) { var i = boundary.indexOf(p); num.set(p, pts.length); pts.push(i >= 0 ? i : { e: p.e, n: p.n }); } return num.get(p); });
   });
-  return { pts: pts, parts: parts, refs: r.parts.refs || null, wedge: r.wedges };
+  // which parts have a wedge is known only from a plan that chose by itself; else it is left to the plan of every part
+  return { pts: pts, parts: parts, refs: r.parts.refs || null, wedge: r.wedges.map(function (w) { return r.o.wedge === true ? w : "auto"; }) };
 }
 function layoutParts(boundary, lay) {
   var pts = lay.pts.map(function (p) { return typeof p === "number" ? boundary[p] : p; }), parts = lay.parts.map(function (z) { return z.map(function (i) { return pts[i]; }); });
@@ -652,7 +653,7 @@ function layoutFor(boundary, o) {
       zb.forEach(function (p, k) { var q = zb[(k + 1) % zb.length]; if (zs.indexOf(p) >= 0 && zs.indexOf(q) >= 0) return; var d = new SegGrid([[p, q]], 5).minDist(rf, 500); if (!nb || d < nb.d - 0.01) nb = { d: d, m: { e: (p.e + q.e) / 2, n: (p.n + q.n) / 2 } }; });
       if (nb && nb.d > 2) rf = nb.m;
     }
-    list.splice(i, 1, best[0], best[1]); refs.splice(i, 1, big ? null : rf, big ? rf : null); wedge.splice(i, 1, !big && w0, big && w0);
+    list.splice(i, 1, best[0], best[1]); refs.splice(i, 1, big ? null : rf, big ? rf : null); wedge.splice(i, 1, big ? null : w0, big ? w0 : null);
   }
   if (!any) return parts;
   list.refs = refs; var out = onFence([list], boundary)[0]; out.wedge = wedge; return out;
@@ -660,7 +661,7 @@ function layoutFor(boundary, o) {
 // the options for the plan the division of a field is taken from, or null when it is not needed (narrow implement, nothing to cut)
 function layoutOptions(boundary, o) {
   if (!o.split || o.layout || o.W < 9 || !splitField(boundary, { W: 3 })) return null;
-  var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.W = 3; q.behind = Math.min(3, o.behind); q.laps = 0; q.roto = 0; q.edgeSq = 0; q.edgeAuto = false; return q;
+  var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.W = 3; q.behind = Math.min(3, o.behind); q.laps = 0; q.roto = 0; q.edgeSq = 0; q.edgeAuto = false; q.wedge = true; return q;
 }
 function withLayout(o, lay) { var q = {}; for (var k in o) q[k] = o[k]; q.layout = lay; return q; }
 var WAYS = null;   // the field in one piece, only as far as the ways between the parts need it
@@ -680,19 +681,36 @@ function planLaid(boundary, o) {   // the field in the parts of the kept divisio
   if (o.from) x.turned = planParts(parts, base, o, o.from, parts.refs);
   return x;
 }
+// kept as one piece: no other width cuts the field
+function whole1(o) { if (!o.layout || o.layout.parts || o.W >= 9 || !o.split) return o; var q = {}; for (var k in o) q[k] = o[k]; q.split = false; delete q.layout; return q; }
 function planField(boundary, o) {
+  o = whole1(o);
   var x = hasLayout(o) ? planLaid(boundary, o) : null;
   if (x && (o.layout && o.layout.parts || o.W < 9)) return x;
   // an arm was cut off a field that otherwise stays in one piece: only when that leaves clearly less ground
-  var w = halfWhereNarrow(boundary, o, planBest(boundary, o, planWhole));
+  var u = o; if (o.layout && !o.layout.parts && o.split) { u = {}; for (var k in o) u[k] = o[k]; u.split = false; }
+  var w = halfWhereNarrow(boundary, o, planBest(boundary, u, planWhole));
   return x && (w.error || uncoveredCells(w, true).area > uncoveredCells(x, true).area + 100) ? x : w;
 }
 // too narrow for the whole width of a wide implement: there and back with half of it, where that works clearly more ground
+// an arm is left through its open end: begun at the far one, there was no room to turn round there. One lap deeper there is
+function roomToTurn(boundary, z) {
+  var o = z.o, far = function (x) { var s = x.steps[0], P = s.pass; return dist(s.rev ? P.b : P.a, o.vehicle) > dist(s.rev ? P.a : P.b, o.vehicle); };
+  if (z.error || !o.isPart || !o.vehicle || z.laps > 2 || !far(z)) return z;
+  var q = {}; for (var k in o) q[k] = o[k]; q.laps = 3; var d = planPart(boundary, q); return d.error || !d.plan4 || far(d) ? z : d;
+}
 function halfWhereNarrow(boundary, o, r) {
+  if (r.o && r.o.halfW && r.steps && r.steps.length) return roomToTurn(boundary, r);
   if (o.W < 9 || r.parts || !tooNarrow(boundary, o.W) || r.o && r.o.halfW) return r;
   var ok = !r.error && r.plan4, b = ok ? bareArea(r, true) : 1e9; if (b < Math.max(100, 0.05 * Math.abs(signedArea(boundary)))) return r;
   var q = {}; for (var k in o) q[k] = o[k]; q.W = o.W / 2; q.halfW = true; q.wedge = false; q.split = false; delete q.layout;
-  var z = planPart(boundary, q); return z.error || !z.plan4 || bareArea(z, true) > 0.6 * b ? r : z;
+  q.shortEnds = true;   // its ends are hardly longer than the implement, they are no sides
+  var z = planPart(boundary, q), left = function (x) { return x.error || !x.plan4 ? 1e9 : bareArea(x, true); }, bz = left(z);
+  if (bz > Math.max(60, 0.03 * Math.abs(signedArea(boundary)))) {
+    q.shortEnds = false; var y = planPart(boundary, q), by = left(y); if (by < 0.8 * bz) { z = y; bz = by; }
+  }
+  if (bz < 1e9) z = roomToTurn(boundary, z);
+  return bz > 0.6 * b ? r : z;
 }
 function planBest(boundary, o, plan) {   // plan: planWhole for a field, planPart for one part of it
   var r = planRuns(boundary, o, plan); if (r.error || !r.plan4 || o.W < 9 || o.laps > 0) return r;
@@ -810,7 +828,10 @@ function doorOf(parts, i, o) {
 }
 function partOptions(parts, i, o, refs) {   // refs: see partRef, for the parts beside a straightened cut
   var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.split = false; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = doorOf(parts, i, o); delete q.layout;
-  if (parts.wedge) { q.wedge = o.wedge && parts.wedge[i] ? parts.wedge[i] === true && o.layout && o.layout.parts ? "force" : parts.wedge[i] : false; q.laid = true; }
+  if (parts.wedge) {
+    var w = parts.wedge[i], kept = o.layout && o.layout.parts;
+    q.wedge = !o.wedge || w === null ? false : o.wedge === "force" ? "force" : w === true && kept ? "force" : w === "auto" ? true : w; q.laid = true;
+  }
   if (refs && refs[i]) { q.refAt = refs[i]; q.edgeThin = true; q.endAt = cutEdges(parts.corners || parts, i); }
   return q;
 }
@@ -843,6 +864,7 @@ function partBack(part, x) {   // the functions of a plan that came from a worke
 }
 var IDLE = [];   // workers kept from the last plan: their code runs at full speed already
 function planAsync(boundary, o, run, newWorker, done) {
+  o = whole1(o);
   var jobs = [], pool = [], open = 0, over = false, b0 = false;
   var end = function () { if (over) return; over = true; stepTo(""); pool.forEach(function (w) { w.onmessage = w.onerror = null; if (w.busy) w.terminate(); else IDLE.push(w); }); done(run()); };
   try { if ((o.W < 9 || hasLayout(o)) && o.split && !o.halfW) jobs = partJobs(boundary, o); } catch (e) { jobs = []; }
@@ -909,14 +931,14 @@ function joinParts(parts, base, o, turned, refs) {
       });
       res.turns3.push([a3, res.plan3.length]); res.turns4.push([a4, res.plan4.length]); res.kinds3.push("shuttle"); res.kinds4.push("shuttle");
     }
-    var o3 = res.plan3.length, o4 = res.plan4.length, cp = function (off) { return function (p) { var y = {}; for (var q in p) y[q] = p[q]; y.step = p.step + off; if (x.o.W !== o.W) y.w = x.o.W; return y; }; };
+    var o3 = res.plan3.length, o4 = res.plan4.length, cp = function (off) { return function (p) { var y = {}; for (var q in p) y[q] = p[q]; y.step = p.step + off; if (x.o.W !== o.W && y.w === undefined) y.w = x.o.W; return y; }; };
     res.plan3 = res.plan3.concat(x.plan3.map(cp(ns0))); res.plan4 = res.plan4.concat(x.plan4.map(cp(ns0)));
     x.turns3.forEach(function (q) { res.turns3.push([q[0] + o3, q[1] + o3]); }); x.turns4.forEach(function (q) { res.turns4.push([q[0] + o4, q[1] + o4]); });
     res.kinds3 = res.kinds3.concat(x.kinds3 || []); res.kinds4 = res.kinds4.concat(x.kinds4 || []);
     var ps = x.passes.map(function (p) { var y = {}; for (var q in p) y[q] = p[q]; return y; });   // the part may be used in another way to cut the field too
     ps.forEach(function (p, q) { p.idx = np0 + q; if (x.o.W !== o.W) p.w = x.o.W; p.label = String(np0 + q + 1) + (x.wedge ? p.fam2 ? "D" : "L" : ""); });
     res.passes = res.passes.concat(ps); res.steps = res.steps.concat(x.steps); x.order.forEach(function (q) { res.order.push(np0 + q); });
-    res.headLines = res.headLines.concat((x.headLines || []).map(function (l) { if (x.o.W === o.W) return l; var c = l.slice(); c.lap = l.lap; c.w = x.o.W; return c; })); res.wedge = res.wedge || !!x.wedge;
+    res.headLines = res.headLines.concat((x.headLines || []).map(function (l) { if (x.o.W === o.W) return l; var c = l.slice(); c.lap = l.lap; c.w = x.half ? o.W : x.o.W; return c; })); res.wedge = res.wedge || !!x.wedge;
   });
   return bad ? null : res;
   };
@@ -973,9 +995,20 @@ function planPart(boundary, o) {
   if (r.error) return r;
   // headland lines (and the drawn fence) from the boundary with its corners kept sharp; passes and turns stay as they are
   var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk; if (r.o.roto > 0 && r.o.W < 9) { q.laps = r.laps; q.roto = 0; q.endMin = r.headWidth - r.o.W; } q.edgeAuto = false; q.edgeSq = 0;   // the passes of this run are not used
-  var h = planFieldOnce(boundary, q);
+  var h = planFieldOnce(boundary, q); if (r.o.halfW && !h.error && h.headLines) h.headLines = pairLaps(h.headLines, h.fence, r.o.W);
   if (!h.error && h.headLines && h.headLines.length) { r.headLines = o.laid && o.isPart && (o.W >= 9 || o.halfW) ? inHeadland(h.headLines, r) : h.headLines; r.fence = h.fence; }
   return r;
+}
+function pairLaps(lines, fence, W) {
+  var g = new SegGrid(segsOf(fence, true), 5), inF = polyTester(fence), out = [];
+  lines.forEach(function (l) {
+    if (l.lap % 2 || l.length < 3) return;
+    var next = lines.filter(function (x) { return x.lap === l.lap + 1; }), ng = next.length ? new SegGrid([].concat.apply([], next.map(function (x) { return segsOf(x, false); })), 5) : null;
+    var m = l[l.length >> 1], u = dirOf(l[(l.length >> 1) - 1], m), sd = [1, -1].map(function (z) { var p = { e: m.e - u.n * z * W / 2, n: m.n + u.e * z * W / 2 }; return !inF(p) ? -1e9 : ng ? -ng.minDist(p, 4 * W) : g.minDist(p, 4 * W); });
+    var c = offsetOpen(l, (sd[0] >= sd[1] ? 1 : -1) * W / 2, 0.5); if (c.length < 2) return;
+    c = extendOpen(c, W, 0.5).filter(inF); if (c.length > 1) { c.lap = l.lap / 2; out.push(c); }
+  });
+  return out.length ? out : lines;
 }
 // headland lines only where the headland is: a line that runs on across the passes (more than a width of it) is cut off there
 function inHeadland(lines, r) {
@@ -1023,7 +1056,7 @@ function bareCells(r, all) {   // m2 of the work area the implement never works;
   for (var i = 1; i < p.length; i++) {
     var a = p[i - 1], b = p[i]; if (!a.work || !b.work) continue; hw = (b.w || r.o.W) / 2 + 0.05;
     var ae = a.me !== undefined ? a.me : a.e, an = a.me !== undefined ? a.mn : a.n, be = b.me !== undefined ? b.me : b.e, bn = b.me !== undefined ? b.mn : b.n;
-    var ux = Math.cos(b.h), uy = -Math.sin(b.h), l = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / 0.12));
+    var ux = Math.cos(b.h), uy = -Math.sin(b.h); if (b.sx) { ae += ux * b.sx; be += ux * b.sx; an += uy * b.sx; bn += uy * b.sx; } var l = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / 0.12));
     for (var q = 0; q < l; q++) for (var w = -hw; w <= hw; w += 0.12) { var gx = Math.floor((ae + (be - ae) * q / l + ux * w) / c) - cx, gy = Math.floor((an + (bn - an) * q / l + uy * w) / c) - cy; if (gx >= 0 && gy >= 0 && gx < nx && gy < ny) cov[gx * ny + gy] = 1; }
   }
   for (var x = 0; x < nx; x++) for (var y = 0; y < ny; y++) if (!cov[x * ny + y] && isWork({ e: (x + cx + 0.5) * c, n: (y + cy + 0.5) * c })) n++;
@@ -1072,7 +1105,7 @@ function planSteps(boundary, o) {
 
   // a wide implement (sprayer, spreader): only as deep as the tractor needs for the turn into the next pass
   var lapsWide = Math.ceil((R + Math.sqrt(Math.max(0, 4 * R * R - Math.pow(R + W / 2, 2))) + 1.5) / W);
-  var laps = o.laps > 0 ? o.laps : W >= 9 ? Math.max(1, lapsWide) : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
+  var laps = o.laps > 0 ? o.laps : W >= 9 ? Math.max(1, lapsWide) : o.halfW ? 2 : Math.max(1, Math.ceil((R + Math.max(3.0, W * 0.5 + 1.0)) / W) + 1);
   var headWidth = laps * W; res.laps = laps; res.headWidth = headWidth;
 
   var refEdge = findReferenceEdge(fence, s, null, o.refAt);
@@ -1146,7 +1179,7 @@ function planSteps(boundary, o) {
   }
   if (endSegs.length === 0) endsOnly = false;
   var endGrid = endsOnly ? new SegGrid(endSegs, Math.max(5, headWidth)) : null;
-  var halfClear = Math.max(0, W * 0.5 - 0.3);
+  var halfClear = o.halfW ? 1.2 : Math.max(0, W * 0.5 - 0.3);
   var inField = polyTester(fence);
   var memoBox = function (k) { return new CellMemo((minE - 30) * k, (minN - 30) * k, (maxE + 30) * k, (maxN + 30) * k); };
   var workC = memoBox(2), HC = 0.36;   // HC: more than from the middle of a 0.5 m cell to its corner
@@ -1530,7 +1563,45 @@ function planSteps(boundary, o) {
     }
     return neg.concat(ps);
   }
-  var passes = genFirst(lane, minLen);
+  // o.halfW (W is half of the implement here): one line along each side, W from it, but at least 1.5 m from the other side
+  var sides = [];
+  function sideLines() {
+    var out = [], st = isEnd.indexOf(true); if (st < 0) return out;
+    for (var c = 0; c < n; c++) {
+      var a = (st + c) % n; if (isEnd[a] || !isEnd[(a + n - 1) % n]) continue;
+      var run = []; for (var k = 0; k < n && !isEnd[(a + k) % n]; k++) run.push(fence[(a + k) % n]);
+      if (openLength(run) < 10) continue;
+      var L = extendOpen(smoothOpen(resample(run, s, false), 7, 2), 2 * headWidth, s), m = L.length;
+      var wd = L.map(function (p, j) {   // free width there, square to the side (the field lies on the left of its fence)
+        var u = dirOf(L[Math.max(0, j - 2)], L[Math.min(m - 1, j + 2)]), at = function (x) { return { e: p.e - u.n * x, n: p.n + u.e * x }; };
+        if (!inField(at(1))) return 0; var x = 1; while (x < 60 && inField(at(x + 0.25))) x += 0.25; return x;
+      });
+      var sp = Math.max(1, Math.round(6 / s)), d = wd.map(function (w, j) {
+        var lo = 1e9; for (var q = Math.max(0, j - sp); q <= Math.min(m - 1, j + sp); q++) if (wd[q] > 0) lo = Math.min(lo, wd[q]);
+        return lo > 1e8 ? W : Math.min(W, Math.max(lo - 1.5, lo / 2));
+      });
+      d = d.map(function (x, j) { var z = 0, w = 0; for (var q = Math.max(0, j - sp); q <= Math.min(m - 1, j + sp); q++) { z += d[q]; w++; } return z / w; });
+      var line = offsetOpen(L, function (p, j) { return d[j]; }, s), cur = null, gap = [], rs = [];
+      line.forEach(function (p) {
+        if (workOk(p)) { if (!cur || gap.length && openLength(gap) > 2 * W) { cur = []; rs.push(cur); } else Array.prototype.push.apply(cur, gap); gap = []; cur.push(p); }
+        else if (inField(p)) gap.push(p); else if (cur) { cur = null; gap = []; }
+      });
+      rs.forEach(function (r) { if (openLength(r) >= 8) { out.push({ lane: out.length, pts: resample(r, s, false), side: sides.length }); sides.push(run); } });
+    }
+    return out;
+  }
+  // which half works at a point of such a line: [metres to the left, to the right] of the implement
+  function halfAt(c, h, P, first) {
+    var side = sides[P.side];
+    var g = side.grid || (side.grid = new SegGrid(segsOf(side, false), 5)), u = { e: Math.cos(h), n: -Math.sin(h) }, dn = g.minDist(c, 4 * W);
+    var right = g.minDist({ e: c.e + u.e, n: c.n + u.n }, 4 * W) < g.minDist({ e: c.e - u.e, n: c.n - u.n }, 4 * W), z = right ? -1 : 1, far = 0;
+    var near = Math.min(W, dn); while (far < 3 * W && inField({ e: c.e + z * u.e * (far + 0.25), n: c.n + z * u.n * (far + 0.25) })) far += 0.25;
+    // the other half works only where no other line comes back for that side, or (the first line) where the place is wider than the implement
+    var og = P.others || (P.others = new SegGrid([].concat.apply([[P.pts[0], P.pts[0]]].slice(1), passes.map(function (Q) { return Q === P || Q.side === P.side ? [] : segsOf(Q.pts, false); })), 5));
+    var alone = !og.segs.length || !og.near({ e: c.e + z * u.e * Math.min(far, W) / 2, n: c.n + z * u.n * Math.min(far, W) / 2 }, W), both = alone ? Math.min(W, far) : first && far > W + 0.2 ? W : 0;
+    return right ? [both, near] : [near, both];
+  }
+  var passes = o.halfW ? sideLines() : genFirst(lane, minLen);
   if (passes.length === 0) { res.error = "Nijedan prolaz ne stane u polje"; res.noPass = true; return res; }
   if (edge2) {
     var e2ext = extendOpen(edge2, diag, s), m3 = edge2.length >> 1;
@@ -1953,7 +2024,7 @@ function planSteps(boundary, o) {
   })();
   res.wedge = firstCount > 0;
   // extra pass along the far side
-  if (endsOnly && o.extra && !res.wedge) {
+  if (endsOnly && o.extra && !o.halfW && !res.wedge) {
     var last = passes[passes.length - 1], lastLen = openLength(last.pts);
     for (var f = 1.0; f >= 0.25; f -= 0.05) {
       var off = offsetOpen(laneOf(last.lane), W * f * side, s);
@@ -1974,7 +2045,7 @@ function planSteps(boundary, o) {
   }
   // pass along the fence: where a side edge runs at a slant to the passes, their ends leave a saw-tooth of bare ground
   // along the fence -> one pass that follows the fence (W/2 + clearance from it) between the end headlands
-  if (endsOnly && o.extra && (!res.wedge || outer2 || o.edgeThin)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
+  if (endsOnly && o.extra && !o.halfW && (!res.wedge || outer2 || o.edgeThin)) (function () {   // (wedge led by the outermost edge: the edge inside the step runs at a slant)
     var D = W * 0.5 + (+o.clear || 0), q, k;
     // the line at a steady D from the fence (exact offset; only the corners too sharp to drive are rounded)
     var exact = offsetClosedExact(simplifyClosed(fence, 0.1), D);
@@ -2278,7 +2349,7 @@ function planSteps(boundary, o) {
   }
 
   // ---------- turn helpers ----------
-  var clr = Math.max(0, W * 0.5 - 0.3), clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
+  var clr = o.halfW ? 1.2 : Math.max(0, W * 0.5 - 0.3), clearGrid = new SegGrid(segsOf(fence, true), 2.5);   // fine grid: fast nearest-fence tests
   // beside a fence pass the turns keep off the fence at least as far as that pass does (its line is the outer limit)
   var fpD = W * 0.5 + (+o.clear || 0), fpSegs0 = []; passes.forEach(function (P) { if (P.boundary) fpSegs0 = fpSegs0.concat(segsOf(P.pts, false)); });
   var fpLim = fpSegs0.length ? new SegGrid(fpSegs0, 5) : null;
@@ -3165,6 +3236,8 @@ function planSteps(boundary, o) {
   // is none, with one of the middle passes
   var anyMid = null, END_PEN = 5000;
   function startPen(i, fb) {
+    // a narrow arm: in and out through its open end, so there and back starts there
+    if (o.halfW && o.isPart && o.vehicle && dist(fb ? passes[i].b : passes[i].a, o.vehicle) > dist(fb ? passes[i].a : passes[i].b, o.vehicle)) return 5000;
     if (!o.startMid) return midEnd(i, fb) ? o.isPart ? END_PEN : 400 : 0;   // part of a field: the way in from the part before would end in a loop in its middle
     if (anyMid === null) { anyMid = false; for (var k = 0; k < np && !anyMid; k++) anyMid = midEnd(k, false) || midEnd(k, true); }
     if (anyMid) return midEnd(i, fb) ? 0 : 5000;
@@ -3730,7 +3803,7 @@ function planSteps(boundary, o) {
       };
       var cellBare = function (x) { var ix = Math.floor((x.e - minE) / cs), iy = Math.floor((x.n - minN) / cs); return ix >= 0 && iy >= 0 && ix < nx && iy < ny && !cov[iy * nx + ix]; };
       // the implement is switched on only where the whole bar is inside the fence (it never works over it)
-      var barIn = function (i6) { var ux6 = Math.cos(hd[i6]), uy6 = -Math.sin(hd[i6]), p6 = dense[i6]; return inField({ e: p6.e + ux6 * hw, n: p6.n + uy6 * hw }) && inField({ e: p6.e - ux6 * hw, n: p6.n - uy6 * hw }); };
+      var barIn = function (i6) { if (o.halfW) return false; var ux6 = Math.cos(hd[i6]), uy6 = -Math.sin(hd[i6]), p6 = dense[i6]; return inField({ e: p6.e + ux6 * hw, n: p6.n + uy6 * hw }) && inField({ e: p6.e - ux6 * hw, n: p6.n - uy6 * hw }); };
       for (var i5 = 0; i5 < nD; i5++) {
         if (dense[i5].work || dense[i5].rev || !barIn(i5)) continue;
         var ux5 = Math.cos(hd[i5]), uy5 = -Math.sin(hd[i5]), nb = 0;
@@ -3836,13 +3909,13 @@ function planSteps(boundary, o) {
     // never working with the bar further over the fence than the passes may (0.3 m beside a slanting side)
     var overF = function (x) { return !inField(x) && fenceGrid.minDist(x, 1) > 0.35; };
     for (q = 0; q < n4; q++) {
-      if (!plan[q].work) continue;
+      if (!plan[q].work || o.halfW) continue;
       var c6 = pos(plan[q]), bx = Math.cos(plan[q].h) * W / 2, by = -Math.sin(plan[q].h) * W / 2;
       if (overF({ e: c6.e + bx, n: c6.n + by }) || overF({ e: c6.e - bx, n: c6.n - by })) setW(q, false);
     }
     // no on-off-on at a pass end: a short bit (< 3 m) after / before a short gap (< 5 m) on the same straight joins the pass
     // where the bar stays inside the fence there, else it is dropped
-    var barOk = function (k2) { var c7 = pos(plan[k2]), bx7 = Math.cos(plan[k2].h) * W / 2, by7 = -Math.sin(plan[k2].h) * W / 2; return !overF({ e: c7.e + bx7, n: c7.n + by7 }) && !overF({ e: c7.e - bx7, n: c7.n - by7 }); };
+    var barOk = function (k2) { if (o.halfW) return true; var c7 = pos(plan[k2]), bx7 = Math.cos(plan[k2].h) * W / 2, by7 = -Math.sin(plan[k2].h) * W / 2; return !overF({ e: c7.e + bx7, n: c7.n + by7 }) && !overF({ e: c7.e - bx7, n: c7.n - by7 }); };
     var segs = [];
     for (q = 0; q < n4; q++) { if (!plan[q].work || (q > 0 && plan[q - 1].work)) continue; var e5 = q; while (e5 + 1 < n4 && plan[e5 + 1].work) e5++; segs.push([q, e5]); }
     var lenOf = function (a5, b5) { var s5 = 0; for (var k5 = a5 + 1; k5 <= b5; k5++) s5 += dist(pos(plan[k5]), pos(plan[k5 - 1])); return s5; };
@@ -3865,6 +3938,25 @@ function planSteps(boundary, o) {
     });
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
+  if (o.halfW) (function () {   // w: working width of the point, sx: how far its middle lies to the right of the implement's
+    res.half = true; var firstP = steps[0].pass;
+    [res.plan3, res.plan4].forEach(function (pl, i) {
+      if (i && pl === res.plan3) return;
+      pl.forEach(function (p) {
+        p.w = 2 * W; p.sx = 0; var P = steps[p.step] && steps[p.step].pass; if (!P || !(p.mwork !== undefined ? p.mwork : p.work)) return;
+        var x = halfAt(p.me !== undefined ? { e: p.me, n: p.mn } : p, p.h, P, P === firstP); p.w = x[0] + x[1]; p.sx = (x[1] - x[0]) / 2;
+      });
+    });
+    passes.forEach(function (P) {   // the strip of the pass, for the drawing
+      var a = [], b = []; P.w = W;
+      P.pts.forEach(function (p, j) {
+        var h = headOf(P.pts[Math.max(0, j - 1)], P.pts[Math.min(P.pts.length - 1, j + 1)]), x = halfAt(p, h, P, P === firstP), e = Math.cos(h), n = -Math.sin(h);
+        a.push({ e: p.e - e * x[0], n: p.n - n * x[0] }); b.push({ e: p.e + e * x[1], n: p.n + n * x[1] });
+      });
+      P.band = a.concat(b.reverse());
+    });
+    passes.forEach(function (P) { delete P.others; });
+  })();
   // power harrow: the implement is lifted wherever the tractor steers more than allowed; from a bend near the start or the
   // end of a working stretch (3 m) it stays up as far as that end
   if (rotoR > 0) (function (plan) {
@@ -3987,7 +4079,7 @@ function driveOnWorked(plan, W, machine) {
         if (b.w) W = b.w; else W = W0;
         var be = machine ? a.me + (b.me - a.me) * f : a.e + (b.e - a.e) * f, bn = machine ? a.mn + (b.mn - a.mn) * f : a.n + (b.n - a.n) * f;
         var ux = Math.cos(b.h), uy = -Math.sin(b.h), nb = Math.ceil(W / C);
-        for (var k = 0; k <= nb; k++) { var o = -W / 2 + W * k / nb, kk = key(be + ux * o, bn + uy * o); if (!cells.has(kk)) cells.set(kk, cur); }
+        for (var k = 0; k <= nb; k++) { var o = (b.sx || 0) - W / 2 + W * k / nb, kk = key(be + ux * o, bn + uy * o); if (!cells.has(kk)) cells.set(kk, cur); }
       } else {   // tractor point over ground worked earlier
         var te = a.e + (b.e - a.e) * f, tn = a.n + (b.n - a.n) * f, c = cells.get(key(te, tn));
         if (c !== undefined && c < cur - GAP) sum += d / ns;
@@ -3997,6 +4089,7 @@ function driveOnWorked(plan, W, machine) {
   }
   return sum;
 }
+function headW(l, res) { return l.w || (res.half ? 2 : 1) * res.o.W; }   // width of a headland line
 function uncoveredOf(res) { return timed("provjera neobrađenog", function () { return uncoveredCells(res); }); }
 function uncoveredCells(res, all) {   // all: the whole field, not only the work zone
     // work-zone cells the implement never swept (step 4 plan)
@@ -4008,14 +4101,14 @@ function uncoveredCells(res, all) {   // all: the whole field, not only the work
   res.plan4.forEach(function (p) {
     if (!p.mwork) return; if (p.w) hw = p.w / 2; else hw = res.o.W / 2;
     var h = Math.atan2(p.e - p.me, p.n - p.mn), ux = Math.cos(h), uy = -Math.sin(h);
-    for (var w = -hw; w <= hw + 1e-6; w += 0.15) {
+    for (var w = -hw + (p.sx || 0); w <= hw + (p.sx || 0) + 1e-6; w += 0.15) {
       var ix = Math.floor((p.me + ux * w - a) / cs), iy = Math.floor((p.mn + uy * w - c) / cs);
       if (ix >= 0 && iy >= 0 && ix < nx && iy < ny) cov[iy * nx + ix] = 1;
     }
   });
   // the headland is worked on its own afterwards: what its laps cover is not missing
   (res.headLines || []).forEach(function (l) {
-    hw = (l.w || res.o.W) / 2;
+    hw = headW(l, res) / 2;
     for (var i = 1; i < l.length; i++) {
       var A = l[i - 1], B = l[i], L = dist(A, B), m = Math.max(1, Math.ceil(L / 0.15)); if (L < 1e-6) continue;
       for (var k = 0; k <= m; k++) for (var w = -hw; w <= hw + 1e-6; w += 0.15) {
@@ -4039,7 +4132,7 @@ function uncoveredCells(res, all) {   // all: the whole field, not only the work
 // joined by a double line between their nearest points, as AgOpenGPS has only one headland line
 // is a point of the field outside of the headland strips of the plan (the red strips on the map: the headland lines, one implement wide)?
 function beyondStrips(res) {
-  var W = res.o.W, f = res.fence, segs = [], ends = [];
+  var W = headW({}, res), f = res.fence, segs = [], ends = [];
   (res.headLines || []).forEach(function (l) {
     var own = [], closed = l.length > 3 && dist(l[0], l[l.length - 1]) < 0.6 * W, i;
     for (i = 0; i + 1 < l.length; i++) if (dist(l[i], l[i + 1]) > 1e-6) own.push([l[i], l[i + 1], {}]);
@@ -4241,18 +4334,37 @@ if (typeof document !== "undefined") (function () {
   function seamKey() { return "autorouterSeam2_" + boundary.length + "_" + boundary[0].e.toFixed(1) + "_" + boundary[0].n.toFixed(1) + "_" + Math.round(Math.abs(signedArea(boundary))); }
   function seamLoad() { var v = null; try { v = localStorage.getItem(seamKey()); } catch (e) {} $("seamShift").value = v || 0; }
   $("seamShift").addEventListener("change", function () { if (boundary) try { localStorage.setItem(seamKey(), String(+$("seamShift").value || 0)); } catch (e) {} });
-  // the division of the field (see layoutOf), kept for every choice of "Podijeli polje" and "Klinasto polje"
+  // the division of the field (see layoutOf), kept until it is asked for anew
   function layKey(b, o) {
     var h = 5381, t = b.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join(";"); for (var i = 0; i < t.length; i++) h = Math.imul(h, 33) + t.charCodeAt(i) | 0;
-    return "autorouterCut1_" + b.length + "_" + (h >>> 0).toString(36) + "_" + o.split + "_" + o.wedge;
+    return "_" + b.length + "_" + (h >>> 0).toString(36);
   }
-  function layLoad(o) { if (o.split && boundary) try { var l = JSON.parse(localStorage.getItem(layKey(boundary, o)) || "null"); if (l) o.layout = l; } catch (e) {} return o; }
+  // One division for the field. The one an earlier version kept (one for every choice of the wedge) goes on being used.
+  // Only a field that stays in one piece by itself has a second one, for "Podijeli polje: uklj"
+  function layGet(b, o) {
+    var k = layKey(b, o), get = function (x) { return JSON.parse(localStorage.getItem(x) || "null"); }, l = get("autorouterCut2" + k), i;
+    var old = [[true, true], ["force", true], [true, "force"], ["force", "force"], [true, false], ["force", false]];
+    for (i = 0; i < old.length && !l; i++) {
+      l = get("autorouterCut1" + k + "_" + old[i][0] + "_" + old[i][1]); if (!l || !l.parts && old[i][0] === "force") { l = null; continue; }
+      if (l.parts && old[i][1] !== true) l.wedge = l.wedge.map(function () { return "auto"; });
+      localStorage.setItem("autorouterCut2" + k, JSON.stringify(l));
+    }
+    return l && !l.parts && o.split === "force" ? get("autorouterCut2f" + k) : l;
+  }
+  function layPut(b, o, l) {
+    var k = layKey(b, o), h = localStorage.getItem("autorouterCut2" + k);
+    if (!h) { if (!l.parts && o.split === "force") return; localStorage.setItem("autorouterCut2" + k, JSON.stringify(l)); }
+    else if (o.split === "force" && !JSON.parse(h).parts) localStorage.setItem("autorouterCut2f" + k, JSON.stringify(l));
+  }
+  function layLoad(o) { if (o.split && boundary) try { var l = layGet(boundary, o); if (l) o.layout = l; } catch (e) {} return o; }
   function laySave(b, o, r) {   // -> the options with the division, as the next plan will have them
     if (!r || !r.layout || o.layout) return o;
-    try { localStorage.setItem(layKey(b, o), JSON.stringify(r.layout)); } catch (e) { return o; }
+    try { layPut(b, o, r.layout); } catch (e) { return o; }
     return withLayout(o, JSON.parse(JSON.stringify(r.layout)));
   }
-  $("btnCut").onclick = function () { if (!boundary) return; try { localStorage.removeItem(layKey(boundary, options())); } catch (e) {} BASE = WAYS = null; PARTS = {}; run(); };
+  $("btnCut").onclick = function () { if (!boundary) return; try {
+    var k = layKey(boundary); Object.keys(localStorage).forEach(function (x) { if (x.indexOf("autorouterCut") === 0 && x.indexOf(k) > 0) localStorage.removeItem(x); });
+  } catch (e) {} stopWork(); BASE = WAYS = null; PARTS = {}; run(); };
   function setBoundary(pts) {
     if (pts.length < 3) { $("info").textContent = "Granica nije učitana (treba najmanje 3 točke)."; return; }
     clearTimeout(reTimer); stale(false); boundary = pts; if (pts.length > 2) seamLoad(); res = null; vehicle = null; fit(); draw(); $("info").textContent = "Granica: " + pts.length + " točaka. Stisni 'Izračunaj plan'.";
@@ -4287,12 +4399,13 @@ if (typeof document !== "undefined") (function () {
     }
   }
   function drawVehicle(p, working) {
-    var k = view.k, W = p.w || res.o.W, L = Math.max(res.o.behind, 0.5), dpr = devicePixelRatio;
+    var k = view.k, half = p.sx && working, W = half ? headW({}, res) : p.w || res.o.W, L = Math.max(res.o.behind, 0.5), dpr = devicePixelRatio;
     // implement
     var ih = Math.atan2(p.e - p.me, p.n - p.mn);
     ctx.save(); ctx.translate(X({ e: p.me }), Y({ n: p.mn })); ctx.rotate(ih);
     ctx.fillStyle = working ? "rgba(255,235,59,0.9)" : "rgba(160,160,160,0.8)"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
     ctx.fillRect(-W / 2 * k, -0.6 * k, W * k, 1.2 * k); ctx.strokeRect(-W / 2 * k, -0.6 * k, W * k, 1.2 * k);
+    if (half) { ctx.fillStyle = "#777"; ctx.fillRect(-W / 2 * k, -0.6 * k, W * k, 1.2 * k); ctx.fillStyle = "rgb(255,235,59)"; ctx.fillRect((p.sx - p.w / 2) * k, -0.6 * k, p.w * k, 1.2 * k); }   // only this half works
     ctx.fillStyle = "#333"; ctx.fillRect(-W / 2 * k - 2, -0.35 * k, 0.5 * k + 2, 0.7 * k); ctx.fillRect(W / 2 * k - 0.5 * k, -0.35 * k, 0.5 * k + 2, 0.7 * k);   // wheels
     ctx.restore();
     // drawbar
@@ -4371,22 +4484,22 @@ if (typeof document !== "undefined") (function () {
       workCellsOf(res).forEach(function (p) { ctx.fillRect(X(p), Y(p), gs * view.k + 1, gs * view.k + 1); });
       // what the passes cover is green as well (also where they run through beside a notch), the headland laps stay on top
       ctx.save(); poly(fence, true); ctx.clip(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = (res.o.W + 0.2) * view.k;
-      ctx.strokeStyle = "#23402a"; res.passes.forEach(function (p) { ctx.lineWidth = ((p.w || res.o.W) + 0.2) * view.k; poly(p.pts); ctx.stroke(); });
-      ctx.strokeStyle = "#3a2f1c"; (res.headLines || []).forEach(function (l) { ctx.lineWidth = ((l.w || res.o.W) + 0.2) * view.k; poly(l); ctx.stroke(); });
+      ctx.strokeStyle = "#23402a"; res.passes.forEach(function (p) { if (p.band) { ctx.fillStyle = "#23402a"; poly(p.band, true); ctx.fill(); return; } ctx.lineWidth = ((p.w || res.o.W) + 0.2) * view.k; poly(p.pts); ctx.stroke(); });
+      ctx.strokeStyle = "#3a2f1c"; (res.headLines || []).forEach(function (l) { ctx.lineWidth = (headW(l, res) + 0.2) * view.k; poly(l); ctx.stroke(); });
       ctx.restore();
     }
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "#e8eaed"; poly(fence, true); ctx.stroke();
     if (res && res.parts) { ctx.save(); ctx.setLineDash([8 * dpr, 6 * dpr]); ctx.strokeStyle = "#cfd8dc"; ctx.lineWidth = 1.5 * dpr; res.parts.forEach(function (q) { poly(q, true); ctx.stroke(); }); ctx.restore(); }
     if (res && step >= 2 && res.headLines && $("showHead").checked) {
       ctx.save(); poly(fence, true); ctx.clip(); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(255,128,171,0.28)"; ctx.lineWidth = Math.max(1, res.o.W * view.k);
-      res.headLines.forEach(function (l) { ctx.lineWidth = Math.max(1, (l.w || res.o.W) * view.k); poly(l); ctx.stroke(); }); ctx.restore();
+      res.headLines.forEach(function (l) { ctx.lineWidth = Math.max(1, headW(l, res) * view.k); poly(l); ctx.stroke(); }); ctx.restore();
       ctx.strokeStyle = "#ff80ab"; ctx.lineWidth = 1.5 * dpr; res.headLines.forEach(function (l) { poly(l); ctx.stroke(); });
     }
   }
   function drawPasses() {
     var dpr = devicePixelRatio;
     if (res && step <= 2) {
-      res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, (p.w || res.o.W) * view.k * 0.9); ctx.globalAlpha = 0.25; poly(p.pts); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
+      res.passes.forEach(function (p, i) { ctx.strokeStyle = p.extra ? "#ffb300" : p.fam2 ? "#42a5f5" : "#4caf50"; ctx.lineWidth = Math.max(1, (p.w || res.o.W) * view.k * 0.9); ctx.globalAlpha = 0.25; if (p.band) { ctx.fillStyle = ctx.strokeStyle; poly(p.band, true); ctx.fill(); } else { poly(p.pts); ctx.stroke(); } ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; poly(p.pts); ctx.stroke(); });
       ctx.fillStyle = "#fff"; ctx.font = 11 * dpr + "px sans-serif";
       res.passes.forEach(function (p, i) { var m = p.pts[p.pts.length >> 1]; if (view.k * res.o.W > 8) ctx.fillText(p.label, X(m) - 6, Y(m) + 4); });
       ctx.strokeStyle = "#ef5350"; ctx.lineWidth = 2 * dpr; poly(res.refEdge); ctx.stroke();
@@ -4396,7 +4509,7 @@ if (typeof document !== "undefined") (function () {
   // step 4: the exact swept area of the implement between two plan points: quads between consecutive implement positions,
   // width W across its own heading (opaque; short pieces that overlap a little, a single long path is very slow to fill)
   function fillWorked(plan, first, from, to) {   // first: the first piece of this pass
-    var edgeOf = function (p) { var hw = (p.w || res.o.W) / 2, h = Math.atan2(p.e - p.me, p.n - p.mn), nx = Math.cos(h) * hw, ny = -Math.sin(h) * hw; return [{ e: p.me + nx, n: p.mn + ny }, { e: p.me - nx, n: p.mn - ny }]; };
+    var edgeOf = function (p) { var hw = (p.w || res.o.W) / 2, h = Math.atan2(p.e - p.me, p.n - p.mn), cx = Math.cos(h), cy = -Math.sin(h), z = p.sx || 0; return [{ e: p.me + cx * (z + hw), n: p.mn + cy * (z + hw) }, { e: p.me + cx * (z - hw), n: p.mn + cy * (z - hw) }]; };
     ctx.fillStyle = "rgb(255,235,59)";
     for (var q0 = from; q0 <= to; q0 += 100) {
       ctx.beginPath();
@@ -4414,7 +4527,7 @@ if (typeof document !== "undefined") (function () {
     while (wi < upTo) {
       if (!plan[wi].work) { wi++; continue; }
       var wj = wi; while (wj < upTo && plan[wj + 1].work && Math.hypot(plan[wj + 1].e - plan[wj].e, plan[wj + 1].n - plan[wj].n) < 3) wj++;   // a jump between two passes is not worked area
-      ctx.lineWidth = Math.max(1, (plan[wj].w || res.o.W) * view.k); poly(plan.slice(wi, wj + 1)); ctx.stroke(); wi = wj + 1;
+      ctx.lineWidth = Math.max(1, (plan[wj].w || res.o.W) * view.k); poly(plan.slice(wi, wj + 1).map(function (p) { return p.sx ? { e: p.e + Math.cos(p.h) * p.sx, n: p.n - Math.sin(p.h) * p.sx } : p; })); ctx.stroke(); wi = wj + 1;
     }
   }
   function drawLines(plan) {
@@ -4461,7 +4574,7 @@ if (typeof document !== "undefined") (function () {
   }
   // plans worked out in advance by AgOpenGPS in the background (see the end of the page): kept in the browser storage under
   // the version of the page, the boundary and every option, so a stored plan is always the one that would come out now
-  var runNo = 0, KEEP = 60, VER = "plan " + document.querySelector("header small").textContent + " ";
+  var runNo = 0, KEEP = 150, VER = "plan " + document.querySelector("header small").textContent + " ";
   function planKey(b, o) {
     var t = JSON.stringify(o) + b.map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join(";"), h1 = 0x811c9dc5, h2 = 5381;
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2, 33) + c | 0; }
@@ -4482,7 +4595,7 @@ if (typeof document !== "undefined") (function () {
     var code = $("planner").textContent + "\nonmessage = function (e) { var d = e.data;" +
       " if (d.part) { timesReset(); var p = null; try { p = plainOf(planOnePart(d.part, d.q)); } catch (x) {} postMessage({ part: p, times: TIMES }); return; }" +
       " timesReset(); var fresh = function () { return new Worker(URL.createObjectURL(new Blob([CODE], { type: 'text/javascript' }))); };" +
-      " planLayout(d.b, d.o, fresh, function (o) { planAsync(d.b, o, function () { try { return d.from ? planFrom(d.b, o, d.from, d.done) : storedPlan(d.b, o); } catch (x) { return { error: String(x) }; } }," +
+      " planLayout(d.b, d.o, fresh, function (o) { if (o !== d.o) postMessage({ lay: o.layout }); planAsync(d.b, o, function () { try { return d.from ? planFrom(d.b, o, d.from, d.done) : storedPlan(d.b, o); } catch (x) { return { error: String(x) }; } }," +
       " fresh, function (r) { r.times = timesOf(); postMessage(r); }); }); };";
     return URL.createObjectURL(new Blob(["var CODE = " + JSON.stringify(code) + ";\n" + code], { type: "text/javascript" }));   // CODE: for the workers it starts itself
   };
@@ -4497,7 +4610,8 @@ if (typeof document !== "undefined") (function () {
   function run() {
     if (!boundary) { $("info").textContent = "Najprije učitaj granicu polja."; return; }
     $("info").textContent = "Računam…"; clearTimeout(reTimer); stale(false);
-    var no = ++runNo, bd = boundary, o = options();
+    var no = ++runNo, bd = boundary, o = options(), cut = layoutOptions(bd, o) ? layKey(bd) + (o.split === "force") : "";
+    if (work && work.cut && work.cut === cut) return;   // the cut being worked out is the one needed now: it goes on, the plan follows with these options
     stopWork(); $("btnHost").disabled = true;
     storedGet(planKey(bd, o)).then(function (x) {
       if (no !== runNo) return;
@@ -4505,10 +4619,15 @@ if (typeof document !== "undefined") (function () {
       if (x) { stopWork(); return show(x, o); }
       var t0 = performance.now(), here = function () { stopWork(); busy("Računam…"); setTimeout(function () { if (no === runNo) { if (bd === boundary) show(null, o); busy(""); } }, 60); };
       try { work = warm || new Worker(workerUrl()); warm = null; clearTimeout(warmEnd); } catch (e) { return here(); }
-      busy("Računam…");
-      ticker = setInterval(function () { busy("Računam… " + Math.round((performance.now() - t0) / 1000) + " s"); }, 1000);
-      work.onerror = function (e) { e.preventDefault(); if (no === runNo) here(); };
-      work.onmessage = function (e) { if (no !== runNo) return; stopWork(true); var ms = performance.now() - t0;
+      var w = work; w.cut = cut;
+      busy(cut ? "Računam rez polja…" : "Računam…");
+      ticker = setInterval(function () { busy((w.cut ? "Računam rez polja… " : "Računam… ") + Math.round((performance.now() - t0) / 1000) + " s"); }, 1000);
+      work.onerror = function (e) { e.preventDefault(); if (no === runNo) here(); else if (work === w) { stopWork(); run(); } };
+      work.onmessage = function (e) {
+        if (work !== w) return;
+        if (e.data.lay) { w.cut = ""; laySave(bd, o, { layout: e.data.lay }); if (no !== runNo) run(); return; }
+        if (no !== runNo) { w.cut = ""; return void run(); }
+        stopWork(true); var ms = performance.now() - t0;
         if (!e.data.error) o = laySave(bd, o, e.data);
         if (!e.data.error && window.chrome && window.chrome.webview) storePlan(planKey(bd, o), e.data, ms).catch(function () {});   // going back to these options shows it at once
         if (bd === boundary) show({ res: e.data, ms: ms, now: true }, o); };
@@ -4539,7 +4658,7 @@ if (typeof document !== "undefined") (function () {
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
         (res.parts ? "\nPolje podijeljeno na " + res.parts.length + " dijela" + (res.splitAuto ? " (auto: u jednom komadu ostalo bi " + res.splitAuto.from.toFixed(0) + " m² neobrađeno, ovako " + res.splitAuto.to.toFixed(0) + " m²)" : "") : "") +
         (res.parts && o.layout ? "\nRez, smjer i klin: spremljeni uz polje, isti za svaku širinu" : "") +
-        (res.o.halfW || res.passes.some(function (p) { return p.w; }) ? "\nPreusko za cijeli zahvat: " + (res.o.halfW ? "polje" : "uski krak") + " se vozi s pola zahvata" : "") +
+        (res.o.halfW || res.passes.some(function (p) { return p.w; }) ? "\nPreusko za cijeli zahvat: " + (res.o.halfW ? "polje" : "uski krak") + " – radi samo lijeva ili desna polovica stroja" : "") +
         (res.wedgeOn ? "\nKlin auto: uključen (promjena smjera " + res.wedgeOn.to + " umjesto " + res.wedgeOn.from + ")" : "") +
         (res.wedgeOff ? (res.wedgeOff.hand ? "\nKlin na ovom polju nije moguć" : "\nKlin auto: isključen") + " (s klinom bi ostalo " + res.wedgeOff.from.toFixed(0) + " m² neobrađeno, bez njega " + res.wedgeOff.to.toFixed(0) + " m²)" : "") +
         (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" + (+$("seamShift").value ? ", spoj pomaknut " + (+$("seamShift").value > 0 ? "+" : "") + (+$("seamShift").value) : "") : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + (res.lapsCut ? " umjesto " + res.lapsCut + ", polje je preusko" : "") + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
@@ -4781,7 +4900,7 @@ if (typeof document !== "undefined") (function () {
     // AgOpenGPS takes a track as the edge between two passes and drives half a width beside it: the track is the lap line
     // moved out by half a width (to the fence), so its first pass inside lies exactly on that lap line
     var fg = new SegGrid(segsOf(res.fence, true), 5), off = function (l) {
-      var hw = (l.w || res.o.W) / 2;
+      var hw = headW(l, res) / 2;
       var c = [1, -1].map(function (sd) { var q = offsetOpen(resample(l, 0.5, false), sd * hw, 0.5), v = 0; q.forEach(function (p) { v += fg.minDist(p, 50); }); return { q: q, v: q.length > 5 ? v / q.length : 1e9 }; });
       return c[0].v <= c[1].v ? c[0].q : c[1].q;
     };
@@ -4850,11 +4969,17 @@ if (typeof document !== "undefined") (function () {
         var w = new Worker(workerUrl());
         w.onerror = function (e) { fail(e.message); };
         w.onmessage = function (e) {
+          if (e.data.lay) return;
           w.terminate(); if (e.data.error) return fail(e.data.error);
           res = e.data; host.postMessage({ type: "turned", recPath: recText() });
         };
         w.postMessage({ b: b, o: o, from: m.from, done: x && x.res && !x.res.parts ? { o: x.res.o } : null });
       }).catch(fail);
+    };
+    var planMessage = function (type, id) {
+      var t = trackBlocks();
+      return { type: type, id: id, recPath: recText(), tracks: t ? "$TrackLines\r\n" + t : "",
+        headland: headlandRingOf(res).map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join("\n") };
     };
     var planAhead = function (m) {
       hostValues(m);
@@ -4864,15 +4989,16 @@ if (typeof document !== "undefined") (function () {
         var b = parseText(f.boundary); if (b.length < 3) return tell(f, "error: boundary");
         boundary = b; seamLoad();
         var o = options(), key = planKey(b, o), t0;
+        var give = function (r) { if (f.give) { res = r; host.postMessage(planMessage("plan", f.id)); } };
         return idb("readonly", function (st) { return st.getKey(key); }).then(function (has) {
-          if (has) return tell(f, "stored");
+          if (has) return idb("readonly", function (st) { return st.get(key); }).then(function (x) { give(x.res); tell(f, "stored"); });
           return new Promise(function (ok) {
             t0 = performance.now();
             var w = new Worker(url), end = function (r) { clearTimeout(tm); w.terminate(); ok(r); }, tm = setTimeout(function () { end({ error: "too long" }); }, 300000);
-            w.onmessage = function (e) { end(e.data); }; w.onerror = function (e) { end({ error: e.message }); }; w.postMessage({ b: b, o: o });
+            w.onmessage = function (e) { if (e.data.lay) laySave(b, o, { layout: e.data.lay }); else end(e.data); }; w.onerror = function (e) { end({ error: e.message }); }; w.postMessage({ b: b, o: o });
           }).then(function (r) {
             var ms = performance.now() - t0; if (r.error) return tell(f, "error: " + r.error, ms);
-            return storePlan(planKey(b, laySave(b, o, r)), r, ms).then(function () { tell(f, "new" + timesText(r.times, ms).replace(/\n */g, " | "), ms); });   // with the steps, for the log
+            return storePlan(planKey(b, laySave(b, o, r)), r, ms).then(function () { give(r); tell(f, "new" + timesText(r.times, ms).replace(/\n */g, " | "), ms); });   // with the steps, for the log
           });
         }).catch(function (e) { tell(f, "error: " + e); });
       };
@@ -4889,9 +5015,7 @@ if (typeof document !== "undefined") (function () {
     $("btnHost").onclick = function () {
       if (!res || res.error || !res.plan4) { alert("Prvo izra\u010dunaj plan."); return; }
       if ($("btnPlan").style.background) { alert("Opcije su promijenjene, prvo ponovno izra\u010dunaj plan."); return; }
-      var t = trackBlocks();
-      host.postMessage({ type: "save", recPath: recText(), tracks: t ? "$TrackLines\r\n" + t : "",
-        headland: headlandRingOf(res).map(function (p) { return p.e.toFixed(3) + "," + p.n.toFixed(3); }).join("\n") });
+      host.postMessage(planMessage("save"));
     };
     host.postMessage({ type: "ready" });
   }

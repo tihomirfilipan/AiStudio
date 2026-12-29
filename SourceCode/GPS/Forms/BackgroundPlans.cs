@@ -74,6 +74,7 @@ namespace AgOpenGPS
 
         private void BackgroundPlanTick()
         {
+            TakeMachinePlanWhenChanged();
             MakeOtherStartWhenMissing();
             if (!HasTimeForPlans)
             {
@@ -125,6 +126,7 @@ namespace AgOpenGPS
                 Wgs84 here = AppModel.CurrentLatLon;
                 object values = AutoRouterValues();
                 string machine = JsonConvert.SerializeObject(values);
+                string wanted = machinePlanWanted;
 
                 List<NearField> fields = await Task.Run(() => NearFields(root, here, open, machine));
                 fields.RemoveAll(f => backgroundPlanned.Contains(f.Id));
@@ -134,7 +136,7 @@ namespace AgOpenGPS
                 {
                     type = "fields",
                     values,
-                    fields = fields.Select(f => new { id = f.Id, boundary = f.Boundary })
+                    fields = fields.Select(f => new { id = f.Id, boundary = f.Boundary, give = wanted != null && f.Name == open })
                 }));
                 worker.Planned += (id, state, ms) =>
                 {
@@ -142,6 +144,7 @@ namespace AgOpenGPS
                     string name = fields.Find(f => f.Id == id)?.Name;
                     if (state != "stored") Log.EventWriter("AutoRouter in the background: " + name + ", " + state + ", " + ms + " ms");
                 };
+                worker.PlanReady += (rec, tracks, headland) => { if (backgroundWorker == worker) MachinePlanReady(wanted, rec, tracks, headland); };
                 worker.Finished += () => { if (backgroundWorker == worker) CloseFinishedWorker(); };
                 worker.Failed += ex =>
                 {

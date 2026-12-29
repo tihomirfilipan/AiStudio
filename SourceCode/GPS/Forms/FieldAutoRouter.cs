@@ -119,7 +119,8 @@ namespace AgOpenGPS
                 if (answer != DialogResult.OK) return;
                 // the field may have been closed meanwhile
                 if (!isJobStarted) return;
-                ApplyAutoRouterPlan(form.RecPathText, form.TracksText, form.HeadlandText);
+                if (ApplyAutoRouterPlan(form.RecPathText, form.TracksText, form.HeadlandText, false))
+                    SaveMachinePlan(form.RecPathText, form.TracksText, form.HeadlandText);
             }
         }
 
@@ -162,7 +163,8 @@ namespace AgOpenGPS
             return points;
         }
 
-        private void ApplyAutoRouterPlan(string recText, string tracksText, string headlandText)
+        // isStored: a plan saved in the field, taken by itself
+        private bool ApplyAutoRouterPlan(string recText, string tracksText, string headlandText, bool isStored)
         {
             List<CRecPathPt> path;
             List<CTrk> tracks;
@@ -180,8 +182,8 @@ namespace AgOpenGPS
             catch (Exception ex)
             {
                 Log.EventWriter("AutoRouter: plan not taken over: " + ex);
-                FormDialog.Show("AutoRouter", T("The plan could not be taken over: ", "Plan nije preuzet: ") + ex.Message, DialogSeverity.Error);
-                return;
+                if (!isStored) FormDialog.Show("AutoRouter", T("The plan could not be taken over: ", "Plan nije preuzet: ") + ex.Message, DialogSeverity.Error);
+                return false;
             }
             finally
             {
@@ -228,7 +230,7 @@ namespace AgOpenGPS
             FileSaveRecPath("RecPath.txt");
             DeleteOtherStart();
             // a copy under its own name stays in the path picker
-            FileSaveRecPath("AutoRouter " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".rec");
+            if (!isStored) FileSaveRecPath("AutoRouter " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture) + ".rec");
 
             recPath.resumeState = 0;
             recPath.currentPositonIndex = 0;
@@ -236,7 +238,8 @@ namespace AgOpenGPS
             panelDrag.Visible = true;
             PanelUpdateRightAndBottom();
             Log.EventWriter("AutoRouter: path with " + path.Count + " points, " + tracks.Count + " headland tracks");
-            TimedMessageBox(3000, "AutoRouter", T("Plan saved, start it with Play", "Plan je spremljen, pokreni ga s Play"));
+            if (!isStored) TimedMessageBox(3000, "AutoRouter", T("Plan saved, start it with Play", "Plan je spremljen, pokreni ga s Play"));
+            return true;
         }
     }
 }

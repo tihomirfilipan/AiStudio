@@ -1,3 +1,8 @@
+• Plan se sprema uz polje posebno za svaki stroj. Kad otvoriš polje ili promijeniš priključak, preuzme se plan tog stroja bez računanja. Ako ga još nema, izračuna se jednom u pozadini i spremi.
+• AutoRouter v207: rez polja se više ne pomiče. Jednom izračunat vrijedi za sve širine, klin i zbijanje; mijenja se samo tipkom „Izračunaj rez polja iznova“.
+• Uski krak sa širokim strojem: trag traktora ostaje isti kao za punu širinu, a radi samo lijeva ili desna polovica stroja, jedna u odlasku i druga u povratku.
+
+Verzija 0.1.216
 • AutoRouter v206: rez polja, smjer i klin spremaju se uz polje i isti su za svaku širinu stroja. Druga širina (npr. 11 ili 15 m) samo prilagodi prolaze pa se plan brže izračuna. Novi rez samo na tipku „Izračunaj rez polja iznova“.
 • Gdje je polje ili krak preuzak za široki stroj, vozi se s pola zahvata, tamo i natrag (npr. desni krak na MELINJAKU na 15 m).
 • Široki strojevi: prolaz uz među više ne zavija krivo oko uvučenog kuta, a uvratina je ucrtana i na uskim krajevima polja.

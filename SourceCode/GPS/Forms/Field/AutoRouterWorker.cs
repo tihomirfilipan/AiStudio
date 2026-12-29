@@ -15,6 +15,8 @@ namespace AgOpenGPS.Forms.Field
 
         /// <summary>id of the field, "new", "stored" or "error: ...", time in ms</summary>
         public event Action<string, string, int> Planned;
+        /// <summary>recorded path, tracks and headland of a field that was asked for with "give"</summary>
+        public event Action<string, string, string> PlanReady;
         public event Action Finished;
         /// <summary>text of the recorded path, error</summary>
         public event Action<string, string> Turned;
@@ -58,6 +60,7 @@ namespace AgOpenGPS.Forms.Field
                 string type = (string)m["type"];
                 if (type == "ready") controller.CoreWebView2.PostWebMessageAsJson(fieldsJson);
                 else if (type == "planned") Planned?.Invoke((string)m["id"], (string)m["state"], (int)m["ms"]);
+                else if (type == "plan") PlanReady?.Invoke((string)m["recPath"], (string)m["tracks"], (string)m["headland"]);
                 else if (type == "turned") Turned?.Invoke((string)m["recPath"], (string)m["error"]);
                 else if (type == "done") Finished?.Invoke();
             }
