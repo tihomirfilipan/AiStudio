@@ -51,7 +51,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v201</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v202</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -814,7 +814,7 @@ function planPart(boundary, o) {
   }
   if (r.error) return r;
   // headland lines (and the drawn fence) from the boundary with its corners kept sharp; passes and turns stay as they are
-  var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk; q.edgeAuto = false; q.edgeSq = 0;   // the passes of this run are not used
+  var q = {}; for (var k in r.o) q[k] = r.o[k]; q.sharpHead = r.workOk; if (r.o.roto > 0 && r.o.W < 9) { q.laps = r.laps; q.roto = 0; q.endMin = r.headWidth - r.o.W; } q.edgeAuto = false; q.edgeSq = 0;   // the passes of this run are not used
   var h = planFieldOnce(boundary, q);
   if (!h.error && h.headLines && h.headLines.length) { r.headLines = h.headLines; r.fence = h.fence; }
   return r;
@@ -946,7 +946,7 @@ function planFieldOnce(boundary, o) {
         var len = c - runStart + (v ? 1 : 0);
         // a short end (a small notch, shorter than the headland is wide) needs no headland of its own: it is a side
         var atCut = pass === 1 && o.endAt && o.endAt.some(function (m) { for (var q = runStart; q < runStart + len; q++) if (dist(fence[(start + q) % n], m) < 1.5) return true; return false; });
-        if (len < (pass === 1 && !o.shortEnds && !atCut ? Math.max(minRun, Math.round(Math.max(2 * W, headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
+        if (len < (pass === 1 && !o.shortEnds && !atCut ? Math.max(minRun, Math.round(Math.max(2 * W, o.endMin || headWidth) / s)) : minRun)) for (var q = runStart; q < runStart + len; q++) isEnd[(start + q) % n] = pass === 0;
         runStart = -1;
       }
     }
@@ -1032,7 +1032,12 @@ function planFieldOnce(boundary, o) {
     }));
   };
   res.endsOnly = endsOnly; res.isEnd = isEnd;
-  if (o.onlyWork) return res;
+  // power harrow: the way stays the same as with any other machine, only the headland is one width wider. The implement is
+  // lifted and lowered at that edge, where the tractor still drives straight, and the turns stay close to the fence
+  var ROTO = o.roto > 0 && W < 9 && !o.sharpHead;
+  function widerHead() { headWidth += W; laps++; res.laps = laps; res.headWidth = headWidth; workC = memoBox(2); }
+  function withWider(f) { var h0 = headWidth, w0 = workC; headWidth += W; workC = memoBox(2); var x = f(); headWidth = h0; workC = w0; return x; }
+  if (o.onlyWork) { if (ROTO) widerHead(); return res; }
   // headland guidance lines: the boundary (the end parts, or all of it) moved in by half a width, one and a half widths ...
   res.headLines = [];
   var lap0 = null;   // the pieces of the first lap line (ends only): the further laps are offsets of it
@@ -1934,6 +1939,11 @@ function planFieldOnce(boundary, o) {
       q = q.map(function (c, j) { return mark[j] ? { e: 0.5 * c.e + 0.25 * (q[j - 1].e + q[j + 1].e), n: 0.5 * c.n + 0.25 * (q[j - 1].n + q[j + 1].n) } : c; });
     }
     if (any && q.every(function (c, j) { return dist(c, src[j]) < 0.8 && (dist(c, src[j]) < 0.01 || inField(c) && fenceGrid.minDist(c, W) >= Math.min(halfClear, fenceGrid.minDist(src[j], W)) - 0.1); })) p.pts = resample(q, s, false);
+  });
+  if (ROTO && !res.wedge) withWider(function () {   // a pass that lies in the wider headland as a whole is not driven
+    var gone = passes.map(function (p) { return !p.pts.some(workOk); }), m = 0; if (gone.every(Boolean)) return;
+    for (var i = 0; i < gone.length; i++) if (!gone[i]) { [0, 1].forEach(function (x) { if (hlDone[i + "_" + x]) hlDone[m + "_" + x] = true; else delete hlDone[m + "_" + x]; }); m++; }
+    passes = passes.filter(function (p, i) { return !gone[i]; }); passes.forEach(function (p, i) { if (m < gone.length) p.label = String(i + 1); });
   });
   passes.forEach(function (p, i) { p.idx = i; p.a = p.pts[0]; p.b = p.pts[p.pts.length - 1]; });
   res.passes = passes;
@@ -3377,10 +3387,6 @@ function planFieldOnce(boundary, o) {
   // step 4: the turn must leave the pass straight until the implement has passed the pass end (run-out)
   // and end with a straight run-in long enough for the trailing implement to align before the pass starts
   function solveTurnRun(A, aB, B, bB, Rt, shift, run) {
-    if (!run && rotoR > 0 && trL > 0 && (turnKind === "plain" || turnKind === null)) {   // power harrow: straight on until the implement is lifted behind the pass end, straight before it is lowered
-      var rf = [[1, 1.5], [1, 0.5], [0.75, 0.5], [0.5, 0]];
-      for (var ri = 0; ri < rf.length; ri++) { var tr = solveTurn(A, aB, B, bB, Rt, true, shift, (o.behind + 0.5) * rf[ri][0], rf[ri][1]); if (tr && tr.clean && !tr.ring && !tr.kturn) { tr.roto = true; return tr; } }
-    }
     if (!run) return solveTurn(A, aB, B, bB, Rt, true, shift);
     // the longest run-in that still fits inside the field (tight headland: shorter run-in, finally the plain turn)
     var fs = [1, 0.75, 0.5, 0.3, 0.15, 0], t = null;
@@ -3414,7 +3420,7 @@ function planFieldOnce(boundary, o) {
         // step 4 drives the very turn of the plan (step 3) where the tractor axle stays inside the fence; the turn worked out
         // for the whole tractor body only where the nose would hang over the fence more than in any turn along the fence
         var t3 = run === null && o.mounted && p3 ? p3.sol[si] : null;
-        if (t3 && t && !t.roto && !t.ring && !t.kturn && !t.shuttle && !t3.ring && !t3.kturn && !t3.shuttle) {
+        if (t3 && t && !t.ring && !t.kturn && !t.shuttle && !t3.ring && !t3.kturn && !t3.shuttle) {
           var n3 = noseOver(turnPoints(t3)), n4 = noseOver(turnPoints(t)) || 0;
           if (n3 !== null && n3 <= Math.max(n4 + 0.1, 0.67 * o.behind + 0.8) && !(t3.out > 0) && t3.len <= t.len + 15) t = t3;
         }
@@ -3431,7 +3437,7 @@ function planFieldOnce(boundary, o) {
           }
         }
         // step 4: a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
-        if (kinds && o.mounted && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && !t.roto && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
+        if (kinds && o.mounted && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
         out.sol.push(t);
         out.kinds.push(!t ? null : t.shuttle ? "shuttle" : t.ring ? "ring" : t.kturn ? "kturn" : "plain");
         if (t && t.xa < 0) {   // work ends early: drop the last |xa| m of this pass
@@ -3662,6 +3668,13 @@ function planFieldOnce(boundary, o) {
       else if (shortB) { for (k = B[0]; k <= B[1]; k++) setW(k, false); B[0] = A[0]; B[1] = A[1]; }
       else for (k = A[0]; k <= A[1]; k++) setW(k, false);
     }
+  }
+  if (ROTO) {
+    widerHead();
+    passes.forEach(function (p) {   // drawn as far as they are worked
+      if (p.boundary) return; var a = 0, b = p.pts.length - 1, q = p.pts;
+      while (a < b && !workOk(q[a])) a++; while (b > a && !workOk(q[b])) b--; if (b - a > 2) p.pts = q.slice(a, b + 1);
+    });
   }
   sectionsByHeadland(res.plan3); if (res.plan4 !== res.plan3) sectionsByHeadland(res.plan4);
   // power harrow: the implement is lifted wherever the tractor steers more than allowed; from a bend near the start or the
