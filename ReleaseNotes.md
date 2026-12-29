@@ -1,3 +1,7 @@
+• AutoRouter v205: podijeljeno polje više ne ide preko međe. Dio polja je na blagom zavoju međe išao ravno, do 1 m izvan nje (npr. MELINJAK), sad prati pravu među.
+• Crveno „neobrađeno“ više se ne prikazuje tamo gdje prolaze uvratine, jer se one obrađuju posebno.
+
+Verzija 0.1.214
 • Sigurno spremanje polja i radnji: datoteka se prvo cijela zapiše u privremenu, zatim zamijeni staru, a prethodna ostaje kao kopija (npr. Boundary.txt.bak). Nestanak struje više ne ostavlja pola datoteke.
 • AutoRouter v204: ispod „Računato“ piše koliko traje svaki korak (prolazi, redoslijed, okreti, putanja traktora, spajanje dijelova…). Planovi su isti kao prije.
 
