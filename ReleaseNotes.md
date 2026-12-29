@@ -1,3 +1,5 @@
+• AutoRouter v205: podijeljeno polje više ne ide preko međe. Dio polja je na blagom zavoju međe išao ravno, do 1 m izvan nje (npr. MELINJAK), sad prati pravu među.
+• Crveno „neobrađeno“ više se ne prikazuje tamo gdje prolaze uvratine, jer se one obrađuju posebno.
 • Snimljena putanja sprema se sigurno: prvo u privremenu datoteku, zatim zamjena, a prethodna ostaje kao RecPath.txt.bak.
 • AutoRouter v204: ispod „Računato“ piše koliko traje svaki korak (prolazi, redoslijed, okreti, putanja traktora, spajanje dijelova…). Planovi su isti kao prije.
 

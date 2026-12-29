@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v204</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v205</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -629,9 +629,42 @@ function baseOf(boundary, o) {
 function planWhole(boundary, o) {
   var r = baseOf(boundary, o); if (r.error || !o.split || !r.plan4) return r;
   var all = splitField(boundary, o); if (!all) return r;
-  var st = straightAll(all, o), x = planSplit(st, r, o), wide = o.W >= 9;
-  if (x !== r && x.bare1 >= 100 && st !== all || x === r && st !== all) { var y = planSplit(all, r, o); if (y !== r && (x === r || y.bare1 < 0.5 * x.bare1)) x = y; }
+  var st = straightAll(all, o), x = planSplit(onFence(st, boundary), r, o), wide = o.W >= 9;
+  if (x !== r && x.bare1 >= 100 && st !== all || x === r && st !== all) { var y = planSplit(onFence(all, boundary), r, o); if (y !== r && (x === r || y.bare1 < 0.5 * x.bare1)) x = y; }
   return x.light ? planPart(boundary, o) : x;
+}
+// The cuts are looked for on the corners of the field only (1 m), so a side of a part would run straight across a slight bend
+// of the fence, up to 1 m outside: every part gets the real fence back between its corners. The cuts stay where they are
+function onFence(all, boundary) {
+  var src = boundary.slice(), n = src.length; if (signedArea(src) < 0) src.reverse();
+  return all.map(function (parts) {
+    var at = new Map(), put = new Map();   // place along the fence of every corner, and the corner that takes its place
+    var cut = function (p, q, z) { return parts.some(function (y) { var i = y === z ? -1 : y.indexOf(q); return i >= 0 && y[(i + 1) % y.length] === p; }); };
+    parts.forEach(function (z) { z.forEach(function (p) { var i = src.indexOf(p); if (i >= 0) at.set(p, i); }); });
+    parts.forEach(function (z) {
+      z.forEach(function (h, i) {   // the end of a straightened cut: where its line meets the real fence
+        if (at.has(h)) return;
+        var a = z[(i + 1) % z.length], b = z[(i - 1 + z.length) % z.length], c = cut(h, a, z) ? a : cut(b, h, z) ? b : null, best = null; if (!c) return;
+        var L = dist(c, h), ue = (h.e - c.e) / L, un = (h.n - c.n) / L;
+        for (var k = 0; k < n; k++) {
+          var s = src[k], w = src[(k + 1) % n], de = w.e - s.e, dn = w.n - s.n, den = ue * dn - un * de; if (Math.abs(den) < 1e-9) continue;
+          var g = ((s.e - c.e) * un - (s.n - c.n) * ue) / den, m = { e: s.e + de * g, n: s.n + dn * g };
+          if (g >= 0 && g < 1 && dist(m, h) < 5 && (!best || dist(m, h) < best.d)) best = { d: dist(m, h), p: m, at: k + g };
+        }
+        if (best) { put.set(h, best.p); at.set(h, best.at); }
+      });
+    });
+    var out = parts.map(function (z) {
+      var line = []; z.forEach(function (p, i) {
+        var q = z[(i + 1) % z.length], a = at.get(p), b = at.get(q); line.push(put.get(p) || p);
+        if (a === undefined || b === undefined || cut(p, q, z)) return;
+        if (b <= a) b += n;
+        for (var k = Math.floor(a) + 1; k < b - 1e-6; k++) line.push(src[k % n]);
+      });
+      return line;
+    });
+    out.refs = parts.refs; out.corners = parts; return out;
+  });
 }
 // every way to cut the field with its slanting cuts straightened: [{ parts, refs }]
 function straightAll(all, o) {
@@ -678,7 +711,7 @@ function doorOf(parts, i, o) {
 }
 function partOptions(parts, i, o, refs) {   // refs: see partRef, for the parts beside a straightened cut
   var q = {}; for (var k in o) q[k] = o[k]; delete q.from; q.split = false; q.wedgeTry = o.wedge !== "force"; q.isPart = true; q.vehicle = doorOf(parts, i, o);
-  if (refs) { q.refAt = refs[i]; q.edgeThin = true; q.endAt = cutEdges(parts, i); }
+  if (refs) { q.refAt = refs[i]; q.edgeThin = true; q.endAt = cutEdges(parts.corners || parts, i); }
   return q;
 }
 function partKey(part, q) { return JSON.stringify([part, q]); }
@@ -697,7 +730,7 @@ function partJobs(boundary, o) {
   var seen = {}, jobs = [], add = function (parts, refs) {
     parts.forEach(function (p, i) { var q = partOptions(parts, i, o, refs), key = partKey(p, q); if (!seen[key]) { seen[key] = true; jobs.push({ part: p, q: q, key: key, len: openLength(p) }); } });
   };
-  straightAll((splitField(boundary, o) || []).slice(0, 2), o).forEach(function (parts) { add(parts, parts.refs); });
+  onFence(straightAll((splitField(boundary, o) || []).slice(0, 2), o), boundary).forEach(function (parts) { add(parts, parts.refs); });
   return jobs.sort(function (a, b) { return b.len - a.len; });
 }
 function plainOf(r) { var x = {}; for (var k in r) if (typeof r[k] !== "function") x[k] = r[k]; return x; }   // without its functions, to be sent
@@ -3843,6 +3876,16 @@ function uncoveredCells(res) {   // work-zone cells the implement never swept (s
     for (var w = -hw; w <= hw + 1e-6; w += 0.15) {
       var ix = Math.floor((p.me + ux * w - a) / cs), iy = Math.floor((p.mn + uy * w - c) / cs);
       if (ix >= 0 && iy >= 0 && ix < nx && iy < ny) cov[iy * nx + ix] = 1;
+    }
+  });
+  // the headland is worked on its own afterwards: what its laps cover is not missing
+  (res.headLines || []).forEach(function (l) {
+    for (var i = 1; i < l.length; i++) {
+      var A = l[i - 1], B = l[i], L = dist(A, B), m = Math.max(1, Math.ceil(L / 0.15)); if (L < 1e-6) continue;
+      for (var k = 0; k <= m; k++) for (var w = -hw; w <= hw + 1e-6; w += 0.15) {
+        var x = Math.floor((A.e + (B.e - A.e) * k / m + (B.n - A.n) / L * w - a) / cs), y = Math.floor((A.n + (B.n - A.n) * k / m - (B.e - A.e) / L * w - c) / cs);
+        if (x >= 0 && y >= 0 && x < nx && y < ny) cov[y * nx + x] = 1;
+      }
     }
   });
   var cells = [], zone = 0;
