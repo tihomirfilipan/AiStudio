@@ -132,7 +132,7 @@ namespace AgOpenGPS.IO
 
             var filename = Path.Combine(fieldDirectory, "TrackLines.txt");
 
-            using (var writer = new StreamWriter(filename, false))
+            FileIoUtils.SaveSafely(filename, writer =>
             {
                 writer.WriteLine("$TrackLines");
                 if (tracks == null || tracks.Count == 0) return;
@@ -155,7 +155,7 @@ namespace AgOpenGPS.IO
                         writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)},{FileIoUtils.FormatDouble(p.northing, 3)},{FileIoUtils.FormatDouble(p.heading, 5)}");
                     }
                 }
-            }
+            });
         }
     }
 }

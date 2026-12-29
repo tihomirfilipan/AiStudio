@@ -119,7 +119,10 @@ namespace AgOpenGPS.Classes
                 }
 
                 string path = Path.Combine(RegistrySettings.fieldsDirectory, fieldDirectory, "Boundary.txt");
-                File.WriteAllLines(path, GetBoundaryFileLines(FinalizedBoundary));
+                AgOpenGPS.IO.FileIoUtils.SaveSafely(path, writer =>
+                {
+                    foreach (string line in GetBoundaryFileLines(FinalizedBoundary)) writer.WriteLine(line);
+                });
                 Log.EventWriter($"Boundary successfully saved to {path}");
                 return true;
             }

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using AgOpenGPS.Core.Models;
 
 namespace AgOpenGPS.IO
@@ -103,7 +102,7 @@ namespace AgOpenGPS.IO
         {
             var filename = Path.Combine(fieldDirectory, "Boundary.txt");
 
-            using (var writer = new StreamWriter(filename, false))
+            FileIoUtils.SaveSafely(filename, writer =>
             {
                 writer.WriteLine("$Boundary");
                 if (boundaries == null || boundaries.Count == 0) return;
@@ -122,7 +121,7 @@ namespace AgOpenGPS.IO
                         writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)},{FileIoUtils.FormatDouble(p.northing, 3)},{FileIoUtils.FormatDouble(p.heading, 5)}");
                     }
                 }
-            }
+            });
         }
         public static void CreateEmpty(string fieldDirectory)
         {
@@ -137,7 +136,7 @@ namespace AgOpenGPS.IO
             }
 
             var path = Path.Combine(fieldDirectory, "Boundary.txt");
-            File.WriteAllText(path, "$Boundary" + Environment.NewLine, Encoding.UTF8);
+            FileIoUtils.SaveSafely(path, writer => writer.WriteLine("$Boundary"));
         }
     }
 }

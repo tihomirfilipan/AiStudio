@@ -1,3 +1,7 @@
+• Sigurno spremanje polja i radnji: datoteka se prvo cijela zapiše u privremenu, zatim zamijeni staru, a prethodna ostaje kao kopija (npr. Boundary.txt.bak). Nestanak struje više ne ostavlja pola datoteke.
+• AutoRouter v204: ispod „Računato“ piše koliko traje svaki korak (prolazi, redoslijed, okreti, putanja traktora, spajanje dijelova…). Planovi su isti kao prije.
+
+Verzija 0.1.213
 • AutoRouter v203: dok se plan računa, preko karte stoji veliki natpis „Računam…“ sa sekundama.
 
 Verzija 0.1.212

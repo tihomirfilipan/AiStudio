@@ -57,7 +57,7 @@ namespace AgOpenGPS.IO
         {
             var filename = Path.Combine(fieldDirectory, "Headlines.txt");
 
-            using (var writer = new StreamWriter(filename, false))
+            FileIoUtils.SaveSafely(filename, writer =>
             {
                 writer.WriteLine("$HeadLines");
                 if (headPaths == null || headPaths.Count == 0) return;
@@ -79,7 +79,7 @@ namespace AgOpenGPS.IO
                         writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)} , {FileIoUtils.FormatDouble(p.northing, 3)} , {FileIoUtils.FormatDouble(p.heading, 5)}");
                     }
                 }
-            }
+            });
         }
     }
 }

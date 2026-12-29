@@ -516,7 +516,8 @@ namespace AgOpenGPS
                 string folder = Path.Combine(RegistrySettings.baseDirectory, "Radnje");
                 Directory.CreateDirectory(folder);
                 string fileName = FertilisingFiles.FileName(DateTime.Now, field, folderName, product, vehicleName);
-                File.WriteAllText(Path.Combine(folder, fileName), header + FertilisingFiles.BlocksText(mine), new System.Text.UTF8Encoding(false));
+                string text = header + FertilisingFiles.BlocksText(mine);
+                AgOpenGPS.IO.FileIoUtils.SaveSafely(Path.Combine(folder, fileName), writer => writer.Write(text));
 
                 Log.EventWriter("Operation saved" + (onClose ? " on close" : "") + ": " + fileName + " (patches " + mine.Count + " of " + blocks.Count + ")");
                 if (!onClose) TimedMessageBox(2500, T("Operation", "Radnja"), T("Saved: ", "Spremljeno: ") + fileName);

@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using AgOpenGPS.Core.Models;
 
 namespace AgOpenGPS.IO
@@ -61,7 +60,7 @@ namespace AgOpenGPS.IO
         {
             var filename = Path.Combine(fieldDirectory, fileName ?? "RecPath.txt");
 
-            using (var writer = new StreamWriter(filename, false))
+            FileIoUtils.SaveSafely(filename, writer =>
             {
                 writer.WriteLine("$RecPath");
                 var list = recList ?? new List<CRecPathPt>();
@@ -72,7 +71,7 @@ namespace AgOpenGPS.IO
                     var p = list[i];
                     writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)},{FileIoUtils.FormatDouble(p.northing, 3)},{FileIoUtils.FormatDouble(p.heading, 3)},{FileIoUtils.FormatDouble(p.speed, 1)},{p.autoBtnState}");
                 }
-            }
+            });
         }
 
         /// <summary>
@@ -91,11 +90,11 @@ namespace AgOpenGPS.IO
             }
 
             var path = Path.Combine(fieldDirectory, "RecPath.txt");
-            using (var writer = new StreamWriter(path, false, Encoding.UTF8))
+            FileIoUtils.SaveSafely(path, writer =>
             {
                 writer.WriteLine("$RecPath");
                 writer.WriteLine("0");
-            }
+            });
         }
     }
 }

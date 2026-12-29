@@ -99,7 +99,7 @@ namespace AgOpenGPS.IO
         {
             var filename = Path.Combine(fieldDirectory, "Tram.txt");
 
-            using (var writer = new StreamWriter(filename, false))
+            FileIoUtils.SaveSafely(filename, writer =>
             {
                 writer.WriteLine("$Tram");
 
@@ -125,7 +125,7 @@ namespace AgOpenGPS.IO
                             writer.WriteLine($"{FileIoUtils.FormatDouble(line[i].easting, 3)},{FileIoUtils.FormatDouble(line[i].northing, 3)}");
                     }
                 }
-            }
+            });
         }
     }
 }
