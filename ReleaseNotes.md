@@ -1,3 +1,6 @@
+• AutoRouter v203: dok se plan računa, preko karte stoji veliki natpis „Računam…“ sa sekundama.
+
+Verzija 0.1.16
 • AutoRouter v202: rotobrana više ne mijenja okrete, voze se uz među kao i bez nje. Uvratina je za jedan prohod šira, a stroj se diže i spušta na tom rubu, dok traktor još vozi ravno. Tako uz uvratinu ne ostaju trokuti.
 
 Verzija 0.1.15
