@@ -97,7 +97,20 @@ public static class RecPathFileService
     /// </summary>
     internal static void SaveRecPathToFile(string filePath, List<RecPathPoint> points)
     {
-        using var writer = new StreamWriter(filePath, false);
+        // written aside first: a power cut never leaves half a path, and the path before stays as .bak
+        var tmp = filePath + Storage.AtomicJsonFile.TempSuffix;
+        using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var writer = new StreamWriter(stream))
+        {
+            WriteRecPath(writer, points);
+            writer.Flush();
+            stream.Flush(flushToDisk: true);
+        }
+        Storage.AtomicJsonFile.PromoteWithBackup(tmp, filePath);
+    }
+
+    private static void WriteRecPath(StreamWriter writer, List<RecPathPoint> points)
+    {
         writer.WriteLine("$RecPath");
         writer.WriteLine(points.Count.ToString(CultureInfo.InvariantCulture));
 

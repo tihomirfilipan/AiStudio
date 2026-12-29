@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v203</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v204</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -586,6 +586,15 @@ function outOfField(r, boundary) {
   r.plan4.forEach(function (p, i) { if (i % 2 === 0 && !pointInPoly(f, p)) m = Math.max(m, g.minDist(p, 10)); });
   return m;
 }
+// ----- how long every step takes (only measured, nothing depends on it) -----
+var TIMES = {}, STEP = "", STEP0 = 0, PARTMS = [];
+function stepTo(name) {   // from now on the time counts for this step ("" = for none)
+  var t = performance.now(); if (STEP) TIMES[STEP] = (TIMES[STEP] || 0) + t - STEP0;
+  STEP = name; STEP0 = t;
+}
+function timed(name, fn) { var was = STEP; stepTo(name); try { return fn(); } finally { stepTo(was); } }
+function timesReset() { TIMES = {}; STEP = ""; PARTMS = []; }
+function timesOf() { stepTo(STEP); return { steps: TIMES, parts: PARTMS }; }
 function planField(boundary, o) {
   var r = planRuns(boundary, o); if (r.error || !r.plan4 || o.W < 9 || o.laps > 0) return r;
   // one headland lap is enough for most fields; where the tractor would turn outside the field there is one more
@@ -700,7 +709,7 @@ function partBack(part, x) {   // the functions of a plan that came from a worke
 var IDLE = [];   // workers kept from the last plan: their code runs at full speed already
 function planAsync(boundary, o, run, newWorker, done) {
   var jobs = [], pool = [], open = 0, over = false, b0 = false;
-  var end = function () { if (over) return; over = true; pool.forEach(function (w) { w.onmessage = w.onerror = null; if (w.busy) w.terminate(); else IDLE.push(w); }); done(run()); };
+  var end = function () { if (over) return; over = true; stepTo(""); pool.forEach(function (w) { w.onmessage = w.onerror = null; if (w.busy) w.terminate(); else IDLE.push(w); }); done(run()); };
   try { if (o.W < 9 && o.split && !o.halfW) jobs = partJobs(boundary, o); } catch (e) { jobs = []; }
   if (jobs.length < 2) return end();
   var got = {}, next = function (w) {
@@ -711,7 +720,7 @@ function planAsync(boundary, o, run, newWorker, done) {
   try {
     for (var i = 0; i < n; i++) (function () {
       var w = IDLE.pop() || newWorker(); pool.push(w);
-      w.onmessage = function (e) { open--; w.busy = false; if (e.data.part) PARTS[w.job.key] = got[w.job.key] = partBack(w.job.part, e.data.part); next(w); };
+      w.onmessage = function (e) { open--; w.busy = false; if (e.data.times) PARTMS.push(e.data.times); if (e.data.part) PARTS[w.job.key] = got[w.job.key] = partBack(w.job.part, e.data.part); next(w); };
       w.onerror = function (e) { if (e.preventDefault) e.preventDefault(); open--; if (!open && b0) end(); };   // what is missing is worked out below
       next(w);
     })();
@@ -720,9 +729,11 @@ function planAsync(boundary, o, run, newWorker, done) {
     var q = {}; for (var k in o) q[k] = o[k]; delete q.from;
     var r = baseOf(boundary, q); for (var g in got) PARTS[g] = got[g]; b0 = true;
     if (r.error || !r.plan4 || o.split !== "force" && (r.bare0 = bareArea(r)) < 100 || !open) end();
+    if (!over) stepTo("čekanje dijelova");
   }, 0);
 }
-function planParts(parts, base, o, turned, refs) {
+function planParts(parts, base, o, turned, refs) { return timed("spajanje dijelova", function () { return joinParts(parts, base, o, turned, refs); }); }
+function joinParts(parts, base, o, turned, refs) {
   var R0 = [], i, La = o.behind > 0.05 ? o.behind : 0;
   for (i = 0; i < parts.length; i++) {
     var qi = partOptions(parts, i, o, refs), key = partKey(parts[i], qi), a = PARTS[key] || (PARTS[key] = planOnePart(parts[i], qi));
@@ -852,7 +863,8 @@ function planLimited(boundary, o) {
   x.wedgeOff = { from: b, to: bx }; if (o.isPart) x.wedged = r;
   return x;
 }
-function bareArea(r, all) {   // m2 of the work area the implement never works; all: with the places too narrow for the whole width
+function bareArea(r, all) { return timed("provjera neobrađenog", function () { return bareCells(r, all); }); }
+function bareCells(r, all) {   // m2 of the work area the implement never works; all: with the places too narrow for the whole width
   var isWork = all ? r.workIn : r.workOk;
   var c = 0.25, p = r.plan4, hw = r.o.W / 2 + 0.05, F = r.fence, n = 0;
   var x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; F.forEach(function (f) { x0 = Math.min(x0, f.e); x1 = Math.max(x1, f.e); y0 = Math.min(y0, f.n); y1 = Math.max(y1, f.n); });
@@ -893,7 +905,8 @@ function planSqueezed(boundary, o) {
   z.sqLimited = { from: n0, to: revs(z) };
   return z;
 }
-function planFieldOnce(boundary, o) {
+function planFieldOnce(boundary, o) { return timed("uvratine", function () { return planSteps(boundary, o); }); }
+function planSteps(boundary, o) {
   var W = o.W, R = o.R, res = { error: null, o: o };
   var fence = boundary.slice();
   if (signedArea(fence) < 0) fence.reverse();
@@ -1188,6 +1201,7 @@ function planFieldOnce(boundary, o) {
     res.headLines = fin0.concat(more.filter(function (l) { return openLength(l) >= Math.max(2 * W, 5); }));
   }
 
+  stepTo("prolazi");
   // lanes (every lane is the previous one offset by W)
   // edge compression: the gaps of the first edgeN lanes are narrower by edgeSq of W, the lanes beyond them stay exactly W apart.
   // comp (optional, mode "auto"): function of a point on the previous lane -> the fraction taken off there (see the wedge part)
@@ -2910,6 +2924,7 @@ function planFieldOnce(boundary, o) {
     for (q = Math.ceil(t.xb) - 1; q >= 1; q--) r.push({ e: t.enO.p.e + t.ub.e * q, n: t.enO.p.n + t.ub.n * q });
     return r;
   }
+  stepTo("redoslijed");
   // ---------- order ----------
   var np = passes.length, Rm = o.behind > 0.05 ? Math.sqrt(R * R + o.behind * o.behind) : 0;
   var costCache = new Float64Array(np * 2 * np).fill(-1), turnObj = new Array(np * 2 * np);
@@ -3282,6 +3297,7 @@ function planFieldOnce(boundary, o) {
   })();
   res.orderName = best.name + (o.startMid ? ", početak iz sredine" : ""); res.order = best.seq; res.firstB = best.firstB;
 
+  stepTo("okreti");
   // ---------- build the path ----------
   var seq = best.seq, steps = [], enterAtB = best.firstB, turnAt = -1;
   var lineTo = function (pts, q) { var m = 1e18; for (var k = 1; k < pts.length; k++) { var a = pts[k - 1], x = pts[k].e - a.e, y = pts[k].n - a.n, l = x * x + y * y || 1e-9, t = Math.max(0, Math.min(1, ((q.e - a.e) * x + (q.n - a.n) * y) / l)); m = Math.min(m, Math.hypot(q.e - a.e - t * x, q.n - a.n - t * y)); } return m; };
@@ -3494,6 +3510,7 @@ function planFieldOnce(boundary, o) {
   var p3 = null; p3 = buildPlan(R);
   res.plan3 = p3.plan; res.turns3 = p3.turns; res.kinds3 = p3.kinds;
 
+  stepTo("putanja traktora");
   // ---------- step 4: the MACHINE follows the ideal path, the optimiser computes the TRACTOR path from it ----------
   var L = o.behind;
   if (L > 0.05) {
@@ -3813,7 +3830,8 @@ function driveOnWorked(plan, W, machine) {
   }
   return sum;
 }
-function uncoveredOf(res) {   // work-zone cells the implement never swept (step 4 plan)
+function uncoveredOf(res) { return timed("provjera neobrađenog", function () { return uncoveredCells(res); }); }
+function uncoveredCells(res) {   // work-zone cells the implement never swept (step 4 plan)
   if (!res || !res.plan4) return null;
   if (res.unc) return res.unc;
   var cs = 0.5, fe = res.fence, a = 1e18, b = -1e18, c = 1e18, d = -1e18;
@@ -4263,9 +4281,9 @@ if (typeof document !== "undefined") (function () {
   // the planner as a worker: the page stays usable while it works, and a newer choice stops the older calculation
   var workerUrl = function () {
     var code = $("planner").textContent + "\nonmessage = function (e) { var d = e.data;" +
-      " if (d.part) { var p = null; try { p = plainOf(planOnePart(d.part, d.q)); } catch (x) {} postMessage({ part: p }); return; }" +
-      " planAsync(d.b, d.o, function () { try { return d.from ? planFrom(d.b, d.o, d.from, d.done) : storedPlan(d.b, d.o); } catch (x) { return { error: String(x) }; } }," +
-      " function () { return new Worker(URL.createObjectURL(new Blob([CODE], { type: 'text/javascript' }))); }, function (r) { postMessage(r); }); };";
+      " if (d.part) { timesReset(); var p = null; try { p = plainOf(planOnePart(d.part, d.q)); } catch (x) {} postMessage({ part: p, times: TIMES }); return; }" +
+      " timesReset(); planAsync(d.b, d.o, function () { try { return d.from ? planFrom(d.b, d.o, d.from, d.done) : storedPlan(d.b, d.o); } catch (x) { return { error: String(x) }; } }," +
+      " function () { return new Worker(URL.createObjectURL(new Blob([CODE], { type: 'text/javascript' }))); }, function (r) { r.times = timesOf(); postMessage(r); }); };";
     return URL.createObjectURL(new Blob(["var CODE = " + JSON.stringify(code) + ";\n" + code], { type: "text/javascript" }));   // CODE: for the workers it starts itself
   };
   var work = null, ticker = null, warm = null, warmEnd = null;   // warm: the worker of the last plan, kept two minutes for the next choice
@@ -4296,9 +4314,25 @@ if (typeof document !== "undefined") (function () {
       work.postMessage({ b: bd, o: o });
     });
   }
+  // the time of every step, the longest first; the parts of a divided field are worked out at the same time, so they are listed apart
+  function timesText(t, ms) {
+    if (!t) return "";
+    var sec = function (x) { return (x / 1000).toFixed(1) + " s"; }, sum = function (st) { var a = 0; for (var k in st) a += st[k]; return a; };
+    var list = function (st) {
+      return Object.keys(st).filter(function (k) { return st[k] >= 50; }).sort(function (a, b) { return st[b] - st[a]; }).map(function (k) { return k + " " + sec(st[k]); }).join(", ");
+    };
+    var all = {}; for (var k in t.steps) all[k] = t.steps[k];
+    if (ms - sum(all) > 0) all["ostalo"] = ms - sum(all);
+    var txt = list(all), out = txt ? "\n  Koraci: " + txt : "";
+    if (t.parts.length) {
+      var p = t.parts.slice().sort(function (a, b) { return sum(b) - sum(a); });
+      out += "\n  Dijelovi, istovremeno: " + p.map(function (x) { return sec(sum(x)); }).join(", ") + "\n  Najduži dio: " + list(p[0]);
+    }
+    return out;
+  }
   function show(stored, o) {
       var t0 = performance.now();
-      try { res = stored ? stored.res : planField(boundary, o); } catch (e) { res = null; $("info").textContent = "Greška: " + e.message; return; }
+      try { if (!stored) timesReset(); res = stored ? stored.res : planField(boundary, o); if (!stored) res.times = timesOf(); } catch (e) { res = null; $("info").textContent = "Greška: " + e.message; return; }
       if (res.error) { $("info").textContent = res.error; res = null; draw(); return; }
       var st3 = planStats(res.plan3, +$("speed").value), st4 = planStats(res.plan4, +$("speed").value);
       $("info").textContent = "Prolaza: " + res.passes.length + (res.passes.some(function (p) { return p.extra; }) ? " (+ dodatni uz rub)" : "") +
@@ -4309,7 +4343,7 @@ if (typeof document !== "undefined") (function () {
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
-        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((runMs = stored ? stored.ms : performance.now() - t0) / 1000).toFixed(1) + " s" + (stored && !stored.now ? " (unaprijed, u pozadini)" : "") +
+        (+$("behind").value > 0 ? "\nKorak 4: " + st4.total.toFixed(0) + " m, po obrađenom " + driveOnWorked(res.plan4, +$("W").value, true).toFixed(0) + " m" : "") + "\nRačunato " + ((runMs = stored ? stored.ms : performance.now() - t0) / 1000).toFixed(1) + " s" + (stored && !stored.now ? " (unaprijed, u pozadini)" : "") + timesText(res.times, runMs) +
         "\nKlikni na kartu u koraku 1–2 za položaj vozila (početak).";
       draw();
   }
@@ -4633,7 +4667,7 @@ if (typeof document !== "undefined") (function () {
             w.onmessage = function (e) { end(e.data); }; w.onerror = function (e) { end({ error: e.message }); }; w.postMessage({ b: b, o: o });
           }).then(function (r) {
             var ms = performance.now() - t0; if (r.error) return tell(f, "error: " + r.error, ms);
-            return storePlan(key, r, ms).then(function () { tell(f, "new", ms); });
+            return storePlan(key, r, ms).then(function () { tell(f, "new" + timesText(r.times, ms).replace(/\n */g, " | "), ms); });   // with the steps, for the log
           });
         }).catch(function (e) { tell(f, "error: " + e); });
       };

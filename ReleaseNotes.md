@@ -1,3 +1,7 @@
+• Snimljena putanja sprema se sigurno: prvo u privremenu datoteku, zatim zamjena, a prethodna ostaje kao RecPath.txt.bak.
+• AutoRouter v204: ispod „Računato“ piše koliko traje svaki korak (prolazi, redoslijed, okreti, putanja traktora, spajanje dijelova…). Planovi su isti kao prije.
+
+Verzija 0.1.17
 • AutoRouter v203: dok se plan računa, preko karte stoji veliki natpis „Računam…“ sa sekundama.
 
 Verzija 0.1.16

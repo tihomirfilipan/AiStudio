@@ -109,6 +109,9 @@ public static class AtomicJsonFile
         Promote(tmp, path, bak);
     }
 
+    /// <summary>A finished file written aside takes the place of <paramref name="path"/>, which stays as the one backup (.bak).</summary>
+    public static void PromoteWithBackup(string written, string path) => Promote(written, path, path + BackupSuffix);
+
     private static void Promote(string tmp, string path, string bak)
     {
         if (!File.Exists(path))
