@@ -50,10 +50,22 @@ namespace AgOpenGPS.IO
                     double.Parse(words[2], CultureInfo.InvariantCulture), // heading
                     double.Parse(words[3], CultureInfo.InvariantCulture), // speed
                     bool.Parse(words[4]));
+                ReadPart(words, pt);
                 list.Add(pt);
             }
 
             return list;
+        }
+
+        /// <summary>Two more values where only a part of the implement works: its left and right edge, in metres from the middle.</summary>
+        public static void ReadPart(string[] words, CRecPathPt pt)
+        {
+            if (words.Length < 7
+                || !double.TryParse(words[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double left)
+                || !double.TryParse(words[6], NumberStyles.Float, CultureInfo.InvariantCulture, out double right)
+                || left >= right) return;
+            pt.WorkLeft = left;
+            pt.WorkRight = right;
         }
 
         public static void Save(string fieldDirectory, IReadOnlyList<CRecPathPt> recList, string fileName = "RecPath.txt")
@@ -69,7 +81,8 @@ namespace AgOpenGPS.IO
                 for (int i = 0; i < list.Count; i++)
                 {
                     var p = list[i];
-                    writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)},{FileIoUtils.FormatDouble(p.northing, 3)},{FileIoUtils.FormatDouble(p.heading, 3)},{FileIoUtils.FormatDouble(p.speed, 1)},{p.autoBtnState}");
+                    string part = p.IsPartOfWidth ? $",{FileIoUtils.FormatDouble(p.WorkLeft, 2)},{FileIoUtils.FormatDouble(p.WorkRight, 2)}" : string.Empty;
+                    writer.WriteLine($"{FileIoUtils.FormatDouble(p.easting, 3)},{FileIoUtils.FormatDouble(p.northing, 3)},{FileIoUtils.FormatDouble(p.heading, 3)},{FileIoUtils.FormatDouble(p.speed, 1)},{p.autoBtnState}{part}");
                 }
             });
         }

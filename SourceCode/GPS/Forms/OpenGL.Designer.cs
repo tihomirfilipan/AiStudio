@@ -1171,6 +1171,9 @@ namespace AgOpenGPS
                 //determine if meeting minimum coverage
                 section[j].isSectionRequiredOn = ((tagged * 100) / totalPixel > (100 - tool.minCoverage));
 
+                //the followed plan works here with a part of the sections only
+                if (!recPath.IsSectionWanted(j)) section[j].isSectionRequiredOn = false;
+
                 //logic if in or out of boundaries or headland
                 if (bnd.bndList.Count > 0)
                 {

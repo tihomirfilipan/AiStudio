@@ -65,5 +65,39 @@ namespace AgOpenGPS.Tests
             Assert.That(RecPathTracking.WorkFlagAhead(path, 27, 2.9), Is.True);
             Assert.That(RecPathTracking.WorkFlagAhead(path, 27, 3.1), Is.False);
         }
+
+        [Test]
+        public void PartOfWidth_TurnsOnlyItsSectionsOn()
+        {
+            const string text = "$RecPath\r\n2\r\n1.000,2.000,0.000,10.0,True,-99,0.00\r\n1.000,3.000,0.000,10.0,True\r\n";
+            List<CRecPathPt> path = AgOpenGPS.IO.RecPathFiles.Read(new System.IO.StringReader(text));
+            bool[] On(CRecPathPt p)
+            {
+                var on = new bool[5];                       // five sections of 3 m
+                for (int j = 0; j < 5; j++) on[j] = RecPathTracking.IsSectionInPart(p, -7.5 + (3 * j), -4.5 + (3 * j));
+                return on;
+            }
+            Assert.That(path[0].IsPartOfWidth, Is.True);
+            Assert.That(On(path[0]), Is.EqualTo(new[] { true, true, true, false, false }));   // the middle one lies half in it
+            Assert.That(path[1].IsPartOfWidth, Is.False);
+            Assert.That(On(path[1]), Is.EqualTo(new[] { true, true, true, true, true }));
+        }
+
+        [Test]
+        public void PartOfWidth_IsSavedWithThePath()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RecPathPart_" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var path = new List<CRecPathPt> { new CRecPathPt(1, 2, 0, 10, true) { WorkLeft = 0, WorkRight = CRecPathPt.NoLimit }, new CRecPathPt(1, 3, 0, 10, true) };
+                AgOpenGPS.IO.RecPathFiles.Save(dir, path);
+                List<CRecPathPt> read = AgOpenGPS.IO.RecPathFiles.Load(dir);
+                Assert.That(read[0].WorkLeft, Is.EqualTo(0));
+                Assert.That(read[0].WorkRight, Is.EqualTo(CRecPathPt.NoLimit));
+                Assert.That(read[1].IsPartOfWidth, Is.False);
+            }
+            finally { System.IO.Directory.Delete(dir, true); }
+        }
     }
 }

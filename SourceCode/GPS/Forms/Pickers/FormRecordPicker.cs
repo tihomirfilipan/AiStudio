@@ -102,12 +102,14 @@ namespace AgOpenGPS.Forms.Pickers
                             if (line == null) break;
                             string[] words = line.Split(',');
                             if (words.Length < 5) continue;
-                            loaded.Add(new CRecPathPt(
+                            var pt = new CRecPathPt(
                                 double.Parse(words[0], CultureInfo.InvariantCulture),
                                 double.Parse(words[1], CultureInfo.InvariantCulture),
                                 double.Parse(words[2], CultureInfo.InvariantCulture),
                                 double.Parse(words[3], CultureInfo.InvariantCulture),
-                                bool.Parse(words[4].Trim())));
+                                bool.Parse(words[4].Trim()));
+                            AgOpenGPS.IO.RecPathFiles.ReadPart(words, pt);
+                            loaded.Add(pt);
                         }
                     }
 

@@ -1,3 +1,7 @@
+• Snimljena putanja iz AutoRoutera sada nosi i koja polovica stroja radi. AgOpen na tim prolazima drži ostale sekcije ugašene. Za stari spremljeni plan otvori AutoRouter i ponovno ga preuzmi.
+• AutoRouter v213: široki stroj (9 m i više) vozi ravno dok cijela širina ne dođe do uvratine, pa tek onda okreće, gdje za to ima mjesta do međe.
+
+Verzija 0.1.222
 • AutoRouter v212: široki stroj (9 m i više) iz prolaza uz uski krak polja vozi ravno u njega, bez uvratine na rezu. Tamo radi jedna polovica sekcija, natrag druga (MELINJAK na 15 m: 10L spojen s 19 i 20).
 • Prolaz koji jednom polovicom ide po već obrađenom ima uključenu samo drugu polovicu sekcija.
 

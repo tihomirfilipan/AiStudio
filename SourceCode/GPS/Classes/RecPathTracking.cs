@@ -14,7 +14,18 @@ namespace AgOpenGPS
         private const double TurnCurvature = 0.05;      // 1/m, a radius under 20 m is a turn
 
         /// <summary>Work flag of the path the given distance after point 'from'.</summary>
-        public static bool WorkFlagAhead(List<CRecPathPt> path, int from, double distance)
+        public static bool WorkFlagAhead(List<CRecPathPt> path, int from, double distance) => path[IndexAhead(path, from, distance)].autoBtnState;
+
+        /// <summary>Does the section work at this point of the path? It does when at least a fifth of it lies in the working part.</summary>
+        /// <param name="left">edges of the section in metres from the middle of the implement, left is negative</param>
+        public static bool IsSectionInPart(CRecPathPt p, double left, double right)
+        {
+            if (p == null) return false;
+            return Math.Min(right, p.WorkRight) - Math.Max(left, p.WorkLeft) >= 0.2 * (right - left);
+        }
+
+        /// <summary>The last point of the path within the given distance after point 'from'.</summary>
+        public static int IndexAhead(List<CRecPathPt> path, int from, double distance)
         {
             int k = from;
             while (k + 1 < path.Count)
@@ -24,7 +35,7 @@ namespace AgOpenGPS
                 distance -= d;
                 k++;
             }
-            return path[k].autoBtnState;
+            return k;
         }
 
         /// <summary>

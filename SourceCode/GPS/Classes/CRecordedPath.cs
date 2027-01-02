@@ -13,6 +13,14 @@ namespace AgOpenGPS
         public double speed { get; set; }
         public bool autoBtnState { get; set; }
 
+        /// <summary>A limit of the working part of the implement this far out means there is none on that side.</summary>
+        public const double NoLimit = 99.0;
+
+        /// <summary>The part of the implement that works here, in metres from its middle, left is negative.</summary>
+        public double WorkLeft { get; set; } = -NoLimit;
+        public double WorkRight { get; set; } = NoLimit;
+        public bool IsPartOfWidth => WorkLeft > -NoLimit || WorkRight < NoLimit;
+
         //constructor
         public CRecPathPt(double _easting, double _northing, double _heading, double _speed,
                             bool _autoBtnState)
@@ -348,15 +356,20 @@ namespace AgOpenGPS
                         ? mf.tool.lookAheadOffSetting + 4.0 / mf.gpsHz
                         : mf.tool.turnOffDelay);
                     bool wanted;
+                    partNow = partNext = null;
                     if (isPlannedPath)
                     {
                         // measured from the vehicle, not from the nearest point: the points are about a
                         // metre apart, which left the ends of the passes that much too short or too long
                         double along = segmentPosition * glm.Distance(recList[A].easting, recList[A].northing, recList[B].easting, recList[B].northing);
                         // after a stop (cusp) the speed is still near zero: at least a metre ahead
-                        wanted = RecPathTracking.WorkFlagAhead(recList, A, along + Math.Max(leadOn, 1.0))
-                            // off a little later than the look ahead says: it leaves no strip before the headland
-                            || (autoBtn && RecPathTracking.WorkFlagAhead(recList, A, along + leadOff - 0.35));
+                        CRecPathPt next = recList[RecPathTracking.IndexAhead(recList, A, along + Math.Max(leadOn, 1.0))];
+                        // off a little later than the look ahead says: it leaves no strip before the headland
+                        CRecPathPt now = recList[RecPathTracking.IndexAhead(recList, A, along + leadOff - 0.35)];
+                        wanted = next.autoBtnState || (autoBtn && now.autoBtnState);
+                        // the sections follow the same way where only a part of the width works
+                        if (next.autoBtnState) partNext = next;
+                        if (now.autoBtnState) partNow = now;
                     }
                     else wanted = autoBtn ? WorkFlagAhead(C, leadOff) : WorkFlagAhead(C, leadOn);
                     if (autoBtn != wanted) mf.btnSectionMasterAuto.PerformClick();
@@ -415,6 +428,19 @@ namespace AgOpenGPS
                 //StanleyDubinsPath(shuttleListCount);
                 PurePursuitDubins(shuttleListCount);
             }
+        }
+
+        // the points of the plan that tell which part of the implement works, null for none
+        private CRecPathPt partNow, partNext;
+
+        /// <summary>False for a section the plan keeps off, because only a part of the width works on this pass.</summary>
+        public bool IsSectionWanted(int j)
+        {
+            if (!isFollowingRecPath || (partNow == null && partNext == null)) return true;
+            // the plan measures from the middle of the implement, the sections from the middle of the tractor
+            double middle = (mf.section[0].positionLeft + mf.section[mf.tool.numOfSections - 1].positionRight) * 0.5;
+            double left = mf.section[j].positionLeft - middle, right = mf.section[j].positionRight - middle;
+            return RecPathTracking.IsSectionInPart(partNext, left, right) || RecPathTracking.IsSectionInPart(partNow, left, right);
         }
 
         // the plan is done: path mode is left (the panel closes, the autopilot button is

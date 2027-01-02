@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v212</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v213</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -3263,6 +3263,48 @@ function planSteps(boundary, o) {
     if (!best) return null;
     return { custom: true, late: true, pts: best.pts, len: best.len, sc: best.len, cost: best.len, nose: best.nose, bare: best.bare, rot: best.rot, xa: best.xa, xb: best.xb, out: 0, clean: true, cross: 0 };
   }
+  // How far from its end a pass has to run on for every part of a wide implement to come to the headland: along the width, in metres
+  var headReach = {}, headBand = null;
+  function reachHeadland(P, atB) {
+    var k = P.idx + (atB ? "b" : "a"); if (headReach[k]) return headReach[k];
+    if (!headBand) { var hs = []; (res.headLines || []).forEach(function (l) { hs = hs.concat(segsOf(l, false)); }); headBand = new SegGrid(hs.length ? hs : [[{ e: 1e7, n: 1e7 }, { e: 1e7 + 1, n: 1e7 }]], 10); }
+    var E = endPose(P, atB), ue = Math.sin(E.h), un = Math.cos(E.h), r = [];
+    for (var w = -W / 2 + 0.25; w < W / 2; w += 0.5) {
+      var last = null, x, q;
+      for (x = -8; x <= 8; x += 0.25) { q = { e: E.p.e + ue * x + un * w, n: E.p.n + un * x - ue * w }; if (!inField(q)) break; if (headBand.minDist(q, W) <= W / 2) { last = x; break; } }
+      if (last !== null && last > -8) r.push({ w: w, x: last });
+    }
+    return headReach[k] = r;
+  }
+  // The tractor in front begins to turn before the machine does, and the inner end of the bar falls back with it: so far
+  // behind the beginning of the bend that end has worked, w metres from the middle
+  var fallsBack = {};
+  function innerBack(w) {
+    if (fallsBack[w] !== undefined) return fallsBack[w]; var L = o.behind, a = Math.atan(L / R), m = 1e9;
+    for (var q = 0; q < 12; q += 0.25) m = Math.min(m, q + w * Math.sin(a * Math.exp(-q / L))); return fallsBack[w] = m;
+  }
+  // m2 left bare at the end of pass P when the bend begins x metres after it; side: where it turns to (1 right), 0: the next pass is joined there
+  function bareBefore(P, atB, x, side) { var c = 0; reachHeadland(P, atB).forEach(function (r) { c += Math.max(0, r.x - x + (r.w * side > 0 ? innerBack(Math.abs(r.w)) : 0)) * 0.5; }); return c; }
+  function bendSide(pts, h) { for (var i = 1; i < pts.length; i++) { var d = angDiff(headOf(pts[i - 1], pts[i]), h); if (Math.abs(d) > 0.1) return d > 0 ? 1 : -1; } return 0; }
+  function fullWidthTurn(A, aB, B, bB, Rt, t) {
+    var x0 = Math.min(0, t.xa || 0) || t.xa || 0, x1 = Math.min(0, t.xb || 0) || t.xb || 0, ex = endPose(A, aB), was = bareBefore(A, aB, x0, bendSide(turnPoints(t), ex.h)) + bareBefore(B, bB, x1, 0); if (was < 0.5) return null;
+    var top = function (P, e, m) { return Math.min(6, Math.max.apply(null, [0].concat(reachHeadland(P, e).map(function (r) { return r.x + m; }))) + 0.5); }, ta = top(A, aB, innerBack(W / 2)), tb = top(B, bB, 0), best = null, noseMax = (noseOver(turnPoints(t)) || 0) + 1;
+    var enO = endPose(B, bB), enH = mod2pi(enO.h + Math.PI), at = function (E, x) { return { e: E.p.e + Math.sin(E.h) * x, n: E.p.n + Math.cos(E.h) * x }; };
+    var lead = function (E, x) { var r = []; for (var q = 0.5; q < x; q += 0.5) r.push(at(E, q)); return r; };
+    for (var xa = ta; xa >= -4; xa -= 0.5) for (var xb = tb; xb >= -4; xb -= 0.5) {
+      var b1 = bareBefore(B, bB, xb, 0); if (b1 > 0.7 * was) continue;
+      var q0 = at(ex, xa), q1 = at(enO, xb);
+      dubinsAll(q0, ex.h, q1, enH, Rt).forEach(function (sl) {
+        var len = sl.len + Math.max(0, xa) + Math.max(0, xb); if (len > t.len + 15 || arcRot(sl) > ROT_OK) return;
+        if (best && len + 4 * b1 >= best.sc) return; var bend = dubinsPoints(q0, ex.h, sl, Rt, 0.5), bare = b1 + bareBefore(A, aB, xa, bendSide([q0].concat(bend), ex.h)), sc = len + 4 * bare; if (bare > 0.7 * was || best && sc >= best.sc) return;
+        var pts = lead(ex, xa).concat(xa > 0 ? [q0] : [], bend, lead(enO, xb).reverse()); if (!pts.every(clearOk)) return;
+        var nose = noseOver(pts); if (nose === null || nose > noseMax) return;
+        best = { sc: sc, len: len, pts: pts, xa: xa, xb: xb, nose: nose, bare: bare, rot: arcRot(sl) };
+      });
+    }
+    if (!best) return null;
+    return { custom: true, late: true, pts: best.pts, len: best.len, sc: best.len, cost: best.len, nose: best.nose, bare: best.bare, rot: best.rot, xa: best.xa, xb: best.xb, out: 0, clean: true, cross: 0 };
+  }
   // how far the tractor (mounted ahead of the machine) hangs over the fence along a forward path; null: its axle leaves the field
   function noseOver(pts) {
     var m = 0, L4 = o.behind;
@@ -4164,6 +4206,10 @@ function planSteps(boundary, o) {
             var lt4 = lateTurn(Sa.pass, !Sa.rev, Sb.pass, Sb.rev, Rt, t, (noseOver(turnPoints(t)) || 0) + 1);
             if (lt4 && lt4.bare <= 0.7 * bare) t = lt4;
           }
+        }
+        // wide implement: it drives straight on until its whole width has come to the headland, then it turns
+        if (run === null && o.mounted && W >= 9 && !o.halfW && t && !t.ring && !t.kturn && !t.shuttle && !t.tight) {
+          var fu = fullWidthTurn(steps[si].pass, !steps[si].rev, steps[si + 1].pass, steps[si + 1].rev, Rt, t); if (fu) t = fu;
         }
         // step 4: a full loop forward where a turn with reversing fits as well (between passes that end inside the field)
         if (kinds && o.mounted && t && !t.loopOk && !t.shuttle && !t.kturn && !t.ring && loopFree(steps[si], steps[si + 1]) && loopsRound(t)) t = withoutLoop(steps[si], steps[si + 1], Rt, t);
@@ -5408,15 +5454,21 @@ if (typeof document !== "undefined") (function () {
   function exportPlan(st) {   // about 1 m between points (step 4 is sampled finer); cusps and on/off points are kept
     var plan = st === 4 ? res.plan4 : st === 3 ? res.plan3 : activePlan(), out = [plan[0]];
     if (!st) st = step;
-    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1 || !!plan[i].rev !== !!plan[i - 1].rev || wk(plan[i], st) !== wk(plan[i - 1], st) || (i + 1 < plan.length && wk(plan[i + 1], st) !== wk(plan[i], st))) out.push(plan[i]);
+    for (var i = 1; i < plan.length; i++) if (Math.hypot(plan[i].e - out[out.length - 1].e, plan[i].n - out[out.length - 1].n) >= 0.9 || i === plan.length - 1 || !!plan[i].rev !== !!plan[i - 1].rev || wk(plan[i], st) !== wk(plan[i - 1], st) || wk(plan[i], st) && partOf(plan[i]) !== partOf(plan[i - 1]) || (i + 1 < plan.length && wk(plan[i + 1], st) !== wk(plan[i], st))) out.push(plan[i]);
     out.st = st; return out;
+  }
+  // the part of the implement that works there (left and right edge in metres from its middle, 99 = to its end), nothing for all of it
+  function partOf(p) {
+    if (!p.w) return ""; var W = headW({}, res), l = (p.sx || 0) - p.w / 2, r = (p.sx || 0) + p.w / 2, a = l <= -W / 2 + 0.1, b = r >= W / 2 - 0.1;
+    return a && b ? "" : "," + (a ? "-99" : l.toFixed(2)) + "," + (b ? "99" : r.toFixed(2));
   }
   // AgOpenGPS RecPath.txt (as its own auto field plan writes it): tractor pivot axle easting, northing, heading (rad),
   // speed (km/h: work 10, turn 6, reverse -4) and the section master Auto button state (True = work: AgOpenGPS then
-  // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early)
+  // switches the single sections itself by coverage / headland / boundary, the look ahead switches the button early); where only
+  // a part of the implement works, its edges follow and the sections outside them stay off
   function recText() {
     var plan = exportPlan(4);
-    return "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" : "False"); }).join("\r\n") + "\r\n";
+    return "$RecPath\r\n" + plan.length + "\r\n" + plan.map(function (p) { var w = wk(p, 4) && !p.rev; return p.e.toFixed(3) + "," + p.n.toFixed(3) + "," + p.h.toFixed(3) + "," + (p.rev ? "-4.0" : w ? (p.head ? "8.0" : "10.0") : "6.0") + "," + (w ? "True" + partOf(p) : "False"); }).join("\r\n") + "\r\n";
   }
   $("exRec").onclick = function () { if (res) dl("RecPath.txt", recText()); };
   // headland lines as AgOpenGPS curve tracks (TrackLines.txt, mode 4 = Curve), driven by hand on guidance. In a chosen

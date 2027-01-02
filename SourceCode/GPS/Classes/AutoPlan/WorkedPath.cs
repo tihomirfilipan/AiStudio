@@ -20,15 +20,18 @@ namespace AgOpenGPS
             for (int i = Math.Max(0, from); i < path.Count; i++)
             {
                 if (!path[i].autoBtnState) continue;
-                long key = Key(Floor(path[i].easting), Floor(path[i].northing));
+                vec2 p = MiddleOfWork(path[i]);
+                long key = Key(Floor(p.easting), Floor(p.northing));
                 if (!cells.TryGetValue(key, out List<int> list)) cells[key] = list = new List<int>();
                 list.Add(i);
             }
             if (cells.Count == 0) return false;
 
             var worked = new bool[path.Count];
+            var at = new vec2[path.Count];
+            for (int i = 0; i < path.Count; i++) at[i] = MiddleOfWork(path[i]);
             foreach (List<vec3> strip in patches)
-                for (int i = 1; i + 2 < strip.Count; i++) Mark(path, cells, worked, strip[i], strip[i + 1], strip[i + 2]);
+                for (int i = 1; i + 2 < strip.Count; i++) Mark(at, cells, worked, strip[i], strip[i + 1], strip[i + 2]);
 
             bool any = false;
             for (int i = Math.Max(0, from); i < path.Count; i++)
@@ -124,7 +127,7 @@ namespace AgOpenGPS
 
         private static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
 
-        private static void Mark(IList<CRecPathPt> path, Dictionary<long, List<int>> cells, bool[] worked, vec3 a, vec3 b, vec3 c)
+        private static void Mark(vec2[] path, Dictionary<long, List<int>> cells, bool[] worked, vec3 a, vec3 b, vec3 c)
         {
             int x0 = Floor(Math.Min(a.easting, Math.Min(b.easting, c.easting))), x1 = Floor(Math.Max(a.easting, Math.Max(b.easting, c.easting)));
             int y0 = Floor(Math.Min(a.northing, Math.Min(b.northing, c.northing))), y1 = Floor(Math.Max(a.northing, Math.Max(b.northing, c.northing)));
@@ -143,7 +146,17 @@ namespace AgOpenGPS
             }
         }
 
-        private static double Side(vec3 a, vec3 b, CRecPathPt p) =>
+        // where only a part of the implement works, the point is taken inside that part and not on its edge
+        private static vec2 MiddleOfWork(CRecPathPt p)
+        {
+            double side = 0;
+            if (p.WorkLeft > -CRecPathPt.NoLimit && p.WorkRight < CRecPathPt.NoLimit) side = (p.WorkLeft + p.WorkRight) * 0.5;
+            else if (p.WorkLeft > -CRecPathPt.NoLimit) side = p.WorkLeft + 1;
+            else if (p.WorkRight < CRecPathPt.NoLimit) side = p.WorkRight - 1;
+            return new vec2(p.easting + (Math.Cos(p.heading) * side), p.northing - (Math.Sin(p.heading) * side));
+        }
+
+        private static double Side(vec3 a, vec3 b, vec2 p) =>
             ((b.easting - a.easting) * (p.northing - a.northing)) - ((b.northing - a.northing) * (p.easting - a.easting));
     }
 }
