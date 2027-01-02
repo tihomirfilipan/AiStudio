@@ -1,3 +1,6 @@
+• AutoRouter v211: za široki stroj (9 m i više) uvratina ima najviše 2 prolaza. Ako je „Broj prolaza“ na 3 ili 4, sam se prebaci na auto (npr. MELINJAK na 15 m, gdje je uvratina bila 45 m). Za uski stroj vrati se tvoj broj.
+
+Verzija 0.1.220
 • AutoRouter v210: vanjski rubovi polja (ljubičaste crtkane crte) spremaju se uz polje i isti su za svaku širinu stroja. Prvi prolaz ide točno pola širine od njih.
 • Klin uklj: prolazi bolje prate obje međe, i gdje je međa savijena (ĐUREVČICA KRAJ KRALJEVOG, BAČANJKA). Kut koji strši sa strane dobiva svoje prolaze paralelne s njegovom međom, a manje je petlji u sredini polja.
 • MELINJAK: klin i u gornjem dijelu, rez ostaje isti i na 15 m, manje praznih vožnji kod usjeka.

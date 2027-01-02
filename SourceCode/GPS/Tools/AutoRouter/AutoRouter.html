@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v210</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v211</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -769,7 +769,7 @@ function halfWhereNarrow(boundary, o, r) {
 function planBest(boundary, o, plan) {   // plan: planWhole for a field, planPart for one part of it
   var r = planRuns(boundary, o, plan); if (r.error || !r.plan4 || o.W < 9 || o.laps > 0) return r;
   // one headland lap is enough for most fields; where the tractor would turn outside the field there is one more
-  var m0 = outOfField(r, boundary); if (m0 <= 0.5) return r;
+  var m0 = outOfField(r, boundary); if (m0 <= 0.5 || r.laps > 1) return r;   // (never more than two)
   var q = {}; for (var k in o) q[k] = o[k]; q.laps = r.laps + 1;
   var y = planRuns(boundary, q, plan); return !y.error && y.plan4 && outOfField(y, boundary) < 0.5 * m0 && bareArea(y) < bareArea(r) + 50 ? y : r;
 }
@@ -4915,8 +4915,16 @@ if (typeof document !== "undefined") (function () {
     if (vehicle) { ctx.fillStyle = "#ff5252"; ctx.fillRect(X(vehicle) - 5, Y(vehicle) - 5, 10, 10); }
   }
 
+  // a number of laps picked for a narrow implement is far too much for a wide one (3 x 15 m leave hardly any field): from 9 m on two at the most, more than that means auto
+  // The choice itself goes over to auto; the narrow implement gets its own number back
+  function lapsFor(W) {
+    var el = $("laps"), n = +el.value | 0, old = 0; try { old = +localStorage.getItem("autorouterLapsNarrow") | 0; } catch (e) {}
+    if (W >= 9 && n > 2) { try { localStorage.setItem("autorouterLapsNarrow", n); } catch (e) {} el.value = "0"; n = 0; }
+    else if (W < 9 && old) { try { localStorage.removeItem("autorouterLapsNarrow"); } catch (e) {} if (!n) { el.value = String(old); n = old; } }
+    document.dispatchEvent(new Event("choices")); return n;
+  }
   function options() {
-    return layLoad({ W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: +$("laps").value | 0, longSides: $("longSides").checked,
+    return layLoad({ W: +$("W").value, R: +$("R").value, behind: +$("behind").value, laps: lapsFor(+$("W").value), longSides: $("longSides").checked,
       extra: $("extra").checked, mounted: $("hitch").value === "mounted", roto: $("roto").checked ? Math.max(3, Math.min(20, +$("rotoDeg").value || 10)) : 0, wedge: $("wedge").value === "ne" ? false : $("wedge").value === "da" ? "force" : true, split: $("split").value === "ne" ? false : $("split").value === "da" ? "force" : true, order: +$("order").value, startMid: $("start").value === "mid", seamShift: +$("seamShift").value || 0, atBoundary: $("atBoundary").checked, clear: +$("clear").value, edgeSq: $("edgeMode").value === "ne" ? 0 : Math.min(5, +$("edgeSq").value || 0) / 100, edgeN: 99, edgeAuto: $("edgeMode").value === "auto", edgeManual: false, viewRot: view.rot, edgeGap: Math.min(3, +$("edgeGap").value || 0) / 100, edgeZ1: 0.02, edgeZ2: 0.02, edgeL1: 35, edgeL2: 30, vehicle: vehicle });
   }
   // an option was changed after the plan was made: the plan is made again by itself; on a field where that takes long
@@ -5018,7 +5026,7 @@ if (typeof document !== "undefined") (function () {
         (res.o.halfW || res.passes.some(function (p) { return p.w; }) ? "\nPreusko za cijeli zahvat: " + (res.o.halfW ? "polje" : "uski krak") + " – radi samo lijeva ili desna polovica stroja" : "") +
         (res.wedgeOn ? "\nKlin auto: uključen (promjena smjera " + res.wedgeOn.to + " umjesto " + res.wedgeOn.from + ")" : "") +
         (res.wedgeOff ? (res.wedgeOff.hand ? "\nKlin na ovom polju nije moguć" : "\nKlin auto: isključen") + " (s klinom bi ostalo " + res.wedgeOff.from.toFixed(0) + " m² neobrađeno, bez njega " + res.wedgeOff.to.toFixed(0) + " m²)" : "") +
-        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" + (+$("seamShift").value ? ", spoj pomaknut " + (+$("seamShift").value > 0 ? "+" : "") + (+$("seamShift").value) : "") : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + (res.lapsCut ? " umjesto " + res.lapsCut + ", polje je preusko" : "") + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
+        (res.wedge ? "\nKLINASTO polje: " + res.passes.filter(function(p){return !p.fam2 && !p.boundary;}).length + "L + " + res.passes.filter(function(p){return p.fam2;}).length + "D" + (+$("seamShift").value ? ", spoj pomaknut " + (+$("seamShift").value > 0 ? "+" : "") + (+$("seamShift").value) : "") : "") + (res.sqLimited ? "\nZbijanje smanjeno: okreti unazad " + res.sqLimited.from + " → " + res.sqLimited.to : "") + (res.edgeU ? "\nZbijanje: U1 " + res.edgeU.U1.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L1 + " m" : "") + ", U2 " + res.edgeU.U2.toFixed(1) + " %" + (res.edgeL ? " na " + res.edgeL.L2 + " m" : "") : "") + "\nUvratina: " + res.laps + (res.o && res.o.W >= 9 && !+$("laps").value ? " (auto)" : "") + (res.lapsCut ? " umjesto " + res.lapsCut + ", polje je preusko" : "") + " (" + res.headWidth.toFixed(1) + " m)" + (res.endsOnly ? ", samo na krajevima" : ", oko cijelog polja") +
         "\nRedoslijed: " + res.orderName +
         "\nPlan: " + st3.total.toFixed(0) + " m (rad " + st3.work.toFixed(0) + " m, okreti " + st3.turn.toFixed(0) + " m)\nVrijeme ≈ " + st3.min.toFixed(0) + " min" +
         "\nVožnja po obrađenom: " + driveOnWorked(res.plan3, +$("W").value, false).toFixed(0) + " m" +
@@ -5111,7 +5119,8 @@ if (typeof document !== "undefined") (function () {
     });
     el.hidden = true; row.appendChild(left); row.appendChild(right); lab.parentNode.replaceChild(row, lab); row.appendChild(el); linkRows.push({ el: el, bs: bs });
   });
-  linksShow();
+  linksShow(); document.addEventListener("choices", linksShow);
+  ["W", "laps"].forEach(function (id) { $(id).addEventListener("change", function () { lapsFor(+$("W").value); }); });
   // the numbers of the steps get - and + buttons for a finger
   document.querySelectorAll(".stepbox input[type=number]").forEach(function (el) {
     var box = document.createElement("span"), add = function (text, name, up) {
@@ -5146,7 +5155,7 @@ if (typeof document !== "undefined") (function () {
       document.addEventListener("click", once, true);
     });
   }
-  try { cfgSet(JSON.parse(localStorage.getItem("autorouterCfg") || "null")); } catch (e) {}
+  try { cfgSet(JSON.parse(localStorage.getItem("autorouterCfg") || "null")); } catch (e) {} lapsFor(+$("W").value);
   CFG_IDS.forEach(function (id) { var el = $(id); if (el) el.addEventListener("change", function () { clearTimeout(cfgTimer); cfgTimer = setTimeout(cfgSave, 300); }); });
   $("cfgDir").onclick = function () {
     if (!window.showDirectoryPicker) { alert("Ovaj preglednik ne može pisati u mapu (koristi Chrome ili Edge)."); return; }
