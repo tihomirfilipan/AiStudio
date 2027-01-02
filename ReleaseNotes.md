@@ -1,3 +1,7 @@
+• AutoRouter v212: široki stroj (9 m i više) iz prolaza uz uski krak polja vozi ravno u njega, bez uvratine na rezu. Tamo radi jedna polovica sekcija, natrag druga (MELINJAK na 15 m: 10L spojen s 19 i 20).
+• Prolaz koji jednom polovicom ide po već obrađenom ima uključenu samo drugu polovicu sekcija.
+
+Verzija 0.1.221
 • AutoRouter v211: za široki stroj (9 m i više) uvratina ima najviše 2 prolaza. Ako je „Broj prolaza“ na 3 ili 4, sam se prebaci na auto (npr. MELINJAK na 15 m, gdje je uvratina bila 45 m). Za uski stroj vrati se tvoj broj.
 
 Verzija 0.1.220

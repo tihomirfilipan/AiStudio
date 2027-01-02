@@ -57,7 +57,7 @@ legend{color:var(--mut)}
 </head>
 <body>
 <header>
- <b>AutoRouter <small style="color:#9aa3ad">v211</small></b>
+ <b>AutoRouter <small style="color:#9aa3ad">v212</small></b>
  <button data-step="1" class="on">1 Shema</button>
  <button data-step="2">2 Uvratina</button>
  <button data-step="3">3 Plan</button>
@@ -959,6 +959,165 @@ function planAsync(boundary, o, run, newWorker, done) {
     if (!over) stepTo("čekanje dijelova");
   }, 0);
 }
+// An arm worked there and back with half of the implement goes on from a pass of the field beside it: that pass runs straight on into the arm
+// (or comes straight out of it), without a headland at the cut between them
+function joinArms(R0, parts, base, o) {
+  if (o.W < 9) return R0; var out = R0.slice();
+  R0.forEach(function (x, i) {
+    if (!x.half || x.steps.length !== 2 || x.turns4.length !== 1) return;
+    var hit = null; R0.forEach(function (y, k) {
+      if (k === i || y.half || out[k] !== y || y.turns4.length !== y.steps.length - 1 || y.turns3.length !== y.steps.length - 1) return;
+      var sh = parts[i].filter(function (p) { return parts[k].some(function (q) { return dist(p, q) < 0.05; }); }); if (sh.length !== 2) return;
+      var m = armInto(y, x, sh, base, o); if (m) hit = { k: k, m: m };
+    });
+    if (hit) { out[hit.k] = hit.m; out[i] = null; }
+  });
+  return out.filter(function (x) { return x; });
+}
+function armInto(y, x, cut, base, o) {
+  var W = o.W, La = o.behind > 0.05 ? o.behind : 0, four = y.plan4 !== y.plan3;
+  var at = function (p) { return p.me !== undefined ? { e: p.me, n: p.mn } : { e: p.e, n: p.n }; }, on = function (p) { return p.mwork !== undefined ? p.mwork : p.work; };
+  // the points of one pass with the turn after it (the turns are kept with the indexes of a coarser line)
+  var span = function (r, c, k) { var P = r["plan" + c], a = 0, b; while (a < P.length && P[a].step !== k) a++; b = a; while (b < P.length && P[b].step === k) b++; return [a, b]; };
+  var ends = function (P, a, b) { while (a < b && !on(P[a])) a++; while (b > a && !on(P[b - 1])) b--; if (b - a < 3) return null;
+    var c = a; for (var q = a, l = 0; q < b; q++) { if (on(P[q]) && !P[q].rev) l++; } for (q = a; q < b && l > 0; q++) if (on(P[q]) && !P[q].rev && (l -= 2) <= 0) c = q;   // the middle of the work: the implement may be on in a turn as well
+    while (a < c && Math.abs(angDiff(P[a].h, P[c].h)) > 0.45 || a < c && !on(P[a])) a++; while (b - 1 > c && (Math.abs(angDiff(P[b - 1].h, P[c].h)) > 0.45 || !on(P[b - 1]))) b--;
+    while (a + 8 < c && Math.abs(angDiff(P[a].h, P[a + 8].h)) > 0.1) a++; while (b - 9 > c && Math.abs(angDiff(P[b - 1].h, P[b - 9].h)) > 0.1) b--;   // not in the bend of a turn
+    for (q = a; a > 0 && on(P[a - 1]) && !P[a - 1].rev && Math.abs(angDiff(P[a - 1].h, P[q].h)) < 0.06;) a--; for (q = b - 1; b < P.length && on(P[b]) && P[b].step === P[q].step && !P[b].rev && Math.abs(angDiff(P[b].h, P[q].h)) < 0.06;) b++;
+    return b - a > 2 ? [a, b - 1] : null; };
+  var both = function (c) { var P = x["plan" + c], s0 = span(x, c, 0), s1 = span(x, c, 1), a = ends(P, s0[0], s0[1]), b = ends(P, s1[0], s1[1]); return a && b ? [a[0], b[1]] : null; };   // there and back
+  var X = both(4); if (!X) return null; var best = null, xa = x.plan4[X[0]], xb = x.plan4[X[1]], K = y.steps.length;
+  var test = function (from, to, k, into) {   // from -> to: straight on across the cut
+    if (from.rev || to.rev || Math.abs(angDiff(from.h, to.h)) > 0.45) return;
+    var a = at(from), b = at(to), u = { e: Math.sin(from.h), n: Math.cos(from.h) }, l = (b.e - a.e) * u.e + (b.n - a.n) * u.n, d = Math.max(Math.abs((b.e - a.e) * u.n - (b.n - a.n) * u.e), Math.abs((b.e - a.e) * Math.cos(to.h) - (b.n - a.n) * Math.sin(to.h)));
+    if (l < 1 || l > 3.5 * W || d > 0.35 * W || best && d >= best.d) return; best = { k: k, into: into, d: d };
+  };
+  for (var k = 0; k < K; k++) { var z = span(y, 4, k), E = ends(y.plan4, z[0], z[1]); if (!E) continue; if (k) test(xb, y.plan4[E[0]], k, false); if (k < K - 1) test(y.plan4[E[1]], xa, k, true); }
+  if (!best) return null; k = best.k;
+  var C = cut, hitCut = function (p, h) {   // how far it is from there to the cut
+    var ue = Math.sin(h), un = Math.cos(h), de = C[1].e - C[0].e, dn = C[1].n - C[0].n, den = ue * dn - un * de; return Math.abs(den) < 1e-9 ? 0 : ((C[0].e - p.e) * dn - (C[0].n - p.n) * de) / den;
+  };
+  var build = function (c, ext) {
+    var P = y["plan" + c], Q = x["plan" + c], T = y["turns" + c], KD = y["kinds" + c] || [], L = c === 4 ? La : 0, R = { p: [], t: [], k: [] }, xs = both(c), b = span(y, c, k), e = ends(P, b[0], b[1]), b2 = best.into ? span(y, c, k + 1) : span(y, c, k - 1), e2 = ends(P, b2[0], b2[1]); if (!xs || !e || !e2) return null;
+    var wx = function (p) { return p.w === undefined ? x.o.W : p.w; };
+    var mk = function (m, h, w, step, rev, like) { var q = { e: m.e + Math.sin(h) * L, n: m.n + Math.cos(h) * L, h: h, work: w, step: step, rev: !!rev }; if (c === 4) { q.mwork = w; q.edgeFill = false; if (L) { q.me = m.e; q.mn = m.n; } } if (like) { q.w = wx(like); q.sx = like.sx || 0; } return q; };
+    var put = function (list, off, arm) { var b0 = R.p.length; list.forEach(function (p) { var q = {}; for (var j in p) q[j] = p[j]; q.step = p.step + off; if (arm) q.w = wx(p); R.p.push(q); }); return b0; };
+    var turn = function (q, ofs, kind) { R.t.push([q[0] + ofs, q[1] + ofs]); R.k.push(kind); };
+    var link = function (A, B, step, stepB) {   // worked, straight on: half of the sections in the arm, all of them beyond the cut
+      var a = at(A), d = at(B), l = dist(a, d), n = Math.max(2, Math.ceil(l / 0.25)), prev = a, ca = Math.abs(hitCut(best.into ? d : a, best.into ? B.h : A.h));
+      for (var i = 1; i < n; i++) {
+        var f = i / n, f2 = f * f, f3 = f2 * f, h0 = 2 * f3 - 3 * f2 + 1, h1 = f3 - 2 * f2 + f, h2 = -2 * f3 + 3 * f2, h3 = f3 - f2;
+        var m = { e: h0 * a.e + h1 * l * Math.sin(A.h) + h2 * d.e + h3 * l * Math.sin(B.h), n: h0 * a.n + h1 * l * Math.cos(A.h) + h2 * d.n + h3 * l * Math.cos(B.h) };
+        var arm = best.into ? dist(m, d) < ca : dist(m, a) < ca; R.p.push(mk(m, headOf(prev, m), true, arm === best.into ? stepB : step, false, arm ? (best.into ? B : A) : null)); prev = m;
+      }
+    };
+    var route = function (pa, pb) {   // not worked, round the corner of the cut
+      var line = function (l) { var r = []; for (var i = 0; i < l.length; i += 4) r.push(at(l[i])); return r; };
+      var t9 = base.route({ pts: line(pa.slice(-80).reverse()).reverse(), part: true, _id: "part" + (base.partNo = (base.partNo || 0) + 1) }, { pts: line(pb.slice(0, 80)), part: true, _id: "part" + (base.partNo = (base.partNo || 0) + 1) });
+      var s9 = shiftOver(pa[pa.length - 1], at(pa[pa.length - 1]), pb[0], at(pb[0]), o.R, La, base), l0 = function (v) { var q = 0; for (var i = 1; i < v.length; i++) q += dist(v[i], v[i - 1]); return q; };
+      if (s9 && (!t9 || l0(s9) < l0(t9.pts))) t9 = { pts: s9 };
+      if (!t9) return null; var last = at(pa[pa.length - 1]), lh = pa[pa.length - 1].h, l9 = [], sum = 0, st = pa[pa.length - 1].step;
+      t9.pts.forEach(function (p) { var d = dist(last, p), n = Math.max(1, Math.ceil(d / 0.25)); sum += d; for (var q = 1; q <= n; q++) { var h = mod2pi(lh + angDiff(p.th, lh) * q / n); l9.push(mk({ e: last.e + (p.e - last.e) * q / n, n: last.n + (p.n - last.n) * q / n }, h, false, st, p.rev)); } last = p; lh = p.th; });
+      l9.sum = sum; return l9;
+    };
+    var run = function (p, dir, len, step, full) { var r = [], n = Math.round(len / 0.25), m = at(p); for (var i = 1; i <= n; i++) r.push(mk({ e: m.e + Math.sin(p.h) * dir * i * 0.25, n: m.n + Math.cos(p.h) * dir * i * 0.25 }, p.h, true, step, false, full ? null : p)); return dir < 0 ? r.reverse() : r; };   // the pass in the arm longer, as far as the cut
+    var i, w, o0, on2 = function (z9, dir) {   // the pass beside straight on as far as it was worked in the bend of its turn
+      var p = P[z9], m = at(p), l = 0; for (var q = z9; q >= 0 && q < P.length && P[q].step === p.step && on(P[q]) && !P[q].rev; q += dir) { var v = at(P[q]); l = Math.max(l, dir * ((v.e - m.e) * Math.sin(p.h) + (v.n - m.n) * Math.cos(p.h))); }
+      return run(p, dir, Math.min(l, 5), p.step, true);
+    };
+    if (!best.into) {
+      var pre = P.slice(0, e2[1] + 1).concat(on2(e2[1], 1)), arm = run(Q[xs[0]], -1, ext, 0).concat(ext ? Q.slice(xs[0], xs[1] + 1) : Q.slice(0, xs[1] + 1)), lead = ext ? arm.length - (xs[1] + 1 - xs[0]) - xs[0] : 0;
+      w = route(pre, arm); if (!w) return null; R.sum = w.sum;
+      put(pre, 0); for (i = 0; i < k - 1; i++) turn(T[i], 0, KD[i]);
+      o0 = R.p.length; w.forEach(function (q) { R.p.push(q); }); R.t.push([o0, R.p.length]); R.k.push("shuttle");
+      o0 = put(arm, k, true); x["turns" + c].forEach(function (q, j) { turn(q, o0 + lead, (x["kinds" + c] || [])[j]); });
+      link(Q[xs[1]], P[e[0]], k + 1, k + 2); R.t.push([R.p.length, R.p.length]); R.k.push("plain");
+      o0 = put(P.slice(e[0]), 2) - e[0]; for (i = k; i < T.length; i++) turn(T[i], o0, KD[i]);
+    } else {
+      var lead2 = on2(e2[0], -1), post = lead2.concat(P.slice(e2[0])), arm2 = (ext ? Q.slice(xs[0], xs[1] + 1) : Q.slice(xs[0])).concat(run(Q[xs[1]], 1, ext, 1));
+      w = route(arm2, post); if (!w) return null; R.sum = w.sum; w.forEach(function (q) { q.step = k + 2; });
+      put(P.slice(0, e[1] + 1), 0); for (i = 0; i < k; i++) turn(T[i], 0, KD[i]);
+      link(P[e[1]], Q[xs[0]], k, k + 1); R.t.push([R.p.length, R.p.length]); R.k.push("plain");
+      o0 = put(arm2, k + 1, true); x["turns" + c].forEach(function (q, j) { turn(q, o0 - xs[0], (x["kinds" + c] || [])[j]); });
+      o0 = R.p.length; w.forEach(function (q) { R.p.push(q); }); R.t.push([o0, R.p.length]); R.k.push("shuttle");
+      o0 = put(post, 2) + lead2.length - e2[0]; for (i = k + 1; i < T.length; i++) turn(T[i], o0, KD[i]);
+    }
+    return R;
+  };
+  // the other half of the arm is worked as far as the cut too where there is room to drive in like that
+  var far = Math.max(0, best.into ? hitCut(at(xb), xb.h) : -hitCut(at(xa), xa.h)), got = null; if (far > 2 * W) far = 0;
+  [1, 0.5, 0].forEach(function (q) { var e = Math.round(far * q * 4) / 4, r = build(4, e); if (r && (!got || r.sum < got.r.sum - 12)) got = { r: r, e: e }; }); if (!got) return null;
+  var r3 = four ? build(3, got.e) : got.r; if (!r3) return null;
+  var m = {}; for (var j in y) m[j] = y[j]; m.arm = true;
+  m.plan4 = got.r.p; m.turns4 = got.r.t; m.kinds4 = got.r.k; m.plan3 = r3.p; m.turns3 = r3.t; m.kinds3 = r3.k;
+  var cp = function (p) { var q = {}; for (var j in p) q[j] = p[j]; return q; }, nb = y.passes.length, ps = y.passes.concat(x.passes).map(cp), first = best.into ? k : k + 2, arms = [best.into ? k + 1 : k, best.into ? k + 2 : k + 1];
+  var st = y.steps.map(cp), ord = y.order.slice(), xo = x.order.map(function (q) { return q + nb; }); x.steps.forEach(function (s, i) { var c9 = cp(s); st.splice(arms[i], 0, c9); ord.splice(arms[i], 0, xo[i]); });
+  st.forEach(function (s, i) { var P0 = s.pass, q = y.passes.indexOf(P0); s.pass = q >= 0 ? ps[q] : ps[nb + x.passes.indexOf(P0)]; });
+  // drawn as far as they are worked now: all three to the cut
+  st.forEach(function (s, i) {
+    if (i !== first && arms.indexOf(i) < 0) return; var l = m.plan4.filter(function (p) { return p.step === i && on(p); }); if (l.length < 4) return;
+    var P = s.pass;
+    if (i === first) {   // its own line and the piece to the cut
+      var tip = best.into ? y.plan4[ends(y.plan4, span(y, 4, k)[0], span(y, 4, k)[1])[1]] : y.plan4[ends(y.plan4, span(y, 4, k)[0], span(y, 4, k)[1])[0]], tp = at(tip), add = [], far0 = Math.abs(hitCut(tp, tip.h)), sg = best.into ? 1 : -1;
+      for (var q0 = 1; q0 < far0; q0++) add.push({ e: tp.e + Math.sin(tip.h) * sg * q0, n: tp.n + Math.cos(tip.h) * sg * q0 }); add.push({ e: tp.e + Math.sin(tip.h) * sg * far0, n: tp.n + Math.cos(tip.h) * sg * far0 });
+      P.pts = dist(P.pts[0], tp) < dist(P.pts[P.pts.length - 1], tp) ? add.reverse().concat(P.pts) : P.pts.concat(add); return;
+    }
+    P.pts = l.filter(function (p, q) { return q % 2 === 0 || q === l.length - 1; }).map(at); if (s.rev) P.pts.reverse();
+    if (arms.indexOf(i) >= 0) stripOf(P, l, x.o.W);
+  });
+  m.passes = ps; m.steps = st; m.order = ord;
+  // no headland across the way from one into the other
+  var mid = m.plan4.filter(function (p) { return p.step === first && on(p); }), pg = new SegGrid(segsOf(mid.map(at).concat(x.passes[0].pts.length && best.into ? [at(xa)] : []), false), 10), cg = new SegGrid([[C[0], C[1]]], 10), heads = [];
+  var trim = function (l, w, all) { var c = null; resample(l, 0.5, false).forEach(function (p) { if (cg.minDist(p, W) < 0.75 * W && (all || pg.minDist(p, W) < W / 2 - 0.1)) { c = null; return; } if (!c) { c = []; c.lap = l.lap; if (w) c.w = w; heads.push(c); } c.push(p); }); };
+  (y.headLines || []).forEach(function (l) { trim(l, l.w); }); (x.headLines || []).forEach(function (l) { trim(l, W, true); });
+  m.headLines = heads.filter(function (l) { return l.length > 2 && openLength(l) > 2; });
+  m.workOk = function (p) { return y.workOk(p) || x.workOk(p); }; m.workIn = function (p) { return y.workIn(p) || x.workIn(p); };
+  if (x.rims) { m.rims = {}; [y.rims || {}, x.rims].forEach(function (r) { for (var j in r) m.rims[j] = r[j]; }); }
+  return m;
+}
+// from one pose to the next with a bend, a straight piece and a bend the other way; null where that does not go or leaves the field
+function shiftOver(A, a, B, b, R, La, base) {
+  var g = new SegGrid(segsOf(base.fence, true), 5), inF = polyTester(base.fence), got = null;
+  [1, -1].forEach(function (s) {   // s 1: right first
+    var c1 = { e: a.e + s * R * Math.cos(A.h), n: a.n - s * R * Math.sin(A.h) }, c2 = { e: b.e - s * R * Math.cos(B.h), n: b.n + s * R * Math.sin(B.h) };
+    var d = dist(c1, c2); if (d < 2 * R) return; var th = Math.atan2(c2.e - c1.e, c2.n - c1.n) + s * Math.asin(2 * R / d), l = Math.sqrt(d * d - 4 * R * R);   // heading of the straight piece
+    var t1 = mod2pi(s * (th - A.h)), t2 = mod2pi(s * (th - B.h)); if (t1 > 2.2 || t2 > 2.2) return;
+    var pts = [], i, n = Math.max(1, Math.ceil(t1 * R / 0.5)), h; for (i = 1; i <= n; i++) { h = A.h + s * t1 * i / n; pts.push({ e: c1.e - s * R * Math.cos(h), n: c1.n + s * R * Math.sin(h), th: mod2pi(h) }); }
+    var p = pts[pts.length - 1] || a; n = Math.max(1, Math.ceil(l / 0.5)); for (i = 1; i <= n; i++) pts.push({ e: p.e + Math.sin(th) * l * i / n, n: p.n + Math.cos(th) * l * i / n, th: mod2pi(th) });
+    n = Math.max(1, Math.ceil(t2 * R / 0.5)); for (i = 1; i <= n; i++) { h = th - s * t2 * i / n; pts.push({ e: c2.e + s * R * Math.cos(h), n: c2.n - s * R * Math.sin(h), th: mod2pi(h) }); }
+    if (dist(pts[pts.length - 1], b) > 0.3) return;
+    if (!pts.every(function (q) { var v = { e: q.e + Math.sin(q.th) * La, n: q.n + Math.cos(q.th) * La }; return inF(q) && inF(v) && g.minDist(q, 3) > 1.2 && g.minDist(v, 3) > 1.2; })) return;
+    if (!got || pts.length < got.length) got = pts;
+  });
+  return got;
+}
+// the strip a pass works with a part of the sections, for the drawing
+function stripOf(P, l, w0) {
+  var a = [], b = []; l.forEach(function (p) { var m = p.me !== undefined ? { e: p.me, n: p.mn } : p, e = Math.cos(p.h), n = -Math.sin(p.h), z = p.sx || 0, hw = (p.w || w0) / 2; a.push({ e: m.e + e * (z - hw), n: m.n + n * (z - hw) }); b.push({ e: m.e + e * (z + hw), n: m.n + n * (z + hw) }); });
+  P.w = w0; P.band = a.concat(b.reverse());
+}
+// Wide implement: a pass whose one half runs over ground the other passes work anyway has only the other half of its sections on
+function halfOverlaps(r, W) {
+  if (W < 9 || r.error || !r.passes || !r.plan4 || !r.steps) return;
+  var on = function (p) { return p.mwork !== undefined ? p.mwork : p.work; }, at = function (p) { return p.me !== undefined ? { e: p.me, n: p.mn } : { e: p.e, n: p.n }; }, by = {};
+  r.plan4.forEach(function (p) { if (on(p)) (by[p.step] = by[p.step] || []).push(p); });
+  var idx = r.steps.map(function (s, i) { return i; }).filter(function (i) { var P = r.steps[i].pass; return P && !P.w && !P.band && by[i] && by[i].length > 8 && !by[i].some(function (p) { return p.w; }); });
+  idx.sort(function (a, b) { return (r.steps[b].pass.extra ? 1 : 0) - (r.steps[a].pass.extra ? 1 : 0) || by[a].length - by[b].length; });
+  idx.forEach(function (i) {
+    var cells = new Set(), c = 0.5, key = function (e, n) { return Math.floor(e / c) + "_" + Math.floor(n / c); }, mine = by[i], x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18;
+    mine.forEach(function (p) { var m = at(p); x0 = Math.min(x0, m.e); x1 = Math.max(x1, m.e); y0 = Math.min(y0, m.n); y1 = Math.max(y1, m.n); });
+    for (var k in by) if (+k !== i) by[k].forEach(function (p) {
+      var m = at(p); if (m.e < x0 - 2 * W || m.e > x1 + 2 * W || m.n < y0 - 2 * W || m.n > y1 + 2 * W) return;
+      var w = (p.w || W) / 2, z = p.sx || 0, e = Math.cos(p.h), n = -Math.sin(p.h); for (var q = z - w; q <= z + w; q += 0.25) cells.add(key(m.e + e * q, m.n + n * q));
+    });
+    (r.headLines || []).forEach(function (l) { resample(l, 0.5, false).forEach(function (p, j, v) { if (p.e < x0 - 2 * W || p.e > x1 + 2 * W || p.n < y0 - 2 * W || p.n > y1 + 2 * W) return; var z = v[j + 1] || v[j - 1]; if (!z) return; var h = headOf(p, z), w = (l.w || W) / 2; for (var q = -w; q <= w; q += 0.25) cells.add(key(p.e + Math.cos(h) * q, p.n - Math.sin(h) * q)); }); });
+    var bare = [0, 0], all = 0; mine.forEach(function (p) { var m = at(p), e = Math.cos(p.h), n = -Math.sin(p.h); for (var q = 0.25; q < W / 2; q += 0.5) { all++; if (!cells.has(key(m.e - e * q, m.n - n * q))) bare[0]++; if (!cells.has(key(m.e + e * q, m.n + n * q))) bare[1]++; } });
+    var sd = bare[0] <= bare[1] ? 1 : 0; if (bare[1 - sd] > 0.004 * all || bare[sd] < 0.05 * all) return;   // sd: the half that stays on, 1 = right
+    [r.plan3, r.plan4].forEach(function (pl, j) { if (j && pl === r.plan3) return; pl.forEach(function (p) { if (p.step === i && on(p)) { p.w = W / 2; p.sx = (sd ? 1 : -1) * W / 4; } }); });
+    stripOf(r.steps[i].pass, mine, W / 2); r.halfPass = (r.halfPass || 0) + 1;
+    var P = r.steps[i].pass; r.passes.forEach(function (q) { if (q !== P && q.pts === P.pts) { q.w = P.w; q.band = P.band; } });   // (the parts hand their passes over as copies)
+  });
+}
 function planParts(parts, base, o, turned, refs) { return timed("spajanje dijelova", function () { return joinParts(parts, base, o, turned, refs); }); }
 function joinParts(parts, base, o, turned, refs) {
   var R0 = [], i, La = o.behind > 0.05 ? o.behind : 0;
@@ -967,6 +1126,8 @@ function joinParts(parts, base, o, turned, refs) {
     if (a.error || !a.plan4 || a.plan4.length < 20) return null;
     R0.push(a);
   }
+  var wedges0 = R0.map(function (x) { return !!x.wedge; });
+  if (!turned) R0 = joinArms(R0, parts, base, o);
   // the order of the parts with the shortest ways between them; the ways run inside the whole field
   var mpt = function (p) { return p.me !== undefined ? { e: p.me, n: p.mn } : { e: p.e, n: p.n }; };
   var thin = function (pl) { var t = []; for (var k = 0; k < pl.length; k += 4) t.push(mpt(pl[k])); return t; };
@@ -982,7 +1143,7 @@ function joinParts(parts, base, o, turned, refs) {
     R0[kt] = turnedPlan(parts[kt], R0[kt].o, turned); if (!R0[kt]) return null; ends(R0[kt]);
   }
   var join = function (list) {
-  var bad = false, res = { error: null, o: o, parts: parts, fence: base.fence, refEdge: base.refEdge, laps: base.laps, headWidth: base.headWidth, endsOnly: base.endsOnly, passes: [], steps: [], order: [], headLines: [], plan3: [], plan4: [], turns3: [], turns4: [], kinds3: [], kinds4: [], wedge: false, orderName: "dio po dio", wedges: R0.map(function (x) { return !!x.wedge; }) };
+  var bad = false, res = { error: null, o: o, parts: parts, fence: base.fence, refEdge: base.refEdge, laps: base.laps, headWidth: base.headWidth, endsOnly: base.endsOnly, passes: [], steps: [], order: [], headLines: [], plan3: [], plan4: [], turns3: [], turns4: [], kinds3: [], kinds4: [], wedge: false, orderName: "dio po dio", wedges: wedges0 };
   res.workOk = function (p) { return R0.some(function (x) { return x.workOk(p); }); };
   res.workIn = function (p) { return R0.some(function (x) { return x.workIn(p); }); };
   list.forEach(function (x, z) {
@@ -4628,7 +4789,7 @@ function storedPlan(boundary, o) {
     if (b1 > 25) { var r1 = planField(boundary, o1); if (!r1.error && r1.plan4 && leftOver(r1) < b1 - 20) { r = r1; o = o1; } }
   }
   if (r.error || !r.plan4) return { error: r.error || "no plan" };
-  uncoveredOf(r); r.headRing = headlandRingOf(r); workCellsOf(r);
+  halfOverlaps(r, o.W); uncoveredOf(r); r.headRing = headlandRingOf(r); workCellsOf(r);
   for (var k in r) if (typeof r[k] !== "function") x[k] = r[k];
   x.layout = o.layout || (o.split && sideLaid(boundary, o) === o && splitField(boundary, { W: 3 }) ? layoutOf(boundary, r) : null);
   var ou = withOuter(boundary, x.layout ? withLayout(o, x.layout) : o); if (ou.rims) { x.rims = x.rims || {}; x.rims.lines = ou.rims.lines; }
